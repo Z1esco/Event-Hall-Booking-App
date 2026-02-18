@@ -1,0 +1,221 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ───────────────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /// Admin = document exists at Admins/{uid} (your model).
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/Admins/$(request.auth.uid));
+    }
+
+    /// Approved host (for HallList writes, booking actions, receipts).
+    function isApprovedHost() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isHost == true &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hostStatus == 'approved';
+    }
+
+    function bookingRequestData(brId) {
+      return get(/databases/$(database)/documents/BookingRequests/$(brId)).data;
+    }
+
+    /// booking party fields that must never change on update.
+    function bookingPartiesUnchanged() {
+      return request.resource.data.userId == resource.data.userId &&
+        request.resource.data.hostId == resource.data.hostId &&
+        request.resource.data.hallId == resource.data.hallId;
+    }
+
+    // ── Host applications (become a host) ─────────────────────────────────
+    match /HostApplications/{applicationId} {
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid;
+
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow update, delete: if isAdmin();
+    }
+
+    // ── Guest ↔ host messaging (inquiries per hall) ───────────────────────
+    match /HostConversations/{conversationId} {
+      allow read: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+        request.resource.data.guestId == request.auth.uid &&
+        request.resource.data.hostId is string &&
+        request.resource.data.hallId is string;
+
+      allow update: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+        );
+
+        allow create: if isSignedIn() &&
+          request.resource.data.senderId == request.auth.uid &&
+          (
+            get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+            get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+          );
+      }
+    }
+
+    // ── Admins registry ───────────────────────────────────────────────────
+    match /Admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /AdminBookings/{bookingId} {
+      allow read, write: if isSignedIn() && isAdmin();
+    }
+
+    // ── Users ──────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      // Any signed-in user can read profiles (host name on hall flow, etc.).
+      allow read: if isSignedIn();
+      allow update: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn();
+
+      match /Booking/{bookingId} {
+        allow read, create, update, delete: if isSignedIn() && request.auth.uid == userId;
+      }
+    }
+
+    // ── Legacy / optional collections from your rules ────────────────────────
+    match /Event/{eventId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // Public hall catalog; hosts manage their own halls; admins override.
+    match /HallList/{hallId} {
+      allow read: if true;
+      allow create: if isApprovedHost() &&
+        request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() || (
+        isApprovedHost() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerId == resource.data.ownerId
+      );
+      allow delete: if isAdmin() ||
+        (isApprovedHost() && resource.data.ownerId == request.auth.uid);
+    }
+
+    match /Tickets/{ticketId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /allEventTickets/{ticketDocId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // ── BookingRequests (app) ─────────────────────────────────────────────
+    match /BookingRequests/{requestId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.paymentStatus == 'unpaid';
+
+      // Guest: cancel pending, or only touch payment fields (receipt upload).
+      // Host: any update that keeps the same booker/hall/host (approve, reject, complete, etc.).
+      allow update: if isAdmin() ||
+        (
+          resource.data.userId == request.auth.uid &&
+          bookingPartiesUnchanged() &&
+          (
+            (
+              resource.data.status == 'pending' &&
+              request.resource.data.status == 'cancelled'
+            ) ||
+            request.resource.data
+              .diff(resource.data)
+              .affectedKeys()
+              .hasOnly(['paymentStatus', 'paymentReceiptId'])
+          )
+        ) ||
+        (
+          isApprovedHost() &&
+          resource.data.hostId == request.auth.uid &&
+          bookingPartiesUnchanged()
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ── PaymentReceipts (app) ─────────────────────────────────────────────
+    match /PaymentReceipts/{receiptId} {
+      allow read: if isSignedIn() && (
+        resource.data.uploadedBy == request.auth.uid ||
+        bookingRequestData(resource.data.bookingRequestId).hostId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        request.resource.data.uploadedBy == request.auth.uid &&
+        exists(/databases/$(database)/documents/BookingRequests/$(request.resource.data.bookingRequestId)) &&
+        bookingRequestData(request.resource.data.bookingRequestId).userId == request.auth.uid;
+
+      allow update: if isAdmin() ||
+        (
+          isApprovedHost() &&
+          bookingRequestData(resource.data.bookingRequestId).hostId == request.auth.uid
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ── System logs (admin UI) ─────────────────────────────────────────────
+    match /SystemLogs/{logId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isSignedIn();
+    }
+
+    // ── Categories ───────────────────────────────────────────────────────
+    match /Categories/{categoryId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ── Legacy Bookings ────────────────────────────────────────────────────
+    match /Bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

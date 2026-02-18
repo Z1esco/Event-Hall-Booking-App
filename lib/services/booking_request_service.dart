@@ -1,0 +1,366 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
+import 'package:eventbookingapp/models/booking_request.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/input_validation_service.dart';
+
+/// Service for managing booking requests
+/// - Creates, reads, and updates BookingRequest documents
+/// - Encrypts/decrypts sensitive user fields (email, phone)
+class BookingRequestService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final EncryptionService _encryption = EncryptionService();
+  final InputValidationService _validator = InputValidationService();
+
+  /// yyyy-MM-dd strings from [start] through [end] inclusive (same day if [end] is null).
+  static List<String> inclusiveDateStrings(String start, String? end) {
+    final DateTime s = DateTime.parse(start);
+    final String endStr =
+        (end == null || end.isEmpty) ? start : end;
+    final DateTime e = DateTime.parse(endStr);
+    final out = <String>[];
+    for (var d = DateTime(s.year, s.month, s.day);
+        !d.isAfter(DateTime(e.year, e.month, e.day));
+        d = d.add(const Duration(days: 1))) {
+      out.add(DateFormat('yyyy-MM-dd').format(d));
+    }
+    return out;
+  }
+
+  /// Create a new booking request
+  Future<String> createRequest(BookingRequest request) async {
+    try {
+      // Validate and sanitize inputs
+      if (!_validator.isValidEmail(request.userEmail)) {
+        throw Exception('Invalid email format');
+      }
+      if (!_validator.isValidPhone(request.userPhone)) {
+        throw Exception('Invalid phone number format');
+      }
+
+      // Sanitize text fields
+      String sanitizedHallName =
+          _validator.sanitizeText(request.hallName, maxLength: 200);
+      String sanitizedUserName =
+          _validator.sanitizeText(request.userName, maxLength: 100);
+      String sanitizedHostName =
+          _validator.sanitizeText(request.hostName, maxLength: 100);
+      String sanitizedEmail =
+          _validator.sanitizeText(request.userEmail, maxLength: 255);
+      String sanitizedPhone =
+          _validator.sanitizeText(request.userPhone, maxLength: 20);
+      String sanitizedEventType =
+          _validator.sanitizeText(request.eventType, maxLength: 100);
+      String sanitizedSpecialRequests = _validator
+          .sanitizeText(request.specialRequests ?? '', maxLength: 1000);
+
+      // Encrypt sensitive user data
+      String encryptedEmail = _encryption.encrypt(sanitizedEmail);
+      String encryptedPhone = _encryption.encrypt(sanitizedPhone);
+
+      BookingRequest encryptedRequest = BookingRequest(
+        hallId: request.hallId,
+        hallName: sanitizedHallName,
+        hallImage: request.hallImage,
+        hostId: request.hostId,
+        hostName: sanitizedHostName,
+        userId: request.userId,
+        userName: sanitizedUserName,
+        userEmail: encryptedEmail,
+        userPhone: encryptedPhone,
+        requestedDate: request.requestedDate,
+        requestedEndDate: request.requestedEndDate,
+        numberOfGuests: request.numberOfGuests,
+        eventType: sanitizedEventType,
+        specialRequests: sanitizedSpecialRequests,
+        totalAmount: request.totalAmount,
+        requestedAt: request.requestedAt,
+      );
+
+      DocumentReference docRef = await _firestore
+          .collection('BookingRequests')
+          .add(encryptedRequest.toMap());
+
+      debugPrint('[BookingRequestService] Created request ${docRef.id}');
+
+      //Log action
+      await _logAction(
+        action: 'booking_requested',
+        performedBy: request.userId,
+        details: {
+          'requestId': docRef.id,
+          'hallId': request.hallId,
+          'date': request.requestedDate,
+        },
+      );
+
+      return docRef.id;
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error creating request: $e');
+      rethrow;
+    }
+  }
+
+  /// Get user's booking requests
+  Stream<List<BookingRequest>> getUserRequests(String userId) {
+    return _firestore
+        .collection('BookingRequests')
+        .where('userId', isEqualTo: userId)
+        .orderBy('requestedAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        BookingRequest request = BookingRequest.fromMap(doc.data(), doc.id);
+
+        // Decrypt for user view
+        return request.copyWith();
+      }).toList();
+    });
+  }
+
+  /// Get host's booking requests
+  Stream<List<BookingRequest>> getHostRequests(String hostId) {
+    return _firestore
+        .collection('BookingRequests')
+        .where('hostId', isEqualTo: hostId)
+        .orderBy('requestedAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        BookingRequest request = BookingRequest.fromMap(doc.data(), doc.id);
+
+        // Decrypt for host view
+        return BookingRequest(
+          requestId: request.requestId,
+          hallId: request.hallId,
+          hallName: request.hallName,
+          hallImage: request.hallImage,
+          hostId: request.hostId,
+          hostName: request.hostName,
+          userId: request.userId,
+          userName: request.userName,
+          userEmail: _encryption.decrypt(request.userEmail),
+          userPhone: _encryption.decrypt(request.userPhone),
+          requestedDate: request.requestedDate,
+          requestedEndDate: request.requestedEndDate,
+          numberOfGuests: request.numberOfGuests,
+          eventType: request.eventType,
+          specialRequests: request.specialRequests,
+          totalAmount: request.totalAmount,
+          status: request.status,
+          requestedAt: request.requestedAt,
+          hostRespondedAt: request.hostRespondedAt,
+          hostResponseMessage: request.hostResponseMessage,
+          paymentStatus: request.paymentStatus,
+          paymentReceiptId: request.paymentReceiptId,
+          completedAt: request.completedAt,
+        );
+      }).toList();
+    });
+  }
+
+  /// Approve booking request
+  Future<void> approveRequest(String requestId, String hostId,
+      {String? message}) async {
+    try {
+      await _firestore.collection('BookingRequests').doc(requestId).update({
+        'status': 'approved',
+        'hostRespondedAt': FieldValue.serverTimestamp(),
+        'hostResponseMessage': message ?? 'Your booking has been approved!',
+      });
+
+      debugPrint('[BookingRequestService] Approved request $requestId');
+
+      // Log action
+      await _logAction(
+        action: 'booking_approved',
+        performedBy: hostId,
+        details: {'requestId': requestId},
+      );
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error approving request: $e');
+      rethrow;
+    }
+  }
+
+  /// Reject booking request
+  Future<void> rejectRequest(
+      String requestId, String hostId, String reason) async {
+    try {
+      DocumentSnapshot requestDoc =
+          await _firestore.collection('BookingRequests').doc(requestId).get();
+
+      if (!requestDoc.exists) {
+        throw Exception('Request not found');
+      }
+
+      await _firestore.collection('BookingRequests').doc(requestId).update({
+        'status': 'rejected',
+        'hostRespondedAt': FieldValue.serverTimestamp(),
+        'hostResponseMessage': reason,
+      });
+
+      debugPrint('[BookingRequestService] Rejected request $requestId');
+
+      // Log action
+      await _logAction(
+        action: 'booking_rejected',
+        performedBy: hostId,
+        details: {'requestId': requestId, 'reason': reason},
+      );
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error rejecting request: $e');
+      rethrow;
+    }
+  }
+
+  /// Cancel booking request (by user)
+  Future<void> cancelRequest(String requestId, String userId) async {
+    try {
+      await _firestore.collection('BookingRequests').doc(requestId).update({
+        'status': 'cancelled',
+      });
+
+      debugPrint('[BookingRequestService] Cancelled request $requestId');
+
+      // Log action
+      await _logAction(
+        action: 'booking_cancelled',
+        performedBy: userId,
+        details: {'requestId': requestId},
+      );
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error cancelling request: $e');
+      rethrow;
+    }
+  }
+
+  /// Update payment status
+  Future<void> updatePaymentStatus(
+      String requestId, String paymentStatus, String? receiptId) async {
+    try {
+      await _firestore.collection('BookingRequests').doc(requestId).update({
+        'paymentStatus': paymentStatus,
+        'paymentReceiptId': receiptId,
+      });
+
+      debugPrint(
+          '[BookingRequestService] Updated payment status: $paymentStatus');
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error updating payment status: $e');
+      rethrow;
+    }
+  }
+
+  /// Complete booking (after payment verified)
+  Future<void> completeBooking(String requestId) async {
+    try {
+      // Get request details
+      DocumentSnapshot requestDoc =
+          await _firestore.collection('BookingRequests').doc(requestId).get();
+
+      if (!requestDoc.exists) {
+        throw Exception('Request not found');
+      }
+
+      Map<String, dynamic> requestData =
+          requestDoc.data() as Map<String, dynamic>;
+      String hallId = requestData['hallId'];
+      String requestedDate = requestData['requestedDate'];
+      final String? requestedEndDate = requestData['requestedEndDate'] as String?;
+      final List<String> datesToBook =
+          inclusiveDateStrings(requestedDate, requestedEndDate);
+
+      // Update request status
+      await _firestore.collection('BookingRequests').doc(requestId).update({
+        'status': 'completed',
+        'paymentStatus': 'paid',
+        'completedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Add all booked days to hall's bookedDates array
+      await _firestore.collection('HallList').doc(hallId).update({
+        'bookedDates': FieldValue.arrayUnion(datesToBook),
+      });
+
+      debugPrint('[BookingRequestService] Completed booking $requestId');
+
+      // Log action
+      await _logAction(
+        action: 'booking_completed',
+        performedBy: requestData['hostId'],
+        details: {
+          'requestId': requestId,
+          'hallId': hallId,
+          'dates': datesToBook,
+        },
+      );
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error completing booking: $e');
+      rethrow;
+    }
+  }
+
+  /// Get single booking request
+  Future<BookingRequest?> getRequest(String requestId) async {
+    try {
+      DocumentSnapshot doc =
+          await _firestore.collection('BookingRequests').doc(requestId).get();
+
+      if (!doc.exists) return null;
+
+      BookingRequest request =
+          BookingRequest.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+
+      // Decrypt sensitive data
+      return BookingRequest(
+        requestId: request.requestId,
+        hallId: request.hallId,
+        hallName: request.hallName,
+        hallImage: request.hallImage,
+        hostId: request.hostId,
+        hostName: request.hostName,
+        userId: request.userId,
+        userName: request.userName,
+        userEmail: _encryption.decrypt(request.userEmail),
+        userPhone: _encryption.decrypt(request.userPhone),
+        requestedDate: request.requestedDate,
+        requestedEndDate: request.requestedEndDate,
+        numberOfGuests: request.numberOfGuests,
+        eventType: request.eventType,
+        specialRequests: request.specialRequests,
+        totalAmount: request.totalAmount,
+        status: request.status,
+        requestedAt: request.requestedAt,
+        hostRespondedAt: request.hostRespondedAt,
+        hostResponseMessage: request.hostResponseMessage,
+        paymentStatus: request.paymentStatus,
+        paymentReceiptId: request.paymentReceiptId,
+        completedAt: request.completedAt,
+      );
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error getting request: $e');
+      return null;
+    }
+  }
+
+  /// Log system action
+  Future<void> _logAction({
+    required String action,
+    required String performedBy,
+    Map<String, dynamic>? details,
+  }) async {
+    try {
+      await _firestore.collection('SystemLogs').add({
+        'action': action,
+        'performedBy': performedBy,
+        'details': details,
+        'timestamp': FieldValue.serverTimestamp(),
+        'severity': 'info',
+      });
+    } catch (e) {
+      debugPrint('[BookingRequestService] Error logging action: $e');
+    }
+  }
+}

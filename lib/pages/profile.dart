@@ -1,0 +1,505 @@
+import 'dart:io';
+
+import 'package:eventbookingapp/pages/profile/profile_common.dart';
+import 'package:eventbookingapp/pages/profile/profile_host.dart';
+import 'package:eventbookingapp/pages/profile/profile_login_security.dart';
+import 'package:eventbookingapp/pages/profile/profile_notifications.dart';
+import 'package:eventbookingapp/pages/profile/profile_personal_info.dart';
+import 'package:eventbookingapp/pages/profile/profile_privacy.dart';
+import 'package:eventbookingapp/pages/signup.dart';
+import 'package:eventbookingapp/services/auth.dart';
+import 'package:eventbookingapp/services/database.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+
+class Profile extends StatefulWidget {
+  const Profile({super.key});
+
+  @override
+  State<Profile> createState() => _ProfileState();
+}
+
+class _ProfileState extends State<Profile> {
+  String? _profileImageUrl, _profileName, _profileEmail, _userId;
+  File? _selectedImageFile;
+  final ImagePicker _picker = ImagePicker();
+
+  bool _isUploading = false;
+  bool _isLoadingProfile = true;
+
+  static const Color _bgColor = AppColors.surfaceMuted;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserProfile();
+  }
+
+  Future<void> _loadUserProfile() async {
+    if (mounted) setState(() => _isLoadingProfile = true);
+
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+
+    if (firebaseUser == null) {
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (context) => const SignUp()),
+              (Route<dynamic> route) => false,
+            );
+          }
+        });
+      }
+      if (mounted) setState(() => _isLoadingProfile = false);
+      return;
+    }
+
+    _userId = firebaseUser.uid;
+
+    _profileEmail = await SharedpreferenceHelper().getUserEmail();
+    _profileName = await SharedpreferenceHelper().getUserName();
+    _profileImageUrl = await SharedpreferenceHelper().getUserImage();
+
+    if (_profileEmail == null || _profileEmail!.isEmpty) {
+      try {
+        final userDoc = await DatabaseMethods().getUserInfo(_userId!);
+        if (userDoc != null && userDoc.exists) {
+          final data = userDoc.data() as Map<String, dynamic>?;
+          if (data != null && data['Email'] != null) {
+            final encryptedEmail = data['Email'] as String;
+            _profileEmail = EncryptionService().decrypt(encryptedEmail);
+          }
+        }
+      } catch (e) {
+        debugPrint('Error decrypting email from Firestore: $e');
+      }
+    }
+
+    if (_profileEmail == null || _profileEmail!.isEmpty) {
+      _profileEmail = firebaseUser.email;
+    }
+
+    if ((_profileName == null || _profileName!.isEmpty) &&
+        firebaseUser.displayName != null) {
+      _profileName = firebaseUser.displayName;
+    }
+
+    if (mounted) setState(() => _isLoadingProfile = false);
+  }
+
+  Future<void> _afterSubPage() async {
+    await _loadUserProfile();
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final pickedFile = await _picker.pickImage(
+        source: source,
+        imageQuality: 80,
+        maxWidth: 800,
+      );
+      if (pickedFile != null) {
+        if (mounted) {
+          setState(() => _selectedImageFile = File(pickedFile.path));
+          _updateProfileImage();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to pick image: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _updateProfileImage() async {
+    if (_selectedImageFile == null || _userId == null) return;
+    if (mounted) setState(() => _isUploading = true);
+
+    try {
+      final fileName =
+          'profile_$_userId${p.extension(_selectedImageFile!.path)}';
+      final storageRef = FirebaseStorage.instance
+          .ref()
+          .child('profile_images')
+          .child(fileName);
+      final uploadTask = storageRef.putFile(_selectedImageFile!);
+      final snapshot = await uploadTask;
+      final downloadUrl = await snapshot.ref.getDownloadURL();
+
+      await DatabaseMethods()
+          .updateUserProfile(_userId!, {'Image': downloadUrl});
+      await SharedpreferenceHelper().saveUserImage(downloadUrl);
+
+      if (mounted) {
+        setState(() {
+          _profileImageUrl = downloadUrl;
+          _selectedImageFile = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile image updated!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Image upload failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  void _showImagePickerOptions(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext bc) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  leading: const Icon(Icons.photo_library,
+                      color: AppColors.primary),
+                  title: const Text('Choose from Gallery'),
+                  onTap: () {
+                    _pickImage(ImageSource.gallery);
+                    Navigator.of(context).pop();
+                  },
+                ),
+                ListTile(
+                  leading:
+                      const Icon(Icons.photo_camera, color: AppColors.primary),
+                  title: const Text('Take a Photo'),
+                  onTap: () {
+                    _pickImage(ImageSource.camera);
+                    Navigator.of(context).pop();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _handleLogout() async {
+    if (mounted) setState(() => _isUploading = true);
+    try {
+      await AuthMethods().signOut(context);
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const SignUp()),
+          (Route<dynamic> route) => false,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error logging out: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  Future<void> _openPersonalInfo() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const ProfilePersonalInfoPage(),
+      ),
+    );
+    if (mounted) await _afterSubPage();
+  }
+
+  Future<void> _pushSubpage(Widget page) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (context) => page),
+    );
+    if (mounted) await _afterSubPage();
+  }
+
+  Widget _buildMenuTile(String title, IconData icon, VoidCallback onTap) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: AppColors.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.grey.shade400,
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccountMenu() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          _buildMenuTile(
+            'Personal information',
+            Icons.person_outline_rounded,
+            _openPersonalInfo,
+          ),
+          const ProfileListDivider(),
+          _buildMenuTile(
+            'Login & security',
+            Icons.shield_outlined,
+            () => _pushSubpage(const ProfileLoginSecurityPage()),
+          ),
+          const ProfileListDivider(),
+          _buildMenuTile(
+            'Become a host',
+            Icons.storefront_outlined,
+            () => _pushSubpage(const ProfileHostPage()),
+          ),
+          const ProfileListDivider(),
+          _buildMenuTile(
+            'Privacy & sharing',
+            Icons.lock_outline_rounded,
+            () => _pushSubpage(const ProfilePrivacyPage()),
+          ),
+          const ProfileListDivider(),
+          _buildMenuTile(
+            'Notifications',
+            Icons.notifications_none_rounded,
+            () => _pushSubpage(const ProfileNotificationsPage()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Main profile strip: avatar, name, chevron — tap opens personal info.
+  Widget _buildProfileHeader() {
+    return Material(
+      color: Colors.white,
+      child: InkWell(
+        onTap: _openPersonalInfo,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 20, 24),
+          child: Row(
+            children: [
+              GestureDetector(
+                onTap: () => _showImagePickerOptions(context),
+                child: Stack(
+                  children: [
+                    CircleAvatar(
+                      radius: 40,
+                      backgroundColor: Colors.grey.shade200,
+                      backgroundImage: _selectedImageFile != null
+                          ? FileImage(_selectedImageFile!)
+                          : (_profileImageUrl != null &&
+                                  _profileImageUrl!.isNotEmpty
+                              ? NetworkImage(_profileImageUrl!)
+                              : null) as ImageProvider?,
+                      child: (_selectedImageFile == null &&
+                              (_profileImageUrl == null ||
+                                  _profileImageUrl!.isEmpty))
+                          ? Icon(Icons.person,
+                              size: 44, color: Colors.grey.shade400)
+                          : null,
+                    ),
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: const Icon(Icons.edit,
+                            size: 14, color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _profileName ?? 'User',
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Show profile',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey.shade500,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 22,
+                color: Colors.grey.shade400,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoadingProfile) {
+      return const Scaffold(
+        backgroundColor: _bgColor,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: _bgColor,
+      body: Stack(
+        children: [
+          CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                backgroundColor: Colors.white,
+                elevation: 0,
+                pinned: true,
+                automaticallyImplyLeading: false,
+                title: const Text(
+                  'Account',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                centerTitle: false,
+              ),
+              SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    _buildProfileHeader(),
+                    const SizedBox(height: 12),
+                    _buildAccountMenu(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: OutlinedButton.icon(
+                          onPressed: _handleLogout,
+                          icon: const Icon(Icons.logout_rounded, size: 20),
+                          label: const Text(
+                            'Log out',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.black87,
+                            side: BorderSide(color: Colors.grey.shade300),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_isUploading)
+            Container(
+              color: Colors.black.withValues(alpha: 0.4),
+              child: const Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "1083225002280",
+    "project_id": "hallapp-feb79",
+    "storage_bucket": "hallapp-feb79.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1083225002280:android:1465d63f5270efd8f9801d",
+        "android_client_info": {
+          "package_name": "com.example.eventbookingapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1083225002280-50hrf431blo824t83ut0fj8p6204iu8l.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.eventbookingapp",
+            "certificate_hash": "622f8c3dbe1d9f6f6490f9c19b16e0f02ca766b8"
+          }
+        },
+        {
+          "client_id": "1083225002280-614aujp9jchhso7rphmrjk8ija2qece4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjXeJxS5QV1b2EaU-hXQQGPRnYUFU-L5w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1083225002280-614aujp9jchhso7rphmrjk8ija2qece4.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1083225002280-lp9k1i2ug5b9gg3ud1bl6i7afdip7cm1.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.eventbookingapp"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

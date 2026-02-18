@@ -1,0 +1,175 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:eventbookingapp/models/user_role.dart';
+
+/// Service for managing user roles
+/// - Reads and updates role flags on user documents
+/// - Provides helper queries for hosts/admins
+class RoleService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  /// Get user's role data
+  Future<UserRoleData?> getUserRole(String userId) async {
+    try {
+      DocumentSnapshot doc =
+          await _firestore.collection('users').doc(userId).get();
+
+      if (!doc.exists) {
+        debugPrint('[RoleService] User document not found for $userId');
+        return null;
+      }
+
+      Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+      return UserRoleData.fromMap(data, userId);
+    } catch (e) {
+      debugPrint('[RoleService] Error getting user role: $e');
+      return null;
+    }
+  }
+
+  /// Check if user is a host
+  Future<bool> isHost(String userId) async {
+    UserRoleData? roleData = await getUserRole(userId);
+    return roleData?.role == UserRole.host;
+  }
+
+  /// Check if user is an admin
+  Future<bool> isAdmin(String userId) async {
+    UserRoleData? roleData = await getUserRole(userId);
+    return roleData?.role == UserRole.admin;
+  }
+
+  /// Assign host role to user
+  Future<void> assignHostRole(String userId, String applicationId) async {
+    try {
+      await _firestore.collection('users').doc(userId).update({
+        'role': UserRole.host.name,
+        'isHost': true,
+        'hostStatus': 'approved',
+        'hostApplicationId': applicationId,
+        'hostApprovedAt': FieldValue.serverTimestamp(),
+      });
+
+      debugPrint('[RoleService] Assigned host role to user $userId');
+    } catch (e) {
+      debugPrint('[RoleService] Error assigning host role: $e');
+      rethrow;
+    }
+  }
+
+  /// Revoke host role (suspend)
+  Future<void> revokeHostRole(String userId, String reason) async {
+    try {
+      await _firestore.collection('users').doc(userId).update({
+        'role': UserRole.user.name,
+        'isHost': false,
+        'hostStatus': 'suspended',
+      });
+
+      debugPrint('[RoleService] Revoked host role from user $userId');
+
+      // Log the action
+      await _logAction(
+        action: 'host_suspended',
+        performedBy: 'admin', // Should be actual admin ID
+        targetUser: userId,
+        details: {'reason': reason},
+      );
+    } catch (e) {
+      debugPrint('[RoleService] Error revoking host role: $e');
+      rethrow;
+    }
+  }
+
+  /// Activate suspended host
+  Future<void> activateHost(String userId) async {
+    try {
+      await _firestore.collection('users').doc(userId).update({
+        'role': UserRole.host.name,
+        'isHost': true,
+        'hostStatus': 'approved',
+      });
+
+      debugPrint('[RoleService] Activated host $userId');
+    } catch (e) {
+      debugPrint('[RoleService] Error activating host: $e');
+      rethrow;
+    }
+  }
+
+  /// Update user's last login
+  Future<void> updateLastLogin(String userId) async {
+    try {
+      await _firestore.collection('users').doc(userId).update({
+        'lastLogin': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('[RoleService] Error updating last login: $e');
+    }
+  }
+
+  /// Initialize role for new user
+  Future<void> initializeUserRole(
+      String userId, String name, String email) async {
+    try {
+      await _firestore.collection('users').doc(userId).set({
+        'role': UserRole.user.name,
+        'isHost': false,
+        'hostStatus': null,
+        'createdAt': FieldValue.serverTimestamp(),
+        'lastLogin': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      debugPrint('[RoleService] Initialized role for new user $userId');
+    } catch (e) {
+      debugPrint('[RoleService] Error initializing user role: $e');
+    }
+  }
+
+  /// Log system action
+  Future<void> _logAction({
+    required String action,
+    required String performedBy,
+    String? targetUser,
+    Map<String, dynamic>? details,
+  }) async {
+    try {
+      await _firestore.collection('SystemLogs').add({
+        'action': action,
+        'performedBy': performedBy,
+        'targetUser': targetUser,
+        'details': details,
+        'timestamp': FieldValue.serverTimestamp(),
+        'severity': 'info',
+      });
+    } catch (e) {
+      debugPrint('[RoleService] Error logging action: $e');
+    }
+  }
+
+  /// Get all hosts (for admin)
+  Stream<List<UserRoleData>> getAllHosts() {
+    return _firestore
+        .collection('users')
+        .where('isHost', isEqualTo: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs
+          .map((doc) => UserRoleData.fromMap(doc.data(), doc.id))
+          .toList();
+    });
+  }
+
+  /// Get all users by role
+  Stream<List<UserRoleData>> getUsersByRole(UserRole role) {
+    return _firestore
+        .collection('users')
+        .where('role', isEqualTo: role.name)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs
+          .map((doc) => UserRoleData.fromMap(doc.data(), doc.id))
+          .toList();
+    });
+  }
+}

@@ -1,0 +1,524 @@
+// ===========================================================================
+// Authentication service
+// - Google sign-in
+// - Email/password registration and login
+// - Phone & email verification
+// - Persists user profile and encrypted email
+// ===========================================================================
+
+import 'package:eventbookingapp/pages/bottomnav.dart';
+import 'package:eventbookingapp/pages/verify_account.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:eventbookingapp/services/database.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/input_validation_service.dart';
+import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+class AuthMethods {
+  final FirebaseAuth auth = FirebaseAuth.instance;
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  final InputValidationService _validator = InputValidationService();
+
+  Future<User?> getCurrentUser() async {
+    return auth.currentUser;
+  }
+
+  Future<void> signInWithGoogle(BuildContext context) async {
+    try {
+      final GoogleSignInAccount? googleSignInAccount =
+          await _googleSignIn.signIn();
+
+      if (googleSignInAccount == null) {
+        // User cancelled the sign-in
+        return;
+      }
+
+      final GoogleSignInAuthentication googleSignInAuthentication =
+          await googleSignInAccount.authentication;
+
+      final AuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: googleSignInAuthentication.accessToken,
+        idToken: googleSignInAuthentication.idToken,
+      );
+
+      final UserCredential userCredential =
+          await auth.signInWithCredential(credential);
+      final User? userDetails = userCredential.user;
+
+      if (userDetails != null) {
+        String emailToSave = userDetails.email ?? "";
+        String nameToSave = userDetails.displayName ?? "";
+        String imageToSave = userDetails.photoURL ?? "";
+        String uidToSave = userDetails.uid;
+
+        await SharedpreferenceHelper().saveUserId(uidToSave);
+        await SharedpreferenceHelper()
+            .saveUserEmail(emailToSave); // Will be encrypted in shared_pref
+        await SharedpreferenceHelper().saveUserName(nameToSave);
+        await SharedpreferenceHelper().saveUserImage(imageToSave);
+
+        // Encrypt email before saving to Firestore
+        String encryptedEmail = EncryptionService().encrypt(emailToSave);
+
+        Map<String, dynamic> userInfoMap = {
+          "Name": nameToSave,
+          "Image": imageToSave,
+          "Email": encryptedEmail, // Store encrypted email in Firestore
+          "Id": uidToSave,
+        };
+
+        await DatabaseMethods().addUserDetail(userInfoMap, uidToSave);
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              backgroundColor: Colors.green,
+              content: Text("Registered Successfully",
+                  style: TextStyle(fontSize: 20.0))));
+          Navigator.pushReplacement(context,
+              MaterialPageRoute(builder: (context) => const BottomNav()));
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("An error occurred during sign-in: $e")));
+      }
+    }
+  }
+
+  /// Register with Email, Password, Username and Phone
+  Future<void> registerWithEmail({
+    required String email,
+    required String password,
+    required String name,
+    required String username,
+    required String phone,
+    required BuildContext context,
+  }) async {
+    try {
+      // Validate and sanitize inputs before registration
+      if (!_validator.isValidEmail(email)) {
+        throw FirebaseAuthException(
+            code: 'invalid-email', message: 'Invalid email format');
+      }
+      if (!_validator.isValidName(name)) {
+        throw FirebaseAuthException(
+            code: 'invalid-name', message: 'Invalid name format');
+      }
+
+      // Basic username validation
+      final usernameRegex = RegExp(r'^[a-zA-Z0-9_]{3,20}$');
+      if (!usernameRegex.hasMatch(username)) {
+        throw FirebaseAuthException(
+            code: 'invalid-username',
+            message:
+                'Username must be 3–20 characters and contain only letters, numbers, and underscores.');
+      }
+
+      // Enforce unique username
+      final usernameLower = username.toLowerCase();
+      final existing = await FirebaseFirestore.instance
+          .collection('users')
+          .where('UsernameLowercase', isEqualTo: usernameLower)
+          .limit(1)
+          .get();
+      if (existing.docs.isNotEmpty) {
+        throw FirebaseAuthException(
+            code: 'username-already-in-use',
+            message: 'This username is already taken. Please choose another.');
+      }
+
+      String sanitizedEmail = _validator.sanitizeText(email, maxLength: 255);
+      String sanitizedName = _validator.sanitizeText(name, maxLength: 100);
+      String sanitizedUsername =
+          _validator.sanitizeText(username, maxLength: 50);
+
+      final UserCredential userCredential =
+          await auth.createUserWithEmailAndPassword(
+        email: sanitizedEmail,
+        password: password,
+      );
+
+      final User? user = userCredential.user;
+
+      if (user != null) {
+        // Update display name
+        await user.updateDisplayName(sanitizedName);
+
+        String uidToSave = user.uid;
+        String emailToSave = sanitizedEmail;
+        String nameToSave = sanitizedName;
+        String usernameToSave = sanitizedUsername;
+        String phoneToSave = phone.trim();
+        String imageToSave = ""; // No image for email registration
+
+        await SharedpreferenceHelper().saveUserId(uidToSave);
+        await SharedpreferenceHelper().saveUserEmail(emailToSave);
+        await SharedpreferenceHelper().saveUserName(nameToSave);
+        await SharedpreferenceHelper().saveUserImage(imageToSave);
+        await SharedpreferenceHelper().savePhoneNumber(phoneToSave);
+
+        // Encrypt email before saving to Firestore
+        String encryptedEmail = EncryptionService().encrypt(emailToSave);
+
+        Map<String, dynamic> userInfoMap = {
+          "Name": nameToSave,
+          "Username": usernameToSave,
+          "UsernameLowercase": usernameToSave.toLowerCase(),
+          "Image": imageToSave,
+          "Email": encryptedEmail,
+          "Phone": phoneToSave,
+          "Id": uidToSave,
+        };
+
+        await DatabaseMethods().addUserDetail(userInfoMap, uidToSave);
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              backgroundColor: Colors.green,
+              content: Text("Registration Successful!",
+                  style: TextStyle(fontSize: 20.0))));
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => VerifyAccountPage(
+                email: emailToSave,
+                phone: phoneToSave,
+              ),
+            ),
+          );
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      String message = "Registration failed";
+      if (e.code == 'weak-password') {
+        message = 'The password provided is too weak.';
+      } else if (e.code == 'email-already-in-use') {
+        message = 'An account already exists for that email.';
+      } else if (e.code == 'invalid-email') {
+        message = 'The email address is invalid.';
+      } else if (e.code == 'invalid-username') {
+        message = e.message ?? 'The username is invalid.';
+      } else if (e.code == 'username-already-in-use') {
+        message = e.message ?? 'This username is already taken.';
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: Colors.red));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error: $e")));
+      }
+    }
+  }
+
+  /// Sign in with Email and Password
+  Future<void> signInWithEmail({
+    required String email,
+    required String password,
+    required BuildContext context,
+  }) async {
+    try {
+      final UserCredential userCredential =
+          await auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      final User? user = userCredential.user;
+
+      if (user != null) {
+        String uidToSave = user.uid;
+        String emailToSave = email;
+        String nameToSave = user.displayName ?? "User";
+        String imageToSave = user.photoURL ?? "";
+
+        await SharedpreferenceHelper().saveUserId(uidToSave);
+        await SharedpreferenceHelper().saveUserEmail(emailToSave);
+        await SharedpreferenceHelper().saveUserName(nameToSave);
+        await SharedpreferenceHelper().saveUserImage(imageToSave);
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              backgroundColor: Colors.green,
+              content:
+                  Text("Login Successful!", style: TextStyle(fontSize: 20.0))));
+          Navigator.pushReplacement(context,
+              MaterialPageRoute(builder: (context) => const BottomNav()));
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      String message = "Login failed";
+      if (e.code == 'user-not-found') {
+        message = 'No user found for that email.';
+      } else if (e.code == 'wrong-password') {
+        message = 'Wrong password provided.';
+      } else if (e.code == 'invalid-email') {
+        message = 'The email address is invalid.';
+      } else if (e.code == 'user-disabled') {
+        message = 'This user has been disabled.';
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: Colors.red));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error: $e")));
+      }
+    }
+  }
+
+  /// Sign in with Email, Username, OR Phone Number and Password
+  Future<void> signInWithIdentifier({
+    required String identifier,
+    required String password,
+    required BuildContext context,
+  }) async {
+    String trimmed = identifier.trim();
+    if (trimmed.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Please enter your email, username, or phone'),
+            backgroundColor: Colors.red));
+      }
+      return;
+    }
+
+    try {
+      String emailToUse = trimmed;
+
+      // Detect if the identifier is a phone number
+      String cleaned = trimmed.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+      bool isPhone = RegExp(r'^\+?[0-9]{10,15}$').hasMatch(cleaned);
+
+      if (_validator.isValidEmail(trimmed)) {
+        // Already an email — use directly
+        emailToUse = trimmed;
+      } else if (isPhone) {
+        // Phone number — look up user by Phone field in Firestore
+        final query = await FirebaseFirestore.instance
+            .collection('users')
+            .where('Phone', isEqualTo: cleaned)
+            .limit(1)
+            .get();
+
+        // Also try with the raw input in case it was stored differently
+        final QuerySnapshot<Map<String, dynamic>> fallbackQuery;
+        if (query.docs.isEmpty && cleaned != trimmed) {
+          fallbackQuery = await FirebaseFirestore.instance
+              .collection('users')
+              .where('Phone', isEqualTo: trimmed)
+              .limit(1)
+              .get();
+        } else {
+          fallbackQuery = query;
+        }
+
+        final docs = query.docs.isNotEmpty ? query.docs : fallbackQuery.docs;
+
+        if (docs.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('No account found with that phone number.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        final data = docs.first.data();
+        final encryptedEmail = data['Email'] as String? ?? '';
+        if (encryptedEmail.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text(
+                    'Unable to log in with this phone number. Please use your email instead.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        emailToUse = EncryptionService().decrypt(encryptedEmail);
+      } else {
+        // Treat as username — resolve to email
+        final usernameLower = trimmed.toLowerCase();
+        final query = await FirebaseFirestore.instance
+            .collection('users')
+            .where('UsernameLowercase', isEqualTo: usernameLower)
+            .limit(1)
+            .get();
+
+        if (query.docs.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('No user found with that identifier.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        final data = query.docs.first.data();
+        final encryptedEmail = data['Email'] as String? ?? '';
+        if (encryptedEmail.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text(
+                    'Unable to log in with this username. Please use your email instead.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        emailToUse = EncryptionService().decrypt(encryptedEmail);
+      }
+
+      final UserCredential userCredential =
+          await auth.signInWithEmailAndPassword(
+        email: emailToUse,
+        password: password,
+      );
+
+      final User? user = userCredential.user;
+
+      if (user != null) {
+        String uidToSave = user.uid;
+        String emailToSave = emailToUse;
+        String nameToSave = user.displayName ?? "User";
+        String imageToSave = user.photoURL ?? "";
+
+        await SharedpreferenceHelper().saveUserId(uidToSave);
+        await SharedpreferenceHelper().saveUserEmail(emailToSave);
+        await SharedpreferenceHelper().saveUserName(nameToSave);
+        await SharedpreferenceHelper().saveUserImage(imageToSave);
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              backgroundColor: Colors.green,
+              content: Text("Login Successful!",
+                  style: TextStyle(fontSize: 20.0))));
+          Navigator.pushReplacement(context,
+              MaterialPageRoute(builder: (context) => const BottomNav()));
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      String message = "Login failed";
+      if (e.code == 'user-not-found') {
+        message = 'No user found for those credentials.';
+      } else if (e.code == 'wrong-password') {
+        message = 'Wrong password provided.';
+      } else if (e.code == 'invalid-email') {
+        message = 'The email address is invalid.';
+      } else if (e.code == 'user-disabled') {
+        message = 'This user has been disabled.';
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: Colors.red));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error: $e")));
+      }
+    }
+  }
+
+  Future<void> signOut(BuildContext context) async {
+    try {
+      await _googleSignIn.signOut();
+      await auth.signOut();
+      await SharedpreferenceHelper().clearUserData();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error signing out: $e")));
+      }
+    }
+  }
+
+  Future<void> deleteuser(BuildContext context) async {
+    try {
+      User? user = auth.currentUser;
+      if (user != null) {
+        // It's good practice to disconnect from Google services as well.
+        await _googleSignIn.disconnect();
+        await user.delete();
+        await SharedpreferenceHelper().clearUserData();
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error deleting user: $e")));
+      }
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // Verification helpers
+  // ════════════════════════════════════════════════════════════════════════════
+
+  /// Send email verification link to the current user
+  Future<void> sendEmailVerification() async {
+    User? user = auth.currentUser;
+    if (user != null && !user.emailVerified) {
+      await user.sendEmailVerification();
+    }
+  }
+
+  /// Check if the current user's email is verified
+  Future<bool> isEmailVerified() async {
+    User? user = auth.currentUser;
+    if (user != null) {
+      await user.reload();
+      user = auth.currentUser;
+      return user?.emailVerified ?? false;
+    }
+    return false;
+  }
+
+  /// Initiate phone number verification (sends SMS OTP)
+  Future<void> verifyPhoneNumber({
+    required String phoneNumber,
+    required void Function(PhoneAuthCredential) verificationCompleted,
+    required void Function(FirebaseAuthException) verificationFailed,
+    required void Function(String verificationId, int? resendToken) codeSent,
+    required void Function(String verificationId) codeAutoRetrievalTimeout,
+  }) async {
+    await auth.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      verificationCompleted: verificationCompleted,
+      verificationFailed: verificationFailed,
+      codeSent: codeSent,
+      codeAutoRetrievalTimeout: codeAutoRetrievalTimeout,
+    );
+  }
+
+  /// Link a phone credential to the current user account
+  Future<bool> linkPhoneCredential(
+      String verificationId, String smsCode) async {
+    try {
+      PhoneAuthCredential credential = PhoneAuthProvider.credential(
+        verificationId: verificationId,
+        smsCode: smsCode,
+      );
+      User? user = auth.currentUser;
+      if (user != null) {
+        await user.linkWithCredential(credential);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint('Error linking phone credential: $e');
+      return false;
+    }
+  }
+}
