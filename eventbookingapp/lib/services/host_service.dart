@@ -1,0 +1,311 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:eventbookingapp/models/host_application.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/role_service.dart';
+import 'package:eventbookingapp/services/input_validation_service.dart';
+
+/// Service for managing host applications
+class HostService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final EncryptionService _encryption = EncryptionService();
+  final RoleService _roleService = RoleService();
+  final InputValidationService _validator = InputValidationService();
+
+  /// Create a new host application
+  Future<String> createApplication(HostApplication application) async {
+    try {
+      // Validate and sanitize inputs
+      if (!_validator.isValidEmail(application.userEmail)) {
+        throw Exception('Invalid email format');
+      }
+      if (!_validator.isValidPhone(application.phoneNumber)) {
+        throw Exception('Invalid phone number format');
+      }
+      if (!_validator.isValidName(application.userName)) {
+        throw Exception('Invalid name format');
+      }
+
+      // Sanitize all text inputs
+      String sanitizedBusinessName = _validator.sanitizeText(application.businessName, maxLength: 200);
+      String sanitizedBusinessType = _validator.sanitizeText(application.businessType, maxLength: 100);
+      String sanitizedAddress = _validator.sanitizeText(application.address, maxLength: 300);
+      String sanitizedCity = _validator.sanitizeText(application.city, maxLength: 100);
+      String sanitizedDescription = _validator.sanitizeText(application.description, maxLength: 1000);
+      String sanitizedEmail = _validator.sanitizeText(application.userEmail, maxLength: 255);
+      String sanitizedPhone = _validator.sanitizeText(application.phoneNumber, maxLength: 20);
+      String? sanitizedBizReg = application.businessRegistration != null
+          ? _validator.sanitizeText(application.businessRegistration!, maxLength: 100)
+          : null;
+
+      // Encrypt sensitive data after sanitization
+      String encryptedEmail = _encryption.encrypt(sanitizedEmail);
+      String encryptedPhone = _encryption.encrypt(sanitizedPhone);
+      String? encryptedBizReg = sanitizedBizReg != null
+          ? _encryption.encrypt(sanitizedBizReg)
+          : null;
+
+      HostApplication encryptedApp = HostApplication(
+        userId: application.userId,
+        userName: _validator.sanitizeText(application.userName, maxLength: 100),
+        userEmail: encryptedEmail,
+        phoneNumber: encryptedPhone,
+        businessName: sanitizedBusinessName,
+        businessType: sanitizedBusinessType,
+        businessRegistration: encryptedBizReg,
+        address: sanitizedAddress,
+        city: sanitizedCity,
+        description: sanitizedDescription,
+        documents: application.documents,
+        appliedAt: application.appliedAt,
+      );
+
+      DocumentReference docRef = await _firestore
+          .collection('HostApplications')
+          .add(encryptedApp.toMap());
+
+      // Update user document with application ID
+      await _firestore.collection('users').doc(application.userId).update({
+        'hostApplicationId': docRef.id,
+        'hostStatus': 'pending',
+      });
+
+      debugPrint('[HostService] Created application ${docRef.id}');
+      return docRef.id;
+    } catch (e) {
+      debugPrint('[HostService] Error creating application: $e');
+      rethrow;
+    }
+  }
+
+  /// Get user's host application
+  Future<HostApplication?> getUserApplication(String userId) async {
+    try {
+      QuerySnapshot snapshot = await _firestore
+          .collection('HostApplications')
+          .where('userId', isEqualTo: userId)
+          .limit(1)
+          .get();
+
+      if (snapshot.docs.isEmpty) return null;
+
+      DocumentSnapshot doc = snapshot.docs.first;
+      HostApplication app = HostApplication.fromMap(
+          doc.data() as Map<String, dynamic>, doc.id);
+
+      // Decrypt sensitive data
+      return HostApplication(
+        applicationId: app.applicationId,
+        userId: app.userId,
+        userName: app.userName,
+        userEmail: _encryption.decrypt(app.userEmail),
+        phoneNumber: _encryption.decrypt(app.phoneNumber),
+        businessName: app.businessName,
+        businessType: app.businessType,
+        businessRegistration: app.businessRegistration != null
+            ? _encryption.decrypt(app.businessRegistration!)
+            : null,
+        address: app.address,
+        city: app.city,
+        description: app.description,
+        documents: app.documents,
+        status: app.status,
+        appliedAt: app.appliedAt,
+        reviewedAt: app.reviewedAt,
+        reviewedBy: app.reviewedBy,
+        reviewedByName: app.reviewedByName,
+        rejectionReason: app.rejectionReason,
+      );
+    } catch (e) {
+      debugPrint('[HostService] Error getting user application: $e');
+      return null;
+    }
+  }
+
+  /// Get pending applications stream (for admin)
+  Stream<List<HostApplication>> getPendingApplications() {
+    return _firestore
+        .collection('HostApplications')
+        .where('status', isEqualTo: 'pending')
+        .orderBy('appliedAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        HostApplication app = HostApplication.fromMap(
+            doc.data() as Map<String, dynamic>, doc.id);
+
+        // Decrypt for admin view
+        return HostApplication(
+          applicationId: app.applicationId,
+          userId: app.userId,
+          userName: app.userName,
+          userEmail: _encryption.decrypt(app.userEmail),
+          phoneNumber: _encryption.decrypt(app.phoneNumber),
+          businessName: app.businessName,
+          businessType: app.businessType,
+          businessRegistration: app.businessRegistration != null
+              ? _encryption.decrypt(app.businessRegistration!)
+              : null,
+          address: app.address,
+          city: app.city,
+          description: app.description,
+          documents: app.documents,
+          status: app.status,
+          appliedAt: app.appliedAt,
+          reviewedAt: app.reviewedAt,
+          reviewedBy: app.reviewedBy,
+          reviewedByName: app.reviewedByName,
+          rejectionReason: app.rejectionReason,
+        );
+      }).toList();
+    });
+  }
+
+  /// Approve host application
+  Future<void> approveApplication(
+      String applicationId, String adminId, String adminName) async {
+    try {
+      // Get application
+      DocumentSnapshot appDoc = await _firestore
+          .collection('HostApplications')
+          .doc(applicationId)
+          .get();
+
+      if (!appDoc.exists) {
+        throw Exception('Application not found');
+      }
+
+      Map<String, dynamic> appData = appDoc.data() as Map<String, dynamic>;
+      String userId = appData['userId'];
+
+      // Update application status
+      await _firestore.collection('HostApplications').doc(applicationId).update({
+        'status': 'approved',
+        'reviewedAt': FieldValue.serverTimestamp(),
+        'reviewedBy': adminId,
+        'reviewedByName': adminName,
+      });
+
+      // Assign host role
+      await _roleService.assignHostRole(userId, applicationId);
+
+      debugPrint('[HostService] Approved application $applicationId');
+
+      // Log action
+      await _logAction(
+        action: 'host_approved',
+        performedBy: adminId,
+        targetUser: userId,
+        details: {'applicationId': applicationId},
+      );
+    } catch (e) {
+      debugPrint('[HostService] Error approving application: $e');
+      rethrow;
+    }
+  }
+
+  /// Reject host application
+  Future<void> rejectApplication(String applicationId, String adminId,
+      String adminName, String reason) async {
+    try {
+      // Get application
+      DocumentSnapshot appDoc = await _firestore
+          .collection('HostApplications')
+          .doc(applicationId)
+          .get();
+
+      if (!appDoc.exists) {
+        throw Exception('Application not found');
+      }
+
+      Map<String, dynamic> appData = appDoc.data() as Map<String, dynamic>;
+      String userId = appData['userId'];
+
+      // Update application status
+      await _firestore.collection('HostApplications').doc(applicationId).update({
+        'status': 'rejected',
+        'reviewedAt': FieldValue.serverTimestamp(),
+        'reviewedBy': adminId,
+        'reviewedByName': adminName,
+        'rejectionReason': reason,
+      });
+
+      // Update user document
+      await _firestore.collection('users').doc(userId).update({
+        'hostStatus': 'rejected',
+      });
+
+      debugPrint('[HostService] Rejected application $applicationId');
+
+      // Log action
+      await _logAction(
+        action: 'host_rejected',
+        performedBy: adminId,
+        targetUser: userId,
+        details: {'applicationId': applicationId, 'reason': reason},
+      );
+    } catch (e) {
+      debugPrint('[HostService] Error rejecting application: $e');
+      rethrow;
+    }
+  }
+
+  /// Get all applications (for admin)
+  Stream<List<HostApplication>> getAllApplications() {
+    return _firestore
+        .collection('HostApplications')
+        .orderBy('appliedAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        HostApplication app = HostApplication.fromMap(
+            doc.data() as Map<String, dynamic>, doc.id);
+
+        // Decrypt for admin view
+        return HostApplication(
+          applicationId: app.applicationId,
+          userId: app.userId,
+          userName: app.userName,
+          userEmail: _encryption.decrypt(app.userEmail),
+          phoneNumber: _encryption.decrypt(app.phoneNumber),
+          businessName: app.businessName,
+          businessType: app.businessType,
+          businessRegistration: app.businessRegistration != null
+              ? _encryption.decrypt(app.businessRegistration!)
+              : null,
+          address: app.address,
+          city: app.city,
+          description: app.description,
+          documents: app.documents,
+          status: app.status,
+          appliedAt: app.appliedAt,
+          reviewedAt: app.reviewedAt,
+          reviewedBy: app.reviewedBy,
+          reviewedByName: app.reviewedByName,
+          rejectionReason: app.rejectionReason,
+        );
+      }).toList();
+    });
+  }
+
+  /// Log system action
+  Future<void> _logAction({
+    required String action,
+    required String performedBy,
+    String? targetUser,
+    Map<String, dynamic>? details,
+  }) async {
+    try {
+      await _firestore.collection('SystemLogs').add({
+        'action': action,
+        'performedBy': performedBy,
+        'targetUser': targetUser,
+        'details': details,
+        'timestamp': FieldValue.serverTimestamp(),
+        'severity': 'info',
+      });
+    } catch (e) {
+      debugPrint('[HostService] Error logging action: $e');
+    }
+  }
+}
