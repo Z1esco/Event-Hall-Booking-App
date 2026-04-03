@@ -4,7 +4,6 @@ import 'package:eventbookingapp/admin/admin_dashboard.dart';
 import 'package:eventbookingapp/admin/review_applications.dart';
 import 'package:eventbookingapp/admin/manage_users.dart';
 import 'package:eventbookingapp/admin/system_logs.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 
 class AdminBottomNav extends StatefulWidget {
   const AdminBottomNav({Key? key}) : super(key: key);
@@ -37,7 +36,6 @@ class _AdminBottomNavState extends State<AdminBottomNav> {
       bottomNavigationBar: CurvedNavigationBar(
         height: 65,
         backgroundColor: Colors.white,
-        color: AppColors.primary,
         animationDuration: const Duration(milliseconds: 500),
         onTap: (int index) {
           setState(() {
