@@ -1,9 +1,14 @@
+// ===========================================================================
+// Sign-up / entry screen
+// - Onboarding for new users
+// - Provides Google sign-in and email/password entry points
+// ===========================================================================
+
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/pages/email_login.dart';
 import 'package:eventbookingapp/services/auth.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:flutter/material.dart';
-// Remove unused import if not needed, but keeping for safety
-import 'package:firebase_auth/firebase_auth.dart';
 
 class SignUp extends StatefulWidget {
   const SignUp({super.key});
@@ -52,7 +57,7 @@ class _SignUpState extends State<SignUp> {
             Navigator.pushAndRemoveUntil(
               context,
               MaterialPageRoute(builder: (context) => const BottomNav()),
-                  (Route<dynamic> route) => false,
+              (Route<dynamic> route) => false,
             );
           },
         ),
@@ -78,14 +83,14 @@ class _SignUpState extends State<SignUp> {
                       height: MediaQuery.of(context).size.height * 0.25,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: const Color(0xfff1f3ff),
+                        color: AppColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Center(
                         child: Icon(
                           Icons.celebration_rounded,
                           size: 80,
-                          color: Color(0xff6351ec),
+                          color: AppColors.primary,
                         ),
                       ),
                     );
@@ -102,9 +107,9 @@ class _SignUpState extends State<SignUp> {
                     fontWeight: FontWeight.bold),
               ),
               const Text(
-                "Hall Booking App",
+                "Halla",
                 style: TextStyle(
-                    color: Color(0xff6351ec),
+                    color: AppColors.primary,
                     fontSize: 28.0,
                     fontWeight: FontWeight.bold),
               ),
@@ -112,72 +117,74 @@ class _SignUpState extends State<SignUp> {
               const Text(
                 "Discover, book, and experience unforgettable moments effortlessly!",
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: Colors.black54,
-                    fontSize: 18.0),
+                style: TextStyle(color: Colors.black54, fontSize: 18.0),
               ),
               const SizedBox(height: 40.0),
               _isSigningIn
                   ? const CircularProgressIndicator()
                   : GestureDetector(
-                onTap: _handleGoogleSignIn,
-                child: Container(
-                  height: 60,
-                  decoration: BoxDecoration(
-                      color: const Color(0xff6351ec),
-                      borderRadius: BorderRadius.circular(30)),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Google Logo
-                      Image.asset(
-                        'images/google.png',
-                        height: 24,
-                        width: 24,
-                        errorBuilder: (context, error, stackTrace) {
-                          return const Icon(Icons.login, color: Colors.white, size: 24);
-                        },
-                      ),
+                      onTap: _handleGoogleSignIn,
+                      child: Container(
+                        height: 60,
+                        decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(30)),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            // Google Logo
+                            Image.asset(
+                              'images/google.png',
+                              height: 24,
+                              width: 24,
+                              errorBuilder: (context, error, stackTrace) {
+                                return const Icon(Icons.login,
+                                    color: Colors.white, size: 24);
+                              },
+                            ),
 
-                      const SizedBox(width: 15.0),
-                      const Text(
-                        "Sign in with Google",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 20.0),
+                            const SizedBox(width: 15.0),
+                            const Text(
+                              "Sign in with Google",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 20.0),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
               const SizedBox(height: 20.0),
-              
+
               // Email/Password Login Button
               GestureDetector(
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (context) => const EmailLoginPage()),
+                    MaterialPageRoute(
+                        builder: (context) => const EmailLoginPage()),
                   );
                 },
                 child: Container(
                   height: 60,
                   decoration: BoxDecoration(
                       color: Colors.white,
-                      border: Border.all(color: const Color(0xff6351ec), width: 2),
+                      border:
+                          Border.all(color: AppColors.primary, width: 2),
                       borderRadius: BorderRadius.circular(30)),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.email_outlined, color: Color(0xff6351ec), size: 24),
+                      const Icon(Icons.email_outlined,
+                          color: AppColors.primary, size: 24),
                       const SizedBox(width: 15.0),
                       const Text(
-                        "Sign in with Email",
+                        "Sign in",
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                            color: Color(0xff6351ec),
+                            color: AppColors.primary,
                             fontWeight: FontWeight.bold,
                             fontSize: 20.0),
                       ),

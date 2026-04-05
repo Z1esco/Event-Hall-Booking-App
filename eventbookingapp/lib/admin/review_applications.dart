@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:eventbookingapp/models/host_application.dart';
 import 'package:eventbookingapp/services/host_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class ReviewApplications extends StatefulWidget {
   const ReviewApplications({Key? key}) : super(key: key);
@@ -27,7 +28,7 @@ class _ReviewApplicationsState extends State<ReviewApplications>
   Future<void> _loadAdminData() async {
     _adminId = await SharedpreferenceHelper().getUserId();
     _adminName = await SharedpreferenceHelper().getUserName();
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   @override
@@ -35,7 +36,7 @@ class _ReviewApplicationsState extends State<ReviewApplications>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Host Applications'),
-        backgroundColor: const Color(0xffFF6B6B),
+        backgroundColor: AppColors.primary,
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -100,7 +101,8 @@ class _ReviewApplicationsState extends State<ReviewApplications>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.assignment_outlined, size: 80, color: Colors.grey.shade300),
+          Icon(Icons.assignment_outlined,
+              size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 15),
           Text(message,
               style: TextStyle(fontSize: 16, color: Colors.grey.shade600)),
@@ -122,7 +124,7 @@ class _ReviewApplicationsState extends State<ReviewApplications>
       elevation: 2,
       child: ExpansionTile(
         leading: CircleAvatar(
-          backgroundColor: statusColor.withOpacity(0.2),
+          backgroundColor: statusColor.withValues(alpha: 0.2),
           child: Icon(
             app.isPending
                 ? Icons.pending
@@ -140,7 +142,7 @@ class _ReviewApplicationsState extends State<ReviewApplications>
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: statusColor.withOpacity(0.1),
+            color: statusColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
@@ -175,6 +177,35 @@ class _ReviewApplicationsState extends State<ReviewApplications>
                 ),
                 const SizedBox(height: 4),
                 Text(app.description),
+                if (app.hallListing != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Hall listing',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildInfoRow('Hall type', app.hallListing!.hallType),
+                  _buildInfoRow('Title', app.hallListing!.hallTitle),
+                  _buildInfoRow(
+                    'Location',
+                    '${app.hallListing!.placeAddress} (${app.hallListing!.latitude?.toStringAsFixed(5) ?? "?"}, ${app.hallListing!.longitude?.toStringAsFixed(5) ?? "?"})',
+                  ),
+                  _buildInfoRow('Max guests', '${app.hallListing!.maxGuests}'),
+                  _buildInfoRow(
+                    'Pricing',
+                    'Weekday RM ${app.hallListing!.weekdayPriceRm.toStringAsFixed(0)} · Weekend RM ${app.hallListing!.weekendPriceRm.toStringAsFixed(0)}',
+                  ),
+                  _buildInfoRow('Highlights',
+                      app.hallListing!.highlights.join(', ')),
+                  _buildInfoRow('Amenities',
+                      app.hallListing!.amenities.join(', ')),
+                  const SizedBox(height: 4),
+                  Text(app.hallListing!.hallDescription,
+                      style: TextStyle(color: Colors.grey.shade800)),
+                ],
                 const SizedBox(height: 12),
                 Text(
                   'Documents (${app.documents.length}):',
@@ -331,6 +362,14 @@ class _ReviewApplicationsState extends State<ReviewApplications>
   }
 
   Future<void> _approveApplication(HostApplication app) async {
+    if (app.applicationId == null || _adminId == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Missing application or admin ID'), backgroundColor: Colors.red),
+        );
+      }
+      return;
+    }
     try {
       await _hostService.approveApplication(
         app.applicationId!,
@@ -356,6 +395,14 @@ class _ReviewApplicationsState extends State<ReviewApplications>
   }
 
   Future<void> _rejectApplication(HostApplication app, String reason) async {
+    if (app.applicationId == null || _adminId == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Missing application or admin ID'), backgroundColor: Colors.red),
+        );
+      }
+      return;
+    }
     try {
       await _hostService.rejectApplication(
         app.applicationId!,

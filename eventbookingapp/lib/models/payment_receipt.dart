@@ -7,7 +7,8 @@ class PaymentReceipt {
   final String uploadedBy;
   final String uploadedByName;
   final String receiptImageUrl;
-  final Map<String, String> encryptedMetadata; // Account #, Transaction ID, Sender Name
+  final Map<String, String>
+      encryptedMetadata; // Account #, Transaction ID, Sender Name
   final Map<String, dynamic> plainMetadata; // Bank name, amount, payment method
   final DateTime uploadedAt;
   final DateTime? verifiedAt;
@@ -41,8 +42,7 @@ class PaymentReceipt {
       'encryptedMetadata': encryptedMetadata,
       'plainMetadata': plainMetadata,
       'uploadedAt': Timestamp.fromDate(uploadedAt),
-      'verifiedAt':
-          verifiedAt != null ? Timestamp.fromDate(verifiedAt!) : null,
+      'verifiedAt': verifiedAt != null ? Timestamp.fromDate(verifiedAt!) : null,
       'verifiedBy': verifiedBy,
       'verifiedByName': verifiedByName,
       'status': status,
@@ -60,8 +60,7 @@ class PaymentReceipt {
       encryptedMetadata:
           Map<String, String>.from(map['encryptedMetadata'] ?? {}),
       plainMetadata: Map<String, dynamic>.from(map['plainMetadata'] ?? {}),
-      uploadedAt:
-          (map['uploadedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      uploadedAt: (map['uploadedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       verifiedAt: (map['verifiedAt'] as Timestamp?)?.toDate(),
       verifiedBy: map['verifiedBy'],
       verifiedByName: map['verifiedByName'],

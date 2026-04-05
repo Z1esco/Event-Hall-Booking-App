@@ -12,7 +12,9 @@ class BookingRequest {
   final String userName;
   final String userEmail; // Encrypted
   final String userPhone; // Encrypted
-  final String requestedDate; // yyyy-MM-dd format
+  final String requestedDate; // yyyy-MM-dd (start / single day)
+  /// Inclusive end date yyyy-MM-dd; if null or same as [requestedDate], booking is one day.
+  final String? requestedEndDate;
   final int numberOfGuests;
   final String eventType;
   final String? specialRequests;
@@ -37,6 +39,7 @@ class BookingRequest {
     required this.userEmail,
     required this.userPhone,
     required this.requestedDate,
+    this.requestedEndDate,
     required this.numberOfGuests,
     required this.eventType,
     this.specialRequests,
@@ -62,15 +65,15 @@ class BookingRequest {
       'userEmail': userEmail,
       'userPhone': userPhone,
       'requestedDate': requestedDate,
+      'requestedEndDate': requestedEndDate,
       'numberOfGuests': numberOfGuests,
       'eventType': eventType,
       'specialRequests': specialRequests,
       'totalAmount': totalAmount,
       'status': status,
       'requestedAt': Timestamp.fromDate(requestedAt),
-      'hostRespondedAt': hostRespondedAt != null
-          ? Timestamp.fromDate(hostRespondedAt!)
-          : null,
+      'hostRespondedAt':
+          hostRespondedAt != null ? Timestamp.fromDate(hostRespondedAt!) : null,
       'hostResponseMessage': hostResponseMessage,
       'paymentStatus': paymentStatus,
       'paymentReceiptId': paymentReceiptId,
@@ -92,6 +95,7 @@ class BookingRequest {
       userEmail: map['userEmail'] ?? '',
       userPhone: map['userPhone'] ?? '',
       requestedDate: map['requestedDate'] ?? '',
+      requestedEndDate: map['requestedEndDate'] as String?,
       numberOfGuests: map['numberOfGuests'] ?? 0,
       eventType: map['eventType'] ?? '',
       specialRequests: map['specialRequests'],
@@ -114,6 +118,7 @@ class BookingRequest {
     String? paymentStatus,
     String? paymentReceiptId,
     DateTime? completedAt,
+    String? requestedEndDate,
   }) {
     return BookingRequest(
       requestId: requestId,
@@ -127,6 +132,7 @@ class BookingRequest {
       userEmail: userEmail,
       userPhone: userPhone,
       requestedDate: requestedDate,
+      requestedEndDate: requestedEndDate ?? this.requestedEndDate,
       numberOfGuests: numberOfGuests,
       eventType: eventType,
       specialRequests: specialRequests,
@@ -149,4 +155,13 @@ class BookingRequest {
 
   bool get isPaymentPending => paymentStatus == 'pending_verification';
   bool get isPaid => paymentStatus == 'paid';
+
+  /// Human-readable booking dates for UI (single day or range).
+  String get requestedDateDisplay {
+    final end = requestedEndDate;
+    if (end == null || end.isEmpty || end == requestedDate) {
+      return requestedDate;
+    }
+    return '$requestedDate – $end';
+  }
 }

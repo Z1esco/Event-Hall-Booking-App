@@ -1,11 +1,35 @@
+// ===========================================================================
+// Become a host — multi-step flow (business → hall details → photos → docs)
+// ===========================================================================
+
 import 'dart:io';
-import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:eventbookingapp/models/hall_listing_draft.dart';
+import 'package:eventbookingapp/models/host_application.dart';
+import 'package:eventbookingapp/services/firebase_host_verification_service.dart'
+    show FirebaseHostVerificationService, HostVerificationNotPassedException;
+import 'package:eventbookingapp/services/host_ml_verification_service.dart';
+import 'package:eventbookingapp/services/host_service.dart';
+import 'package:eventbookingapp/services/role_service.dart';
+import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/pages/verify_account.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:eventbookingapp/models/host_application.dart';
-import 'package:eventbookingapp/services/host_service.dart';
-import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:path/path.dart' as p;
+
+const int kMaxPdfBytes = 5 * 1024 * 1024;
+const int kMaxHallTitleLength = 50;
+const int kMaxHallPhotos = 8;
+const double kMinPriceRm = 50;
+const double kMaxPriceRm = 15000;
 
 class ApplyHostScreen extends StatefulWidget {
   const ApplyHostScreen({Key? key}) : super(key: key);
@@ -15,230 +39,1146 @@ class ApplyHostScreen extends StatefulWidget {
 }
 
 class _ApplyHostScreenState extends State<ApplyHostScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final HostService _hostService = HostService();
-  final ImagePicker _picker = ImagePicker();
+  final _hostService = HostService();
+  final _roleService = RoleService();
+  final _picker = ImagePicker();
+  final _mapController = MapController();
 
-  // Form controllers
-  final TextEditingController _businessNameController = TextEditingController();
-  final TextEditingController _businessTypeController = TextEditingController();
-  final TextEditingController _businessRegController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _addressController = TextEditingController();
-  final TextEditingController _cityController = TextEditingController();
-  final TextEditingController _descriptionController = TextEditingController();
+  static const _accent = AppColors.primary;
 
-  // User data
+  // —— Business (step 0) ——
+  final _businessName = TextEditingController();
+  final _businessType = TextEditingController();
+  final _businessReg = TextEditingController();
+  final _phone = TextEditingController();
+  final _countryCode = TextEditingController(text: '+60');
+  final _address = TextEditingController();
+  final _city = TextEditingController();
+  final _businessDescription = TextEditingController();
+
+  // —— Hall location (step 1) ——
+  String _hallType = 'Wedding hall';
+  final _placeAddress = TextEditingController();
+  LatLng _pin = LatLng(3.1390, 101.6869);
+
+  // —— Capacity & amenities (step 2) ——
+  final _toiletCount = TextEditingController(text: '1');
+  final _prayerRoomCount = TextEditingController(text: '0');
+  final _maxGuests = TextEditingController(text: '50');
+  final Set<String> _amenitiesSelected = {};
+
+  // —— Photos (step 3) ——
+  final List<File> _hallPhotos = [];
+
+  // —— Listing copy & price (step 4) ——
+  final _hallTitle = TextEditingController();
+  final Set<String> _highlightsSelected = {};
+  final _hallDescription = TextEditingController();
+  double _weekdayPrice = 500;
+  double _weekendPrice = 800;
+
+  // —— Documents (step 5) ——
+  File? _businessLicensePdf;
+  File? _idCardImage;
+  File? _selfieImage;
+
   String? _userId;
   String? _userName;
   String? _userEmail;
 
-  // Document uploads
-  File? _businessLicenseFile;
-  File? _identificationFile;
-  bool _isSubmitting = false;
+  int _step = 0;
+  static const int _lastStep = 5;
+  bool _submitting = false;
+
+  static const _hallTypes = [
+    'Wedding hall',
+    'Conference hall',
+    'Banquet / event hall',
+    'Music / concert venue',
+    'Multi-purpose hall',
+    'Outdoor venue',
+    'Other',
+  ];
+
+  static const _amenityOptions = [
+    'Stage',
+    'Sound system',
+    'Air conditioning',
+    'Free Wi‑Fi',
+    'Utilities included',
+    'Free parking',
+    'Paid parking',
+    'Kitchen / catering prep',
+    'Dressing rooms',
+  ];
+
+  static const _highlightOptions = [
+    'Family friendly',
+    'Pet friendly',
+    'Wheelchair accessible',
+    'Parking on site',
+    'Outdoor space',
+    'Great for weddings',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _loadUserData();
+    _loadUser();
   }
 
-  Future<void> _loadUserData() async {
-    _userId = await SharedpreferenceHelper().getUserId();
-    _userName = await SharedpreferenceHelper().getUserName();
-    _userEmail = await SharedpreferenceHelper().getUserEmail();
-    setState(() {});
+  Future<void> _loadUser() async {
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+
+    // Prefer the currently signed-in Firebase user; shared prefs can be stale.
+    _userId = firebaseUser?.uid ?? await SharedpreferenceHelper().getUserId();
+    _userName = firebaseUser?.displayName ??
+        await SharedpreferenceHelper().getUserName();
+    _userEmail = firebaseUser?.email ??
+        await SharedpreferenceHelper().getUserEmail();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    _businessName.dispose();
+    _businessType.dispose();
+    _businessReg.dispose();
+    _countryCode.dispose();
+    _phone.dispose();
+    _address.dispose();
+    _city.dispose();
+    _businessDescription.dispose();
+    _placeAddress.dispose();
+    _toiletCount.dispose();
+    _prayerRoomCount.dispose();
+    _maxGuests.dispose();
+    _hallTitle.dispose();
+    _hallDescription.dispose();
+    super.dispose();
+  }
+
+  bool _validateStep(int s) {
+    switch (s) {
+      case 0:
+        if (_businessName.text.trim().isEmpty ||
+            _businessType.text.trim().isEmpty ||
+            _countryCode.text.trim().isEmpty ||
+            _phone.text.trim().isEmpty ||
+            _address.text.trim().isEmpty ||
+            _city.text.trim().isEmpty ||
+            _businessDescription.text.trim().length < 30) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Please complete business details (description at least 30 characters).'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        return true;
+      case 1:
+        if (_placeAddress.text.trim().isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Add the hall address or area for your pin.'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        return true;
+      case 2:
+        if (int.tryParse(_toiletCount.text.trim()) == null ||
+            int.tryParse(_prayerRoomCount.text.trim()) == null ||
+            int.tryParse(_maxGuests.text.trim()) == null) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Enter valid numbers for capacity fields.'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        if (_amenitiesSelected.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Select at least one amenity your place offers.'),
+            backgroundColor: Colors.orange,
+          ));
+          return false;
+        }
+        return true;
+      case 3:
+        if (_hallPhotos.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Add at least one photo of your hall (images only).'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        return true;
+      case 4:
+        if (_hallTitle.text.trim().isEmpty ||
+            _hallTitle.text.trim().length > kMaxHallTitleLength) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                'Hall title is required and max $kMaxHallTitleLength characters.'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        if (_highlightsSelected.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Choose 1–2 highlights.'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        if (_hallDescription.text.trim().length < 20) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Describe your hall (at least 20 characters).'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        return true;
+      case 5:
+        if (_businessLicensePdf == null) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Upload your business license PDF (max 5 MB).'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        if (_idCardImage == null || _selfieImage == null) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Add a clear photo of your ID and a selfie for automated checks.'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        return true;
+      default:
+        return true;
+    }
+  }
+
+  void _goNext() {
+    if (!_validateStep(_step)) return;
+    if (_step < _lastStep) {
+      setState(() => _step++);
+    } else {
+      _submit();
+    }
+  }
+
+  void _goBack() {
+    if (_step > 0) {
+      setState(() => _step--);
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  Future<void> _useMyLocation() async {
+    final perm = await Geolocator.requestPermission();
+    if (perm == LocationPermission.deniedForever ||
+        perm == LocationPermission.denied) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Location permission is required to move the pin.'),
+        ));
+      }
+      return;
+    }
+    final pos = await Geolocator.getCurrentPosition();
+    final ll = LatLng(pos.latitude, pos.longitude);
+    setState(() {
+      _pin = ll;
+      _mapController.move(ll, 15);
+    });
+  }
+
+  Future<void> _pickHallImage(ImageSource source) async {
+    if (_hallPhotos.length >= kMaxHallPhotos) return;
+    final XFile? img = await _picker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 2000,
+    );
+    if (img == null) return;
+    final lower = img.path.toLowerCase();
+    final ext = p.extension(lower);
+    if (ext != '.jpg' &&
+        ext != '.jpeg' &&
+        ext != '.png' &&
+        ext != '.webp' &&
+        ext != '.heic') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Only image files are allowed (e.g. JPG, PNG).'),
+          backgroundColor: Colors.red,
+        ));
+      }
+      return;
+    }
+    setState(() => _hallPhotos.add(File(img.path)));
+  }
+
+  Future<void> _pickPdf(String which) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+    );
+    if (result == null || result.files.isEmpty) return;
+    final f = result.files.single;
+    final path = f.path;
+    if (path == null) return;
+    final file = File(path);
+    final size = f.size > 0 ? f.size : await file.length();
+    if (size > kMaxPdfBytes) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('PDF must be 5 MB or smaller.'),
+          backgroundColor: Colors.red,
+        ));
+      }
+      return;
+    }
+    if (!path.toLowerCase().endsWith('.pdf')) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Only PDF files are allowed.'),
+          backgroundColor: Colors.red,
+        ));
+      }
+      return;
+    }
+    setState(() {
+      if (which == 'license') {
+        _businessLicensePdf = file;
+      }
+    });
+  }
+
+  Future<void> _pickVerificationImage({
+    required String which,
+    required ImageSource source,
+  }) async {
+    final XFile? img = await _picker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 2000,
+    );
+    if (img == null) return;
+    final lower = img.path.toLowerCase();
+    final ext = p.extension(lower);
+    if (ext != '.jpg' &&
+        ext != '.jpeg' &&
+        ext != '.png' &&
+        ext != '.webp' &&
+        ext != '.heic') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Only image files are allowed (e.g. JPG, PNG).'),
+          backgroundColor: Colors.red,
+        ));
+      }
+      return;
+    }
+    setState(() {
+      if (which == 'id') {
+        _idCardImage = File(img.path);
+      } else {
+        _selfieImage = File(img.path);
+      }
+    });
+  }
+
+  Future<String> _uploadBytes(File file, String namePrefix, String ext) async {
+    final safeExt = ext.startsWith('.') ? ext : '.$ext';
+
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+    if (firebaseUser == null || _userId == null) {
+      throw Exception(
+        'Please sign in again. Storage upload requires an authenticated Firebase user.',
+      );
+    }
+
+    final path =
+        'host_applications/$_userId/${namePrefix}_${DateTime.now().millisecondsSinceEpoch}$safeExt';
+    debugPrint('[StorageUpload] uid=$_userId path=$path');
+    final ref = FirebaseStorage.instance.ref(path);
+    try {
+      await ref.putFile(file);
+      return await ref.getDownloadURL();
+    } catch (e) {
+      final msg = e.toString();
+      final msgLower = msg.toLowerCase();
+      final isPermissionDenied = msgLower.contains('permission') ||
+          msgLower.contains('unauthorized') ||
+          msgLower.contains('storage/unauthorized') ||
+          msgLower.contains('storage/permission-denied') ||
+          msgLower.contains('unauthenticated');
+
+      if (isPermissionDenied) {
+        final uid = firebaseUser.uid;
+        debugPrint('[StorageUpload] PERMISSION DENIED uid=$uid path=$path error=$msg');
+        throw Exception(
+          "Can't upload files to Firebase Storage (auth uid: $uid). Path: `$path`. $msg\n\nUpdate Storage rules so `host_applications/**` allows `request.auth != null`.",
+        );
+      }
+
+      debugPrint('[StorageUpload] upload failed uid=$_userId path=$path error=$msg');
+      throw Exception('Storage upload failed: $msg');
+    }
+  }
+
+  String get _fullPhoneNumber {
+    final cc = _countryCode.text.trim();
+    final phone = _phone.text.trim();
+    if (phone.startsWith('+')) return phone;
+    if (cc.isEmpty) return phone;
+    return '$cc$phone';
+  }
+
+  Future<void> _submit() async {
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+    if (firebaseUser == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Please sign in again to submit your host application.'),
+          backgroundColor: Colors.red,
+        ));
+      }
+      return;
+    }
+
+    // Ensure we use the authenticated user's uid for Storage paths.
+    _userId = firebaseUser.uid;
+
+    if (!_validateStep(5) || _userId == null) return;
+
+    try {
+      await firebaseUser.reload();
+    } catch (_) {}
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null || !currentUser.emailVerified) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text(
+          'Verify your email before becoming a host. Open the verification page to continue.',
+        ),
+        backgroundColor: Colors.red,
+        action: SnackBarAction(
+          label: 'Verify',
+          textColor: Colors.white,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => VerifyAccountPage(
+                  email: _userEmail ?? currentUser?.email ?? '',
+                  phone: _fullPhoneNumber,
+                ),
+              ),
+            );
+          },
+        ),
+      ));
+      return;
+    }
+
+    if (!HostMlVerificationService.isSupported) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text(
+          'Automated document checks require the Android or iOS app.',
+        ),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
+
+    // ── Phone verified gate ──────────────────────────────────────────────
+    if (currentUser.phoneNumber == null ||
+        currentUser.phoneNumber!.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text(
+          'Verify your phone number before becoming a host.',
+        ),
+        backgroundColor: Colors.red,
+        action: SnackBarAction(
+          label: 'Verify',
+          textColor: Colors.white,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => VerifyAccountPage(
+                  email: _userEmail ?? currentUser.email ?? '',
+                  phone: _fullPhoneNumber,
+                ),
+              ),
+            );
+          },
+        ),
+      ));
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      final ml = await HostMlVerificationService.verify(
+        idCardImage: _idCardImage!,
+        selfieImage: _selfieImage!,
+        businessName: _businessName.text.trim(),
+        businessRegistration: _businessReg.text.trim().isEmpty
+            ? null
+            : _businessReg.text.trim(),
+      );
+      if (!ml.passed) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(ml.failureReasons.isNotEmpty
+                ? ml.failureReasons.first
+                : 'Verification checks did not pass.'),
+            backgroundColor: Colors.red,
+          ));
+        }
+        return;
+      }
+
+      try {
+        await FirebaseHostVerificationService().finalizeVerification(
+          selfieFaceCount: ml.selfieFaceCount,
+          idFaceCount: ml.idFaceCount,
+          ocrBusinessNameMatched: ml.businessNameMatched,
+          ocrRegistrationMatched: ml.registrationMatched,
+          requireRegistrationMatch: _businessReg.text.trim().isNotEmpty,
+        );
+      } on HostVerificationNotPassedException catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(e.message),
+            backgroundColor: Colors.red,
+          ));
+        }
+        return;
+      } on FirebaseFunctionsException catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(e.message ?? e.code),
+            backgroundColor: Colors.red,
+          ));
+        }
+        return;
+      }
+
+      final photoUrls = <String>[];
+      for (var i = 0; i < _hallPhotos.length; i++) {
+        final url = await _uploadBytes(_hallPhotos[i], 'hall_img_$i', '.jpg');
+        photoUrls.add(url);
+      }
+
+      final licenseUrl =
+          await _uploadBytes(_businessLicensePdf!, 'biz_license', '.pdf');
+      final idPhotoUrl =
+          await _uploadBytes(_idCardImage!, 'identification_photo', '.jpg');
+      final selfieUrl =
+          await _uploadBytes(_selfieImage!, 'selfie_verification', '.jpg');
+
+      final documents = [
+        ApplicationDocument(
+          type: 'businessLicense',
+          url: licenseUrl,
+          uploadedAt: DateTime.now(),
+        ),
+        ApplicationDocument(
+          type: 'identificationPhoto',
+          url: idPhotoUrl,
+          uploadedAt: DateTime.now(),
+        ),
+        ApplicationDocument(
+          type: 'selfie',
+          url: selfieUrl,
+          uploadedAt: DateTime.now(),
+        ),
+      ];
+
+      final hallListing = HallListingDraft(
+        hallType: _hallType,
+        latitude: _pin.latitude,
+        longitude: _pin.longitude,
+        placeAddress: _placeAddress.text.trim(),
+        toiletCount: int.parse(_toiletCount.text.trim()),
+        prayerRoomCount: int.parse(_prayerRoomCount.text.trim()),
+        maxGuests: int.parse(_maxGuests.text.trim()),
+        amenities: _amenitiesSelected.toList(),
+        photoUrls: photoUrls,
+        hallTitle: _hallTitle.text.trim(),
+        highlights: _highlightsSelected.take(2).toList(),
+        hallDescription: _hallDescription.text.trim(),
+        weekdayPriceRm: _weekdayPrice,
+        weekendPriceRm: _weekendPrice,
+      );
+
+      final application = HostApplication(
+        userId: _userId!,
+        userName: _userName ?? 'Unknown',
+        userEmail: _userEmail ?? '',
+        phoneNumber: (() {
+          // If user already entered a full international number, keep it as-is.
+          return _fullPhoneNumber;
+        })(),
+        businessName: _businessName.text.trim(),
+        businessType: _businessType.text.trim(),
+        businessRegistration: _businessReg.text.trim().isEmpty
+            ? null
+            : _businessReg.text.trim(),
+        address: _address.text.trim(),
+        city: _city.text.trim(),
+        description: _businessDescription.text.trim(),
+        hallListing: hallListing,
+        documents: documents,
+        status: 'pending',
+        appliedAt: DateTime.now(),
+      );
+
+      final applicationId = await _hostService.createApplication(application);
+      await _roleService.assignHostRole(_userId!, applicationId);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Application submitted successfully!'),
+          backgroundColor: Colors.green,
+        ));
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      final msg = e.toString().toLowerCase();
+      final friendly = (msg.contains('auth uid:') || msg.contains('path:'))
+          ? e.toString()
+          : (msg.contains('storage permission denied') ||
+                  msg.contains('permission denied') ||
+                  msg.contains('unauthorized') ||
+                  msg.contains('storage/unauthorized') ||
+                  msg.contains('storage/permission-denied'))
+              ? 'Can\'t upload files to Firebase Storage. Update your Storage rules to allow authenticated writes to `host_applications/`.'
+              : 'Error: $e';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(friendly),
+          backgroundColor: Colors.red,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_userId == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: _accent)),
+      );
+    }
+
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Become a Host'),
-        backgroundColor: const Color(0xff6351ec),
-        elevation: 0,
+        title: Text(
+          _stepTitle,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: _goBack,
+        ),
       ),
-      body: _userId == null
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(20.0),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildSectionHeader('Business Information'),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _businessNameController,
-                      label: 'Business Name',
-                      hint: 'e.g., Grand Events LLC',
-                      icon: Icons.business,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Business name is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _businessTypeController,
-                      label: 'Business Type',
-                      hint: 'e.g., Event Venue, Catering',
-                      icon: Icons.category,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Business type is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _businessRegController,
-                      label: 'Business Registration Number (Optional)',
-                      hint: 'Tax ID or Registration Number',
-                      icon: Icons.numbers,
-                    ),
-                    const SizedBox(height: 25),
-                    _buildSectionHeader('Contact Information'),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _phoneController,
-                      label: 'Phone Number',
-                      hint: '+1 234 567 8900',
-                      icon: Icons.phone,
-                      keyboardType: TextInputType.phone,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Phone number is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _addressController,
-                      label: 'Business Address',
-                      hint: '123 Main Street',
-                      icon: Icons.location_on,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Address is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _cityController,
-                      label: 'City',
-                      hint: 'New York',
-                      icon: Icons.location_city,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'City is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 25),
-                    _buildSectionHeader('Description'),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _descriptionController,
-                      label: 'Tell us about your business',
-                      hint: 'We specialize in luxury event venues...',
-                      icon: Icons.description,
-                      maxLines: 4,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Description is required';
-                        }
-                        if (value.trim().length < 50) {
-                          return 'Please provide at least 50 characters';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 25),
-                    _buildSectionHeader('Required Documents'),
-                    const SizedBox(height: 15),
-                    _buildDocumentUpload(
-                      title: 'Business License',
-                      subtitle: 'Upload your business license or permit',
-                      file: _businessLicenseFile,
-                      onTap: () => _pickDocument('businessLicense'),
-                    ),
-                    const SizedBox(height: 15),
-                    _buildDocumentUpload(
-                      title: 'Identification',
-                      subtitle: 'Driver\'s license or passport (Encrypted)',
-                      file: _identificationFile,
-                      onTap: () => _pickDocument('identification'),
-                    ),
-                    const SizedBox(height: 30),
-                    _buildSubmitButton(),
-                    const SizedBox(height: 20),
-                  ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LinearProgressIndicator(
+                  value: (_step + 1) / (_lastStep + 1),
+                  backgroundColor: Colors.grey.shade200,
+                  color: _accent,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(4),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  'Step ${_step + 1} of ${_lastStep + 1}',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: _buildStepBody(),
+            ),
+          ),
+          _buildBottomBar(),
+        ],
+      ),
+    );
+  }
+
+  String get _stepTitle {
+    const titles = [
+      'Business profile',
+      'Hall type & location',
+      'Space & amenities',
+      'Photos',
+      'Title & pricing',
+      'Documents',
+    ];
+    return titles[_step];
+  }
+
+  Widget _buildStepBody() {
+    switch (_step) {
+      case 0:
+        return _stepBusiness();
+      case 1:
+        return _stepHallLocation();
+      case 2:
+        return _stepCapacityAmenities();
+      case 3:
+        return _stepPhotos();
+      case 4:
+        return _stepTitlePrice();
+      case 5:
+        return _stepDocuments();
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  Widget _stepBusiness() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _section('Tell us about your business'),
+        const SizedBox(height: 12),
+        _tf(_businessName, 'Business name', Icons.business),
+        _tf(_businessType, 'Business type', Icons.category,
+            hint: 'e.g. Event venue operator'),
+        _tf(_businessReg, 'Registration number (optional)', Icons.numbers,
+            required: false),
+        Row(
+          children: [
+            Expanded(
+              flex: 1,
+              child: _tf(
+                _countryCode,
+                'Country code',
+                Icons.language,
+                hint: '+60',
+                keyboard: TextInputType.phone,
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: _tf(
+                _phone,
+                'Phone',
+                Icons.phone,
+                hint: 'e.g. 12345678',
+                keyboard: TextInputType.phone,
+              ),
+            ),
+          ],
+        ),
+        _tf(_address, 'Business address', Icons.location_on),
+        _tf(_city, 'City', Icons.location_city),
+        _tf(
+          _businessDescription,
+          'About your business',
+          Icons.description,
+          maxLines: 4,
+          hint: 'Min. 30 characters — what you offer as a host.',
+        ),
+      ],
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.bold,
-        color: Color(0xff6351ec),
-      ),
+  Widget _stepHallLocation() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _section('What kind of hall are you listing?'),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: _hallType,
+          decoration: _inputDec('Hall type'),
+          items: _hallTypes
+              .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+              .toList(),
+          onChanged: (v) => setState(() => _hallType = v ?? _hallTypes.first),
+        ),
+        const SizedBox(height: 20),
+        _section('Pin your hall on the map'),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 240,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _pin,
+                initialZoom: 13,
+                onTap: (tap, point) => setState(() => _pin = point),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.example.eventbookingapp',
+                ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: _pin,
+                      width: 48,
+                      height: 48,
+                      child: const Icon(Icons.location_pin,
+                          color: Colors.red, size: 48),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _useMyLocation,
+            icon: const Icon(Icons.my_location, color: _accent),
+            label: const Text('Use my current location'),
+          ),
+        ),
+        _tf(_placeAddress, 'Street / area (visible to guests)', Icons.place,
+            hint: 'Matches or describes the pin location'),
+      ],
     );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required IconData icon,
-    String? Function(String?)? validator,
-    TextInputType? keyboardType,
-    int maxLines = 1,
-  }) {
-    return TextFormField(
-      controller: controller,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        prefixIcon: Icon(icon, color: const Color(0xff6351ec)),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.grey),
+  Widget _stepCapacityAmenities() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _section('Capacity'),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+              child: _tf(_toiletCount, 'Toilets', Icons.wc,
+                  keyboard: TextInputType.number)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: _tf(_prayerRoomCount, 'Prayer rooms', Icons.mosque,
+                  keyboard: TextInputType.number)),
+        ]),
+        _tf(_maxGuests, 'Max guests', Icons.people,
+            keyboard: TextInputType.number),
+        const SizedBox(height: 16),
+        _section('What your place offers'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _amenityOptions.map((a) {
+            final sel = _amenitiesSelected.contains(a);
+            return FilterChip(
+              label: Text(a),
+              selected: sel,
+              onSelected: (v) {
+                setState(() {
+                  if (v) {
+                    _amenitiesSelected.add(a);
+                  } else {
+                    _amenitiesSelected.remove(a);
+                  }
+                });
+              },
+              selectedColor: _accent.withValues(alpha: 0.2),
+              checkmarkColor: _accent,
+            );
+          }).toList(),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xff6351ec), width: 2),
-        ),
-        filled: true,
-        fillColor: Colors.grey.shade50,
-      ),
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      validator: validator,
+      ],
     );
   }
 
-  Widget _buildDocumentUpload({
+  Widget _stepPhotos() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Add photos (JPG/PNG only). Up to $kMaxHallPhotos images. You can take a photo or pick from gallery.',
+          style: TextStyle(color: Colors.grey.shade700, height: 1.4),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => _pickHallImage(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt),
+                label: const Text('Camera'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => _pickHallImage(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library),
+                label: const Text('Gallery'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_hallPhotos.isNotEmpty)
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+            ),
+            itemCount: _hallPhotos.length,
+            itemBuilder: (ctx, i) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(_hallPhotos[i], fit: BoxFit.cover),
+                  ),
+                  Positioned(
+                    top: 2,
+                    right: 2,
+                    child: InkWell(
+                      onTap: () =>
+                          setState(() => _hallPhotos.removeAt(i)),
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          color: Colors.black54,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close,
+                            color: Colors.white, size: 18),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _stepTitlePrice() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _hallTitle,
+          maxLength: kMaxHallTitleLength,
+          decoration: _inputDec('Hall listing title').copyWith(
+            counterText: '${_hallTitle.text.length}/$kMaxHallTitleLength',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        _section('Highlights (choose up to 2)'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _highlightOptions.map((h) {
+            final sel = _highlightsSelected.contains(h);
+            return FilterChip(
+              label: Text(h),
+              selected: sel,
+              onSelected: (v) {
+                setState(() {
+                  if (v) {
+                    if (_highlightsSelected.length < 2) {
+                      _highlightsSelected.add(h);
+                    }
+                  } else {
+                    _highlightsSelected.remove(h);
+                  }
+                });
+              },
+              selectedColor: _accent.withValues(alpha: 0.2),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _hallDescription,
+          maxLines: 5,
+          decoration: _inputDec('Describe your hall'),
+        ),
+        const SizedBox(height: 20),
+        Text('Weekday price (RM ${_weekdayPrice.round()})',
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+        Slider(
+          value: _weekdayPrice.clamp(kMinPriceRm, kMaxPriceRm),
+          min: kMinPriceRm,
+          max: kMaxPriceRm,
+          divisions: 149,
+          label: 'RM ${_weekdayPrice.round()}',
+          activeColor: _accent,
+          onChanged: (v) => setState(() => _weekdayPrice = v),
+        ),
+        Text('Weekend price (RM ${_weekendPrice.round()})',
+            style: const TextStyle(fontWeight: FontWeight.w600)),
+        Slider(
+          value: _weekendPrice.clamp(kMinPriceRm, kMaxPriceRm),
+          min: kMinPriceRm,
+          max: kMaxPriceRm,
+          divisions: 149,
+          label: 'RM ${_weekendPrice.round()}',
+          activeColor: _accent,
+          onChanged: (v) => setState(() => _weekendPrice = v),
+        ),
+      ],
+    );
+  }
+
+  Widget _stepDocuments() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Business license: PDF (max 5 MB). ID and selfie: clear photos (JPG/PNG) for on-device checks and Firebase verification.',
+          style: TextStyle(color: Colors.grey.shade800, fontSize: 15, height: 1.35),
+        ),
+        const SizedBox(height: 16),
+        _pdfTile(
+          title: 'Business license or permit',
+          file: _businessLicensePdf,
+          onTap: () => _pickPdf('license'),
+        ),
+        const SizedBox(height: 20),
+        _section('Photo of your ID'),
+        const SizedBox(height: 8),
+        Text(
+          'Include the whole card and the portrait. Text must be readable.',
+          style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => _pickVerificationImage(
+                          which: 'id',
+                          source: ImageSource.camera,
+                        ),
+                icon: const Icon(Icons.camera_alt),
+                label: const Text('Camera'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => _pickVerificationImage(
+                          which: 'id',
+                          source: ImageSource.gallery,
+                        ),
+                icon: const Icon(Icons.photo_library),
+                label: const Text('Gallery'),
+              ),
+            ),
+          ],
+        ),
+        if (_idCardImage != null) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.file(_idCardImage!, height: 120, fit: BoxFit.cover),
+          ),
+        ],
+        const SizedBox(height: 20),
+        _section('Selfie'),
+        const SizedBox(height: 8),
+        Text(
+          'Face the camera; no sunglasses or heavy filters.',
+          style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => _pickVerificationImage(
+                          which: 'selfie',
+                          source: ImageSource.camera,
+                        ),
+                icon: const Icon(Icons.face),
+                label: const Text('Take selfie'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => _pickVerificationImage(
+                          which: 'selfie',
+                          source: ImageSource.gallery,
+                        ),
+                icon: const Icon(Icons.photo_library),
+                label: const Text('Gallery'),
+              ),
+            ),
+          ],
+        ),
+        if (_selfieImage != null) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.file(_selfieImage!, height: 120, fit: BoxFit.cover),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _pdfTile({
     required String title,
-    required String subtitle,
+    String? subtitle,
     required File? file,
     required VoidCallback onTap,
   }) {
@@ -255,30 +1195,29 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         child: Row(
           children: [
             Icon(
-              file != null ? Icons.check_circle : Icons.upload_file,
-              color: file != null ? Colors.green : const Color(0xff6351ec),
-              size: 40,
+              file != null ? Icons.picture_as_pdf : Icons.upload_file,
+              color: file != null ? Colors.green : _accent,
+              size: 36,
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 15)),
+                  if (subtitle != null)
+                    Text(subtitle,
+                        style: TextStyle(
+                            fontSize: 13, color: Colors.grey.shade600)),
+                  if (file != null)
+                    Text(
+                      p.basename(file.path),
+                      style: const TextStyle(fontSize: 12, color: Colors.green),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    file != null ? 'Document uploaded ✓' : subtitle,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: file != null ? Colors.green : Colors.grey.shade600,
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -288,176 +1227,91 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     );
   }
 
-  Future<void> _pickDocument(String type) async {
-    try {
-      final XFile? image = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 85,
-      );
-
-      if (image != null) {
-        File file = File(image.path);
-        setState(() {
-          if (type == 'businessLicense') {
-            _businessLicenseFile = file;
-          } else if (type == 'identification') {
-            _identificationFile = file;
-          }
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error picking image: $e')),
-        );
-      }
-    }
-  }
-
-  Widget _buildSubmitButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 55,
-      child: ElevatedButton(
-        onPressed: _isSubmitting ? null : _submitApplication,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xff6351ec),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 2,
-        ),
-        child: _isSubmitting
-            ? const CircularProgressIndicator(color: Colors.white)
-            : const Text(
-                'Submit Application',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+  Widget _buildBottomBar() {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Row(
+          children: [
+            if (_step > 0)
+              OutlinedButton(
+                onPressed: _submitting ? null : () => setState(() => _step--),
+                child: const Text('Back'),
               ),
+            if (_step > 0) const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: _submitting ? null : _goNext,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _accent,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: _submitting
+                    ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        _step == _lastStep ? 'Submit application' : 'Continue',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Future<void> _submitApplication() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-
-    if (_businessLicenseFile == null || _identificationFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please upload all required documents'),
-          backgroundColor: Colors.red,
+  Widget _section(String t) => Text(
+        t,
+        style: const TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.bold,
+          color: _accent,
         ),
       );
-      return;
-    }
 
-    setState(() {
-      _isSubmitting = true;
-    });
-
-    try {
-      // Upload documents to Firebase Storage
-      List<ApplicationDocument> documents = [];
-
-      // Upload business license
-      String bizLicenseUrl = await _uploadDocument(
-        _businessLicenseFile!,
-        'businessLicense',
-      );
-      documents.add(ApplicationDocument(
-        type: 'businessLicense',
-        url: bizLicenseUrl,
-        uploadedAt: DateTime.now(),
-      ));
-
-      // Upload identification
-      String idUrl = await _uploadDocument(
-        _identificationFile!,
-        'identification',
-      );
-      documents.add(ApplicationDocument(
-        type: 'identification',
-        url: idUrl,
-        uploadedAt: DateTime.now(),
-      ));
-
-      // Create application
-      HostApplication application = HostApplication(
-        userId: _userId!,
-        userName: _userName ?? 'Unknown',
-        userEmail: _userEmail ?? '',
-        phoneNumber: _phoneController.text.trim(),
-        businessName: _businessNameController.text.trim(),
-        businessType: _businessTypeController.text.trim(),
-        businessRegistration: _businessRegController.text.trim().isNotEmpty
-            ? _businessRegController.text.trim()
-            : null,
-        address: _addressController.text.trim(),
-        city: _cityController.text.trim(),
-        description: _descriptionController.text.trim(),
-        documents: documents,
-        appliedAt: DateTime.now(),
-      );
-
-      // Submit to Firestore
-      await _hostService.createApplication(application);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Application submitted successfully!'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 3),
-          ),
-        );
-
-        // Navigate back
-        Navigator.pop(context);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error submitting application: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-      }
-    }
+  InputDecoration _inputDec(String label) {
+    return InputDecoration(
+      labelText: label,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      filled: true,
+      fillColor: Colors.grey.shade50,
+    );
   }
 
-  Future<String> _uploadDocument(File file, String type) async {
-    try {
-      String fileName =
-          'host_applications/${_userId}_${type}_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      Reference ref = FirebaseStorage.instance.ref(fileName);
-      await ref.putFile(file);
-      return await ref.getDownloadURL();
-    } catch (e) {
-      throw Exception('Failed to upload document: $e');
-    }
-  }
-
-  @override
-  void dispose() {
-    _businessNameController.dispose();
-    _businessTypeController.dispose();
-    _businessRegController.dispose();
-    _phoneController.dispose();
-    _addressController.dispose();
-    _cityController.dispose();
-    _descriptionController.dispose();
-    super.dispose();
+  Widget _tf(
+    TextEditingController c,
+    String label,
+    IconData icon, {
+    String? hint,
+    int maxLines = 1,
+    TextInputType? keyboard,
+    bool required = true,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: c,
+        maxLines: maxLines,
+        keyboardType: keyboard,
+        decoration: _inputDec(label).copyWith(
+          hintText: hint,
+          prefixIcon: Icon(icon, color: _accent),
+        ),
+      ),
+    );
   }
 }

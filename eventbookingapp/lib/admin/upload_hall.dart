@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:random_string/random_string.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class UploadHallScreen extends StatefulWidget {
   final String? adminDocId;
@@ -80,7 +81,7 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
   String _formatTimeOfDay(TimeOfDay time) {
     final now = DateTime.now();
     final dateTime =
-    DateTime(now.year, now.month, now.day, time.hour, time.minute);
+        DateTime(now.year, now.month, now.day, time.hour, time.minute);
     return DateFormat('hh:mm a').format(dateTime);
   }
 
@@ -102,7 +103,8 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
     });
 
     if (widget.adminDocId == null || widget.adminDetails == null) {
-      debugPrint("UPLOAD ABORTED: Admin details not provided to UploadHallScreen.");
+      debugPrint(
+          "UPLOAD ABORTED: Admin details not provided to UploadHallScreen.");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             backgroundColor: Colors.redAccent,
@@ -140,12 +142,12 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
 
     String imageUrl = "";
     try {
-      String imageFileName = randomAlphaNumeric(10) +
-          '_' +
-          DateTime.now().millisecondsSinceEpoch.toString();
+      final String imageFileName =
+          '${randomAlphaNumeric(10)}_${DateTime.now().millisecondsSinceEpoch}';
       Reference firebaseStorageRef = FirebaseStorage.instance
           .ref()
           .child("hall_images")
+          .child(widget.adminDocId ?? "admin")
           .child(imageFileName);
       final UploadTask task = firebaseStorageRef.putFile(selectedImage!);
       var taskSnapshot = await task;
@@ -184,7 +186,7 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
         "Timestamp": FieldValue.serverTimestamp(),
         "UploadedByAdminDocId": widget.adminDocId,
         "UploadedByAdminUsername": adminUsername,
-        "bookedDates": [],  // For transaction-based booking system
+        "bookedDates": [], // For transaction-based booking system
       };
 
       try {
@@ -205,8 +207,7 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               backgroundColor: Colors.redAccent,
-              content:
-              Text("Failed to save hall details: ${e.toString()}")));
+              content: Text("Failed to save hall details: ${e.toString()}")));
         }
       } finally {
         if (mounted) {
@@ -260,14 +261,15 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
 
   @override
   Widget build(BuildContext context) {
-    String adminDisplay = widget.adminDetails?['username'] ?? widget.adminDocId ?? 'Admin';
+    String adminDisplay =
+        widget.adminDetails?['username'] ?? widget.adminDocId ?? 'Admin';
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
           "Upload Hall (Admin: $adminDisplay)",
           style: const TextStyle(
-            color: Color(0xff6351ec),
+            color: AppColors.primary,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
@@ -288,8 +290,10 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
               if (widget.adminDocId != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10.0),
-                  child: Text("Uploading as: ${widget.adminDetails?['username'] ?? widget.adminDocId}",
-                    style: TextStyle(fontStyle: FontStyle.italic, color: Colors.grey[700]),
+                  child: Text(
+                    "Uploading as: ${widget.adminDetails?['username'] ?? widget.adminDocId}",
+                    style: TextStyle(
+                        fontStyle: FontStyle.italic, color: Colors.grey[700]),
                   ),
                 ),
               Center(
@@ -303,16 +307,16 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
                         borderRadius: BorderRadius.circular(15)),
                     child: selectedImage != null
                         ? ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.file(
-                        selectedImage!,
-                        height: 150,
-                        width: 150,
-                        fit: BoxFit.cover,
-                      ),
-                    )
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.file(
+                              selectedImage!,
+                              height: 150,
+                              width: 150,
+                              fit: BoxFit.cover,
+                            ),
+                          )
                         : const Icon(Icons.camera_alt_outlined,
-                        size: 50, color: Colors.black54),
+                            size: 50, color: Colors.black54),
                   ),
                 ),
               ),
@@ -328,7 +332,7 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 15.0),
                 decoration: BoxDecoration(
-                    color: const Color(0xffececf8),
+                    color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(10)),
                 child: TextField(
                   controller: namecontroller,
@@ -348,12 +352,12 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 15.0),
                 decoration: BoxDecoration(
-                    color: const Color(0xffececf8),
+                    color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(10)),
                 child: TextField(
                   controller: pricecontroller,
                   keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+                      const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                       border: InputBorder.none, hintText: "e.g., 1000.00"),
                 ),
@@ -370,7 +374,7 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 15.0),
                 decoration: BoxDecoration(
-                    color: const Color(0xffececf8),
+                    color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(10)),
                 child: TextField(
                   controller: locationcontroller,
@@ -391,23 +395,23 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 15.0),
                 width: MediaQuery.of(context).size.width,
                 decoration: BoxDecoration(
-                    color: const Color(0xffececf8),
+                    color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(10)),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
                     items: hallCategories
                         .map((item) => DropdownMenuItem(
-                        value: item,
-                        child: Text(
-                          item,
-                          style: const TextStyle(
-                              fontSize: 16.0, color: Colors.black87),
-                        )))
+                            value: item,
+                            child: Text(
+                              item,
+                              style: const TextStyle(
+                                  fontSize: 16.0, color: Colors.black87),
+                            )))
                         .toList(),
                     onChanged: ((newValue) => setState(() {
-                      selectedCategoryValue = newValue;
-                    })),
+                          selectedCategoryValue = newValue;
+                        })),
                     dropdownColor: Colors.white,
                     hint: const Text("Select Category",
                         style: TextStyle(color: Colors.black54)),
@@ -427,11 +431,11 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
                       child: const Row(
                         children: [
                           Icon(Icons.calendar_month,
-                              color: Color(0xff6351ec), size: 28.0),
+                              color: AppColors.primary, size: 28.0),
                           SizedBox(width: 8),
                           Text("Listing Date",
                               style: TextStyle(
-                                  color: Color(0xff6351ec), fontSize: 16)),
+                                  color: AppColors.primary, fontSize: 16)),
                         ],
                       )),
                   Text(
@@ -452,11 +456,11 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
                       child: const Row(
                         children: [
                           Icon(Icons.alarm,
-                              color: Color(0xff6351ec), size: 28.0),
+                              color: AppColors.primary, size: 28.0),
                           SizedBox(width: 8),
                           Text("Listing Time",
                               style: TextStyle(
-                                  color: Color(0xff6351ec), fontSize: 16)),
+                                  color: AppColors.primary, fontSize: 16)),
                         ],
                       )),
                   Text(
@@ -479,17 +483,16 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
               const SizedBox(height: 8.0),
               Container(
                 padding:
-                const EdgeInsets.symmetric(horizontal: 15.0, vertical: 5.0),
+                    const EdgeInsets.symmetric(horizontal: 15.0, vertical: 5.0),
                 decoration: BoxDecoration(
-                    color: const Color(0xffececf8),
+                    color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(10)),
                 child: TextField(
                   controller: detailcontroller,
                   maxLines: 4,
                   decoration: const InputDecoration(
                       border: InputBorder.none,
-                      hintText:
-                      "Describe the hall, facilities, capacity..."),
+                      hintText: "Describe the hall, facilities, capacity..."),
                 ),
               ),
               const SizedBox(height: 30.0),
@@ -501,19 +504,19 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
                     decoration: BoxDecoration(
                         color: _isUploading
                             ? Colors.grey
-                            : const Color(0xff6351ec),
+                            : AppColors.primary,
                         borderRadius: BorderRadius.circular(10)),
                     width: MediaQuery.of(context).size.width * 0.7,
                     child: Center(
                       child: _isUploading
                           ? const CircularProgressIndicator(color: Colors.white)
                           : const Text(
-                        "Upload Hall",
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20.0,
-                            fontWeight: FontWeight.bold),
-                      ),
+                              "Upload Hall",
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20.0,
+                                  fontWeight: FontWeight.bold),
+                            ),
                     ),
                   ),
                 ),

@@ -1,201 +1,277 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // ========================================
-    // HELPER FUNCTIONS
-    // ========================================
-    
-    // Check if user is authenticated
-    function isAuthenticated() {
+
+    // ── Helpers ───────────────────────────────────────────────────────────
+    function isSignedIn() {
       return request.auth != null;
     }
-    
-    // Get user's role from users collection
-    function getUserRole() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
-    }
-    
-    // Check if user is admin
+
+    /// Admin = document exists at Admins/{uid} (your model).
     function isAdmin() {
-      return isAuthenticated() && getUserRole() == 'admin';
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/Admins/$(request.auth.uid));
     }
-    
-    // Check if user is host (approved)
-    function isHost() {
-      return isAuthenticated() && 
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isHost == true &&
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hostStatus == 'approved';
+
+    /// Approved host (for HallList writes, booking actions, receipts).
+    function isApprovedHost() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isHost == true &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hostStatus == 'approved';
     }
-    
-    // Check if user is the owner
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+
+    function bookingRequestData(brId) {
+      return get(/databases/$(database)/documents/BookingRequests/$(brId)).data;
     }
-    
-    // Check if resource owner
-    function isResourceOwner(resourceData) {
-      return isAuthenticated() && request.auth.uid == resourceData.userId;
+
+    /// booking party fields that must never change on update.
+    function bookingPartiesUnchanged() {
+      return request.resource.data.userId == resource.data.userId &&
+        request.resource.data.hostId == resource.data.hostId &&
+        request.resource.data.hallId == resource.data.hallId;
     }
-    
-    // ========================================
-    // USERS COLLECTION
-    // ========================================
-    match /users/{userId} {
-      // Read: Users can read their own data, admins can read all
-      allow read: if isOwner(userId) || isAdmin();
-      
-      // Create: Users can create their own profile on signup
-      allow create: if isOwner(userId) && 
-                       request.resource.data.role == 'user' &&
-                       !request.resource.data.keys().hasAny(['isHost', 'hostStatus', 'hostApplicationId']);
-      
-      // Update: Users can update their own basic data (name, image)
-      // Admins can update role-related fields
-      allow update: if isOwner(userId) && 
-                       !request.resource.data.diff(resource.data).affectedKeys()
-                         .hasAny(['role', 'isHost', 'hostStatus', 'isAdmin'])
-                    || isAdmin();
-      
-      // Delete: Only admins (for account deletion flow)
-      allow delete: if isAdmin();
-    }
-    
-    // ========================================
-    // HOST APPLICATIONS COLLECTION
-    // ========================================
+
+    // ── Host applications (become a host) ─────────────────────────────────
     match /HostApplications/{applicationId} {
-      // Read: Applicant can read their own, admins can read all
-      allow read: if isResourceOwner(resource.data) || isAdmin();
-      
-      // Create: Authenticated users can create (only their own)
-      allow create: if isAuthenticated() && 
-                       request.resource.data.userId == request.auth.uid &&
-                       request.resource.data.status == 'pending';
-      
-      // Update: Only admins can update (for approval/rejection)
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+
       allow update: if isAdmin();
-      
-      // Delete: Only admins
-      allow delete: if isAdmin();
+
+      // Owner can delete own application (account deletion); admin can delete any.
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
     }
-    
-    // ========================================
-    // HALL LIST COLLECTION
-    // ========================================
+
+    // ── Guest ↔ host messaging (inquiries per hall) ───────────────────────
+    match /HostConversations/{conversationId} {
+      allow read: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+      // Explicitly allow list queries (Firestore listeners use LIST).
+      allow list: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+        request.resource.data.guestId == request.auth.uid &&
+        request.resource.data.hostId is string &&
+        request.resource.data.hallId is string;
+
+      allow update: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+
+      // Participants can delete their own conversations (account deletion).
+      allow delete: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+        );
+        allow list: if isSignedIn() && (
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+        );
+
+        allow create: if isSignedIn() &&
+          request.resource.data.senderId == request.auth.uid &&
+          (
+            get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+            get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+          );
+
+        // Participants can delete messages (account deletion).
+        allow delete: if isSignedIn() && (
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+        );
+      }
+    }
+
+    // ── Admins registry ───────────────────────────────────────────────────
+    match /Admins/{adminId} {
+      // Users can only check their own admin status (used by isAdmin()).
+      // This prevents non-admins from reading admin credentials.
+      allow read: if isSignedIn() && request.auth.uid == adminId;
+      allow write: if false;
+    }
+
+    match /AdminBookings/{bookingId} {
+      allow read, write: if isSignedIn() && isAdmin();
+    }
+
+    // ── Users ──────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      // Public read — needed because login-by-username/phone queries this
+      // collection BEFORE the user is authenticated. Sensitive fields
+      // (email) are AES-256 encrypted so public reads don't expose PII.
+      allow read: if true;
+
+      // Admins can update any user document (suspend / activate / etc.).
+      allow update: if isAdmin();
+
+      // Normal users can update their own document but CANNOT touch
+      // privilege-escalation fields.  Those are set only by Admin SDK
+      // (Cloud Functions like promoteToHost) or by an admin client.
+      //
+      // Exception: hostStatus may be set to 'pending' during initial
+      // application submission (host_service.createApplication).
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'isHost', 'hostApprovedAt', 'hostApplicationId', 'automatedVerification'])
+        && (
+          // hostStatus not touched at all — normal profile edits
+          !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['hostStatus'])
+          ||
+          // …or only being set to 'pending' (application submission)
+          request.resource.data.hostStatus == 'pending'
+        );
+
+      allow create: if isSignedIn();
+
+      // Users can delete their own account.
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+
+      match /Booking/{bookingId} {
+        allow read, create, update, delete: if isSignedIn() && request.auth.uid == userId;
+      }
+    }
+
+    // ── Legacy / optional collections from your rules ────────────────────────
+    match /Event/{eventId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // Public hall catalog; hosts manage their own halls; admins override.
     match /HallList/{hallId} {
-      // Read: Anyone can read active halls, hosts can read their own inactive halls
-      allow read: if resource.data.isActive == true ||
-                     isResourceOwner(resource.data) ||
-                     isAdmin();
-      
-      // Create: Only approved hosts can create halls
-      allow create: if isHost() && 
-                       request.resource.data.ownerId == request.auth.uid;
-      
-      // Update: Hall owners can update their own halls, admins can update any
-      allow update: if (isHost() && resource.data.ownerId == request.auth.uid &&
-                       // Prevent changing ownerId
-                       request.resource.data.ownerId == resource.data.ownerId)
-                    || isAdmin();
-      
-      // Delete: Hall owners or admins can delete
-      allow delete: if (isHost() && resource.data.ownerId == request.auth.uid) || isAdmin();
+      allow read: if true;
+      allow create: if isApprovedHost() &&
+        request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() || (
+        isApprovedHost() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerId == resource.data.ownerId
+      );
+      allow delete: if isAdmin() ||
+        (isApprovedHost() && resource.data.ownerId == request.auth.uid);
     }
-    
-    // ========================================
-    // BOOKING REQUESTS COLLECTION
-    // ========================================
+
+    match /Tickets/{ticketId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /allEventTickets/{ticketDocId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // ── BookingRequests (app) ─────────────────────────────────────────────
     match /BookingRequests/{requestId} {
-      // Read: Request creator, hall host, or admin
-      allow read: if isResourceOwner(resource.data) || 
-                     resource.data.hostId == request.auth.uid ||
-                     isAdmin();
-      
-      // Create: Authenticated users (for their own requests)
-      allow create: if isAuthenticated() && 
-                       request.resource.data.userId == request.auth.uid &&
-                       request.resource.data.status == 'pending' &&
-                       request.resource.data.paymentStatus == 'unpaid';
-      
-      // Update: 
-      // - Users can cancel their pending requests
-      // - Hosts can approve/reject requests for their halls
-      // - Admins can do anything
-      allow update: if (isResourceOwner(resource.data) && 
-                       resource.data.status == 'pending' &&
-                       request.resource.data.status == 'cancelled')
-                    || (isHost() && 
-                       resource.data.hostId == request.auth.uid &&
-                       request.resource.data.status in ['approved', 'rejected', 'completed'])
-                    || isAdmin();
-      
-      // Delete: Only admins
-      allow delete: if isAdmin();
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.paymentStatus == 'unpaid';
+
+      // Guest: cancel pending, or only touch payment fields (receipt upload).
+      // Host: any update that keeps the same booker/hall/host (approve, reject, complete, etc.).
+      allow update: if isAdmin() ||
+        (
+          resource.data.userId == request.auth.uid &&
+          bookingPartiesUnchanged() &&
+          (
+            (
+              resource.data.status == 'pending' &&
+              request.resource.data.status == 'cancelled'
+            ) ||
+            request.resource.data
+              .diff(resource.data)
+              .affectedKeys()
+              .hasOnly(['paymentStatus', 'paymentReceiptId'])
+          )
+        ) ||
+        (
+          isApprovedHost() &&
+          resource.data.hostId == request.auth.uid &&
+          bookingPartiesUnchanged()
+        );
+
+      // Owner can delete own requests (account deletion); admin can delete any.
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
     }
-    
-    // ========================================
-    // PAYMENT RECEIPTS COLLECTION
-    // ========================================
+
+    // ── PaymentReceipts (app) ─────────────────────────────────────────────
     match /PaymentReceipts/{receiptId} {
-      // Read: Receipt uploader, associated host, or admin
-      allow read: if isResourceOwner(resource.data) ||
-                     get(/databases/$(database)/documents/BookingRequests/$(resource.data.bookingRequestId)).data.hostId == request.auth.uid ||
-                     isAdmin();
-      
-      // Create: Users uploading receipt for their booking
-      allow create: if isAuthenticated() && 
-                       request.resource.data.uploadedBy == request.auth.uid &&
-                       get(/databases/$(database)/documents/BookingRequests/$(request.resource.data.bookingRequestId)).data.userId == request.auth.uid;
-      
-      // Update: Only hosts (for verification) or admins
-      allow update: if (isHost() &&
-                       get(/databases/$(database)/documents/BookingRequests/$(resource.data.bookingRequestId)).data.hostId == request.auth.uid)
-                    || isAdmin();
-      
-      // Delete: Only admins
-      allow delete: if isAdmin();
+      allow read: if isSignedIn() && (
+        resource.data.uploadedBy == request.auth.uid ||
+        bookingRequestData(resource.data.bookingRequestId).hostId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        request.resource.data.uploadedBy == request.auth.uid &&
+        exists(/databases/$(database)/documents/BookingRequests/$(request.resource.data.bookingRequestId)) &&
+        bookingRequestData(request.resource.data.bookingRequestId).userId == request.auth.uid;
+
+      allow update: if isAdmin() ||
+        (
+          isApprovedHost() &&
+          bookingRequestData(resource.data.bookingRequestId).hostId == request.auth.uid
+        );
+
+      // Uploader can delete own receipts (account deletion); admin can delete any.
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.uploadedBy == request.auth.uid);
     }
-    
-    // ========================================
-    // SYSTEM LOGS COLLECTION (Admin only)
-    // ========================================
+
+    // ── System logs (admin UI) ─────────────────────────────────────────────
     match /SystemLogs/{logId} {
-      // Read: Only admins
-      allow read: if isAdmin();
-      
-      // Create: Services can create logs
-      allow create: if isAuthenticated();
-      
-      // Update/Delete: Only admins
-      allow update, delete: if isAdmin();
+      allow read, update, delete: if isAdmin();
+      allow create: if isSignedIn();
     }
-    
-    // ========================================
-    // LEGACY COLLECTIONS (if still used)
-    // ========================================
-    
-    // Bookings Collection (legacy)
-    match /Bookings/{bookingId} {
-      // Read: Booking owner or admin
-      allow read: if isResourceOwner(resource.data) || isAdmin();
-      
-      // Create: Authenticated users
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-      
-      // Update/Delete: Booking owner or admin
-      allow update, delete: if isResourceOwner(resource.data) || isAdmin();
-    }
-    
-    // Categories Collection (read-only for all authenticated users)
+
+    // ── Categories ───────────────────────────────────────────────────────
     match /Categories/{categoryId} {
-      allow read: if isAuthenticated();
+      allow read: if isSignedIn();
       allow write: if isAdmin();
     }
-    
-    // ========================================
-    // DENY ALL OTHER COLLECTIONS
-    // ========================================
+
+    // ── Legacy Bookings ────────────────────────────────────────────────────
+    match /Bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

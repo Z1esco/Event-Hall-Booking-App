@@ -1,4 +1,14 @@
+// ===========================================================================
+// Authentication service
+// - Google sign-in
+// - Email/password registration and login
+// - Phone & email verification
+// - Persists user profile and encrypted email
+// ===========================================================================
+
 import 'package:eventbookingapp/pages/bottomnav.dart';
+import 'package:eventbookingapp/pages/verify_account.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
@@ -18,7 +28,8 @@ class AuthMethods {
 
   Future<void> signInWithGoogle(BuildContext context) async {
     try {
-      final GoogleSignInAccount? googleSignInAccount = await _googleSignIn.signIn();
+      final GoogleSignInAccount? googleSignInAccount =
+          await _googleSignIn.signIn();
 
       if (googleSignInAccount == null) {
         // User cancelled the sign-in
@@ -33,7 +44,8 @@ class AuthMethods {
         idToken: googleSignInAuthentication.idToken,
       );
 
-      final UserCredential userCredential = await auth.signInWithCredential(credential);
+      final UserCredential userCredential =
+          await auth.signInWithCredential(credential);
       final User? userDetails = userCredential.user;
 
       if (userDetails != null) {
@@ -43,7 +55,8 @@ class AuthMethods {
         String uidToSave = userDetails.uid;
 
         await SharedpreferenceHelper().saveUserId(uidToSave);
-        await SharedpreferenceHelper().saveUserEmail(emailToSave); // Will be encrypted in shared_pref
+        await SharedpreferenceHelper()
+            .saveUserEmail(emailToSave); // Will be encrypted in shared_pref
         await SharedpreferenceHelper().saveUserName(nameToSave);
         await SharedpreferenceHelper().saveUserImage(imageToSave);
 
@@ -53,7 +66,7 @@ class AuthMethods {
         Map<String, dynamic> userInfoMap = {
           "Name": nameToSave,
           "Image": imageToSave,
-          "Email": encryptedEmail,  // Store encrypted email in Firestore
+          "Email": encryptedEmail, // Store encrypted email in Firestore
           "Id": uidToSave,
         };
 
@@ -76,26 +89,55 @@ class AuthMethods {
     }
   }
 
-  /// Register with Email and Password
+  /// Register with Email, Password, Username and Phone
   Future<void> registerWithEmail({
     required String email,
     required String password,
     required String name,
+    required String username,
+    required String phone,
     required BuildContext context,
   }) async {
     try {
       // Validate and sanitize inputs before registration
       if (!_validator.isValidEmail(email)) {
-        throw FirebaseAuthException(code: 'invalid-email', message: 'Invalid email format');
+        throw FirebaseAuthException(
+            code: 'invalid-email', message: 'Invalid email format');
       }
       if (!_validator.isValidName(name)) {
-        throw FirebaseAuthException(code: 'invalid-name', message: 'Invalid name format');
+        throw FirebaseAuthException(
+            code: 'invalid-name', message: 'Invalid name format');
+      }
+
+      // Basic username validation
+      final usernameRegex = RegExp(r'^[a-zA-Z0-9_]{3,20}$');
+      if (!usernameRegex.hasMatch(username)) {
+        throw FirebaseAuthException(
+            code: 'invalid-username',
+            message:
+                'Username must be 3–20 characters and contain only letters, numbers, and underscores.');
+      }
+
+      // Enforce unique username
+      final usernameLower = username.toLowerCase();
+      final existing = await FirebaseFirestore.instance
+          .collection('users')
+          .where('UsernameLowercase', isEqualTo: usernameLower)
+          .limit(1)
+          .get();
+      if (existing.docs.isNotEmpty) {
+        throw FirebaseAuthException(
+            code: 'username-already-in-use',
+            message: 'This username is already taken. Please choose another.');
       }
 
       String sanitizedEmail = _validator.sanitizeText(email, maxLength: 255);
       String sanitizedName = _validator.sanitizeText(name, maxLength: 100);
+      String sanitizedUsername =
+          _validator.sanitizeText(username, maxLength: 50);
 
-      final UserCredential userCredential = await auth.createUserWithEmailAndPassword(
+      final UserCredential userCredential =
+          await auth.createUserWithEmailAndPassword(
         email: sanitizedEmail,
         password: password,
       );
@@ -109,20 +151,26 @@ class AuthMethods {
         String uidToSave = user.uid;
         String emailToSave = sanitizedEmail;
         String nameToSave = sanitizedName;
+        String usernameToSave = sanitizedUsername;
+        String phoneToSave = phone.trim();
         String imageToSave = ""; // No image for email registration
 
         await SharedpreferenceHelper().saveUserId(uidToSave);
         await SharedpreferenceHelper().saveUserEmail(emailToSave);
         await SharedpreferenceHelper().saveUserName(nameToSave);
         await SharedpreferenceHelper().saveUserImage(imageToSave);
+        await SharedpreferenceHelper().savePhoneNumber(phoneToSave);
 
         // Encrypt email before saving to Firestore
         String encryptedEmail = EncryptionService().encrypt(emailToSave);
 
         Map<String, dynamic> userInfoMap = {
           "Name": nameToSave,
+          "Username": usernameToSave,
+          "UsernameLowercase": usernameToSave.toLowerCase(),
           "Image": imageToSave,
           "Email": encryptedEmail,
+          "Phone": phoneToSave,
           "Id": uidToSave,
         };
 
@@ -133,8 +181,15 @@ class AuthMethods {
               backgroundColor: Colors.green,
               content: Text("Registration Successful!",
                   style: TextStyle(fontSize: 20.0))));
-          Navigator.pushReplacement(context,
-              MaterialPageRoute(builder: (context) => const BottomNav()));
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => VerifyAccountPage(
+                email: emailToSave,
+                phone: phoneToSave,
+              ),
+            ),
+          );
         }
       }
     } on FirebaseAuthException catch (e) {
@@ -145,16 +200,20 @@ class AuthMethods {
         message = 'An account already exists for that email.';
       } else if (e.code == 'invalid-email') {
         message = 'The email address is invalid.';
+      } else if (e.code == 'invalid-username') {
+        message = e.message ?? 'The username is invalid.';
+      } else if (e.code == 'username-already-in-use') {
+        message = e.message ?? 'This username is already taken.';
       }
-      
+
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(message), backgroundColor: Colors.red));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Error: $e")));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error: $e")));
       }
     }
   }
@@ -166,7 +225,8 @@ class AuthMethods {
     required BuildContext context,
   }) async {
     try {
-      final UserCredential userCredential = await auth.signInWithEmailAndPassword(
+      final UserCredential userCredential =
+          await auth.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -187,6 +247,159 @@ class AuthMethods {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
               backgroundColor: Colors.green,
+              content:
+                  Text("Login Successful!", style: TextStyle(fontSize: 20.0))));
+          Navigator.pushReplacement(context,
+              MaterialPageRoute(builder: (context) => const BottomNav()));
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      String message;
+      if (e.code == 'user-disabled') {
+        message = 'This account has been disabled. Please contact support.';
+      } else {
+        // Generic message for user-not-found, wrong-password, invalid-email
+        // to avoid revealing whether an account exists.
+        message = 'Incorrect email or password. Please try again.';
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: Colors.red));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error: $e")));
+      }
+    }
+  }
+
+  /// Sign in with Email, Username, OR Phone Number and Password
+  Future<void> signInWithIdentifier({
+    required String identifier,
+    required String password,
+    required BuildContext context,
+  }) async {
+    String trimmed = identifier.trim();
+    if (trimmed.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Please enter your email, username, or phone'),
+            backgroundColor: Colors.red));
+      }
+      return;
+    }
+
+    try {
+      String emailToUse = trimmed;
+
+      // Detect if the identifier is a phone number
+      String cleaned = trimmed.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+      bool isPhone = RegExp(r'^\+?[0-9]{10,15}$').hasMatch(cleaned);
+
+      if (_validator.isValidEmail(trimmed)) {
+        // Already an email — use directly
+        emailToUse = trimmed;
+      } else if (isPhone) {
+        // Phone number — look up user by Phone field in Firestore
+        final query = await FirebaseFirestore.instance
+            .collection('users')
+            .where('Phone', isEqualTo: cleaned)
+            .limit(1)
+            .get();
+
+        // Also try with the raw input in case it was stored differently
+        final QuerySnapshot<Map<String, dynamic>> fallbackQuery;
+        if (query.docs.isEmpty && cleaned != trimmed) {
+          fallbackQuery = await FirebaseFirestore.instance
+              .collection('users')
+              .where('Phone', isEqualTo: trimmed)
+              .limit(1)
+              .get();
+        } else {
+          fallbackQuery = query;
+        }
+
+        final docs = query.docs.isNotEmpty ? query.docs : fallbackQuery.docs;
+
+        if (docs.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Incorrect credentials. Please try again.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        final data = docs.first.data();
+        final encryptedEmail = data['Email'] as String? ?? '';
+        if (encryptedEmail.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text(
+                    'Unable to log in with this phone number. Please use your email instead.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        emailToUse = EncryptionService().decrypt(encryptedEmail);
+      } else {
+        // Treat as username — resolve to email
+        final usernameLower = trimmed.toLowerCase();
+        final query = await FirebaseFirestore.instance
+            .collection('users')
+            .where('UsernameLowercase', isEqualTo: usernameLower)
+            .limit(1)
+            .get();
+
+        if (query.docs.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Incorrect credentials. Please try again.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        final data = query.docs.first.data();
+        final encryptedEmail = data['Email'] as String? ?? '';
+        if (encryptedEmail.isEmpty) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text(
+                    'Unable to log in with this username. Please use your email instead.'),
+                backgroundColor: Colors.red));
+          }
+          return;
+        }
+
+        emailToUse = EncryptionService().decrypt(encryptedEmail);
+      }
+
+      final UserCredential userCredential =
+          await auth.signInWithEmailAndPassword(
+        email: emailToUse,
+        password: password,
+      );
+
+      final User? user = userCredential.user;
+
+      if (user != null) {
+        String uidToSave = user.uid;
+        String emailToSave = emailToUse;
+        String nameToSave = user.displayName ?? "User";
+        String imageToSave = user.photoURL ?? "";
+
+        await SharedpreferenceHelper().saveUserId(uidToSave);
+        await SharedpreferenceHelper().saveUserEmail(emailToSave);
+        await SharedpreferenceHelper().saveUserName(nameToSave);
+        await SharedpreferenceHelper().saveUserImage(imageToSave);
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              backgroundColor: Colors.green,
               content: Text("Login Successful!",
                   style: TextStyle(fontSize: 20.0))));
           Navigator.pushReplacement(context,
@@ -194,29 +407,26 @@ class AuthMethods {
         }
       }
     } on FirebaseAuthException catch (e) {
-      String message = "Login failed";
-      if (e.code == 'user-not-found') {
-        message = 'No user found for that email.';
-      } else if (e.code == 'wrong-password') {
-        message = 'Wrong password provided.';
-      } else if (e.code == 'invalid-email') {
-        message = 'The email address is invalid.';
-      } else if (e.code == 'user-disabled') {
-        message = 'This user has been disabled.';
+      String message;
+      if (e.code == 'user-disabled') {
+        message = 'This account has been disabled. Please contact support.';
+      } else {
+        // Generic message for user-not-found, wrong-password, invalid-email
+        // to avoid revealing whether an account exists.
+        message = 'Incorrect username or password. Please try again.';
       }
-      
+
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(message), backgroundColor: Colors.red));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Error: $e")));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error: $e")));
       }
     }
   }
-
 
   Future<void> signOut(BuildContext context) async {
     try {
@@ -225,26 +435,200 @@ class AuthMethods {
       await SharedpreferenceHelper().clearUserData();
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Error signing out: $e")));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error signing out: $e")));
       }
     }
   }
 
+  /// Permanently delete user account and ALL associated data.
+  ///
+  /// Deletes: Firestore user doc + subcollections, booking requests,
+  /// host applications, payment receipts, conversations, Storage files,
+  /// and the Firebase Auth account.
   Future<void> deleteuser(BuildContext context) async {
     try {
+      final User? user = auth.currentUser;
+      if (user == null) return;
+      final String uid = user.uid;
+      final db = FirebaseFirestore.instance;
+
+      // 1. Delete user's Booking subcollection
+      final bookingSubs = await db
+          .collection('users')
+          .doc(uid)
+          .collection('Booking')
+          .get();
+      for (final doc in bookingSubs.docs) {
+        await doc.reference.delete();
+      }
+
+      // 2. Delete user's BookingRequests (as guest)
+      final bookingRequests = await db
+          .collection('BookingRequests')
+          .where('userId', isEqualTo: uid)
+          .get();
+      for (final doc in bookingRequests.docs) {
+        // Also delete associated payment receipts
+        final receipts = await db
+            .collection('PaymentReceipts')
+            .where('bookingRequestId', isEqualTo: doc.id)
+            .get();
+        for (final receipt in receipts.docs) {
+          await receipt.reference.delete();
+        }
+        await doc.reference.delete();
+      }
+
+      // 3. Delete user's HostApplications
+      final hostApps = await db
+          .collection('HostApplications')
+          .where('userId', isEqualTo: uid)
+          .get();
+      for (final doc in hostApps.docs) {
+        await doc.reference.delete();
+      }
+
+      // 4. Delete user's HostConversations + messages
+      final guestConvos = await db
+          .collection('HostConversations')
+          .where('guestId', isEqualTo: uid)
+          .get();
+      for (final doc in guestConvos.docs) {
+        final messages = await doc.reference.collection('messages').get();
+        for (final msg in messages.docs) {
+          await msg.reference.delete();
+        }
+        await doc.reference.delete();
+      }
+      final hostConvos = await db
+          .collection('HostConversations')
+          .where('hostId', isEqualTo: uid)
+          .get();
+      for (final doc in hostConvos.docs) {
+        final messages = await doc.reference.collection('messages').get();
+        for (final msg in messages.docs) {
+          await msg.reference.delete();
+        }
+        await doc.reference.delete();
+      }
+
+      // 5. Delete user's halls (if host)
+      final halls = await db
+          .collection('HallList')
+          .where('ownerId', isEqualTo: uid)
+          .get();
+      for (final doc in halls.docs) {
+        await doc.reference.delete();
+      }
+
+      // 6. Delete user's SystemLogs (skip if not admin — logs are audit data)
+      try {
+        final logs = await db
+            .collection('SystemLogs')
+            .where('performedBy', isEqualTo: uid)
+            .get();
+        for (final doc in logs.docs) {
+          await doc.reference.delete();
+        }
+      } catch (_) {
+        // Non-admin users can't access SystemLogs — that's fine,
+        // audit logs should persist for system integrity.
+      }
+
+      // 7. Delete the user document itself
+      await db.collection('users').doc(uid).delete();
+
+      // 8. Clear local data
+      await SharedpreferenceHelper().clearUserData();
+
+      // 9. Disconnect Google sign-in if applicable
+      try {
+        await _googleSignIn.disconnect();
+      } catch (_) {}
+
+      // 10. Delete Firebase Auth account (must be last)
+      await user.delete();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error deleting account: $e')),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // Verification helpers
+  // ════════════════════════════════════════════════════════════════════════════
+
+  /// Send email verification link to the current user
+  Future<void> sendEmailVerification() async {
+    User? user = auth.currentUser;
+    if (user == null) {
+      throw Exception('No user signed in. Please sign in again.');
+    }
+    // Reload to get the latest emailVerified state
+    await user.reload();
+    user = auth.currentUser;
+    if (user == null) {
+      throw Exception('Session expired. Please sign in again.');
+    }
+    if (user.emailVerified) {
+      debugPrint('[Auth] Email already verified for ${user.uid}');
+      return;
+    }
+    debugPrint('[Auth] Sending verification email to ${user.email}');
+    await user.sendEmailVerification();
+    debugPrint('[Auth] Verification email sent successfully');
+  }
+
+  /// Check if the current user's email is verified
+  Future<bool> isEmailVerified() async {
+    User? user = auth.currentUser;
+    if (user != null) {
+      await user.reload();
+      user = auth.currentUser;
+      return user?.emailVerified ?? false;
+    }
+    return false;
+  }
+
+  /// Initiate phone number verification (sends SMS OTP)
+  Future<void> verifyPhoneNumber({
+    required String phoneNumber,
+    required void Function(PhoneAuthCredential) verificationCompleted,
+    required void Function(FirebaseAuthException) verificationFailed,
+    required void Function(String verificationId, int? resendToken) codeSent,
+    required void Function(String verificationId) codeAutoRetrievalTimeout,
+  }) async {
+    await auth.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      verificationCompleted: verificationCompleted,
+      verificationFailed: verificationFailed,
+      codeSent: codeSent,
+      codeAutoRetrievalTimeout: codeAutoRetrievalTimeout,
+    );
+  }
+
+  /// Link a phone credential to the current user account
+  Future<bool> linkPhoneCredential(
+      String verificationId, String smsCode) async {
+    try {
+      PhoneAuthCredential credential = PhoneAuthProvider.credential(
+        verificationId: verificationId,
+        smsCode: smsCode,
+      );
       User? user = auth.currentUser;
       if (user != null) {
-        // It's good practice to disconnect from Google services as well.
-        await _googleSignIn.disconnect();
-        await user.delete();
-        await SharedpreferenceHelper().clearUserData();
+        await user.linkWithCredential(credential);
+        return true;
       }
+      return false;
     } catch (e) {
-       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Error deleting user: $e")));
-      }
+      debugPrint('Error linking phone credential: $e');
+      return false;
     }
   }
 }

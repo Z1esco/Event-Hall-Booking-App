@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class SystemLogs extends StatefulWidget {
   const SystemLogs({Key? key}) : super(key: key);
@@ -18,7 +19,7 @@ class _SystemLogsState extends State<SystemLogs> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('System Logs'),
-        backgroundColor: const Color(0xffFF6B6B),
+        backgroundColor: AppColors.primary,
         actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
@@ -101,7 +102,7 @@ class _SystemLogsState extends State<SystemLogs> {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: color, size: 24),

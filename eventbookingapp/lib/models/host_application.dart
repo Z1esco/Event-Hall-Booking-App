@@ -1,8 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:eventbookingapp/models/hall_listing_draft.dart';
 
 /// Document type for host applications
 class ApplicationDocument {
-  final String type; // businessLicense, identification, taxCertificate
+  final String type; // businessLicense, identificationPhoto, selfie, taxCertificate
   final String url;
   final DateTime uploadedAt;
 
@@ -40,6 +41,8 @@ class HostApplication {
   final String address;
   final String city;
   final String description;
+  /// Venue details collected in the multi-step host flow (map, photos, pricing, etc.)
+  final HallListingDraft? hallListing;
   final List<ApplicationDocument> documents;
   final String status; // pending, approved, rejected
   final DateTime appliedAt;
@@ -60,6 +63,7 @@ class HostApplication {
     required this.address,
     required this.city,
     required this.description,
+    this.hallListing,
     required this.documents,
     this.status = 'pending',
     required this.appliedAt,
@@ -81,11 +85,11 @@ class HostApplication {
       'address': address,
       'city': city,
       'description': description,
+      if (hallListing != null) 'hallListing': hallListing!.toMap(),
       'documents': documents.map((d) => d.toMap()).toList(),
       'status': status,
       'appliedAt': Timestamp.fromDate(appliedAt),
-      'reviewedAt':
-          reviewedAt != null ? Timestamp.fromDate(reviewedAt!) : null,
+      'reviewedAt': reviewedAt != null ? Timestamp.fromDate(reviewedAt!) : null,
       'reviewedBy': reviewedBy,
       'reviewedByName': reviewedByName,
       'rejectionReason': rejectionReason,
@@ -106,9 +110,10 @@ class HostApplication {
       address: map['address'] ?? '',
       city: map['city'] ?? '',
       description: map['description'] ?? '',
+      hallListing: HallListingDraft.maybeFromMap(map['hallListing']),
       documents: (map['documents'] as List<dynamic>?)
-              ?.map((d) =>
-                  ApplicationDocument.fromMap(d as Map<String, dynamic>))
+              ?.map(
+                  (d) => ApplicationDocument.fromMap(d as Map<String, dynamic>))
               .toList() ??
           [],
       status: map['status'] ?? 'pending',
@@ -126,6 +131,7 @@ class HostApplication {
     String? reviewedBy,
     String? reviewedByName,
     String? rejectionReason,
+    HallListingDraft? hallListing,
   }) {
     return HostApplication(
       applicationId: applicationId,
@@ -139,6 +145,7 @@ class HostApplication {
       address: address,
       city: city,
       description: description,
+      hallListing: hallListing ?? this.hallListing,
       documents: documents,
       status: status ?? this.status,
       appliedAt: appliedAt,

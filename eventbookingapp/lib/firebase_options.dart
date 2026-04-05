@@ -54,8 +54,10 @@ class DefaultFirebaseOptions {
     messagingSenderId: '1083225002280',
     projectId: 'hallapp-feb79',
     storageBucket: 'hallapp-feb79.firebasestorage.app',
-    androidClientId: '1083225002280-50hrf431blo824t83ut0fj8p6204iu8l.apps.googleusercontent.com',
-    iosClientId: '1083225002280-lp9k1i2ug5b9gg3ud1bl6i7afdip7cm1.apps.googleusercontent.com',
+    androidClientId:
+        '1083225002280-50hrf431blo824t83ut0fj8p6204iu8l.apps.googleusercontent.com',
+    iosClientId:
+        '1083225002280-lp9k1i2ug5b9gg3ud1bl6i7afdip7cm1.apps.googleusercontent.com',
     iosBundleId: 'com.example.eventbookingapp',
   );
 
@@ -85,9 +87,10 @@ class DefaultFirebaseOptions {
     messagingSenderId: '1083225002280',
     projectId: 'hallapp-feb79',
     storageBucket: 'hallapp-feb79.firebasestorage.app',
-    androidClientId: '1083225002280-50hrf431blo824t83ut0fj8p6204iu8l.apps.googleusercontent.com',
-    iosClientId: '1083225002280-lp9k1i2ug5b9gg3ud1bl6i7afdip7cm1.apps.googleusercontent.com',
+    androidClientId:
+        '1083225002280-50hrf431blo824t83ut0fj8p6204iu8l.apps.googleusercontent.com',
+    iosClientId:
+        '1083225002280-lp9k1i2ug5b9gg3ud1bl6i7afdip7cm1.apps.googleusercontent.com',
     iosBundleId: 'com.example.eventbookingapp',
   );
-
 }

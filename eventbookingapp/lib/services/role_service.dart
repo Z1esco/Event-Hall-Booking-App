@@ -1,8 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:eventbookingapp/models/user_role.dart';
 
 /// Service for managing user roles
+/// - Reads and updates role flags on user documents
+/// - Provides helper queries for hosts/admins
 class RoleService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -37,25 +40,35 @@ class RoleService {
     return roleData?.role == UserRole.admin;
   }
 
-  /// Assign host role to user
+  /// Assign host role to user via the `promoteToHost` Cloud Function.
+  ///
+  /// The function verifies automatedVerification.status == 'passed' and
+  /// the HostApplications doc exists before promoting with Admin SDK.
+  /// Firestore rules block clients from writing privilege fields directly.
   Future<void> assignHostRole(String userId, String applicationId) async {
     try {
-      await _firestore.collection('users').doc(userId).update({
-        'role': UserRole.host.name,
-        'isHost': true,
-        'hostStatus': 'approved',
-        'hostApplicationId': applicationId,
-        'hostApprovedAt': FieldValue.serverTimestamp(),
-      });
-
-      debugPrint('[RoleService] Assigned host role to user $userId');
+      final callable =
+          FirebaseFunctions.instance.httpsCallable('promoteToHost');
+      final result =
+          await callable.call(<String, dynamic>{'applicationId': applicationId});
+      final data = result.data;
+      if (data is! Map || data['ok'] != true) {
+        throw Exception(
+          'Server refused host promotion. Ensure verification passed.',
+        );
+      }
+      debugPrint(
+        '[RoleService] Host role assigned via Cloud Function for $userId',
+      );
     } catch (e) {
       debugPrint('[RoleService] Error assigning host role: $e');
       rethrow;
     }
   }
 
-  /// Revoke host role (suspend)
+  /// Revoke host role (suspend).
+  /// NOTE: This writes privilege fields — allowed only because the caller is
+  /// an admin user and Firestore rules permit admin writes.
   Future<void> revokeHostRole(String userId, String reason) async {
     try {
       await _firestore.collection('users').doc(userId).update({
@@ -79,7 +92,8 @@ class RoleService {
     }
   }
 
-  /// Activate suspended host
+  /// Activate suspended host.
+  /// NOTE: Privilege field write — allowed only for admin users via rules.
   Future<void> activateHost(String userId) async {
     try {
       await _firestore.collection('users').doc(userId).update({
@@ -107,7 +121,8 @@ class RoleService {
   }
 
   /// Initialize role for new user
-  Future<void> initializeUserRole(String userId, String name, String email) async {
+  Future<void> initializeUserRole(
+      String userId, String name, String email) async {
     try {
       await _firestore.collection('users').doc(userId).set({
         'role': UserRole.user.name,
@@ -152,8 +167,7 @@ class RoleService {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
-          .map((doc) => UserRoleData.fromMap(
-              doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => UserRoleData.fromMap(doc.data(), doc.id))
           .toList();
     });
   }
@@ -166,8 +180,7 @@ class RoleService {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
-          .map((doc) => UserRoleData.fromMap(
-              doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => UserRoleData.fromMap(doc.data(), doc.id))
           .toList();
     });
   }

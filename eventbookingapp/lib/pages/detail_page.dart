@@ -1,10 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:eventbookingapp/services/database.dart';
-import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/pages/host_chat_page.dart';
 import 'package:eventbookingapp/pages/request_booking.dart';
+import 'package:eventbookingapp/services/database.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/host_message_service.dart';
+import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class DetailPage extends StatefulWidget {
   final String image;
@@ -13,6 +17,7 @@ class DetailPage extends StatefulWidget {
   final String date; // This is expected to be a String, e.g., "YYYY-MM-DD"
   final String detail;
   final String price;
+  final String hallDocId; // Firestore document ID for the hall
 
   const DetailPage({
     Key? key,
@@ -22,6 +27,7 @@ class DetailPage extends StatefulWidget {
     required this.location,
     required this.name,
     required this.price,
+    required this.hallDocId,
   }) : super(key: key);
 
   @override
@@ -29,12 +35,11 @@ class DetailPage extends StatefulWidget {
 }
 
 class _DetailPageState extends State<DetailPage> {
-  int _bookingUnits = 1;
   int _totalAmount = 0;
-  String? _userName;
-  String? _userImage;
   String? _userId;
-  bool _isProcessingBooking = false;
+  String? _hostId;
+  String? _hostName;
+  bool _loadingHost = true;
 
   @override
   void initState() {
@@ -45,31 +50,104 @@ class _DetailPageState extends State<DetailPage> {
       _totalAmount = 0;
     }
     _loadUserData();
+    _loadHallHost();
   }
 
   Future<void> _loadUserData() async {
-    _userName = await SharedpreferenceHelper().getUserName();
-    _userImage = await SharedpreferenceHelper().getUserImage();
     _userId = await SharedpreferenceHelper().getUserId();
     if (mounted) {
       setState(() {});
     }
   }
 
-  void _updateBookingUnits(bool increment) {
-    if (mounted) {
-      setState(() {
-        final int pricePerUnit = int.tryParse(widget.price) ?? 0;
-        if (increment) {
-          _totalAmount = _totalAmount + pricePerUnit;
-          _bookingUnits = _bookingUnits + 1;
-        } else {
-          if (_bookingUnits > 1) {
-            _totalAmount = _totalAmount - pricePerUnit;
-            _bookingUnits = _bookingUnits - 1;
+  Future<void> _loadHallHost() async {
+    try {
+      final hallDoc = await FirebaseFirestore.instance
+          .collection('HallList')
+          .doc(widget.hallDocId)
+          .get();
+      if (!hallDoc.exists) {
+        if (mounted) setState(() => _loadingHost = false);
+        return;
+      }
+      final hallData = hallDoc.data() as Map<String, dynamic>;
+      final oid = hallData['ownerId']?.toString() ?? '';
+      _hostId = oid;
+      if (oid.isEmpty) {
+        if (mounted) setState(() => _loadingHost = false);
+        return;
+      }
+      final userDoc = await DatabaseMethods().getUserInfo(oid);
+      var name = 'Host';
+      if (userDoc != null && userDoc.exists) {
+        final m = userDoc.data() as Map<String, dynamic>?;
+        if (m != null && m['Name'] != null) {
+          final raw = m['Name'].toString();
+          try {
+            name = EncryptionService().decrypt(raw);
+          } catch (_) {
+            name = raw;
           }
         }
-      });
+      }
+      if (mounted) {
+        setState(() {
+          _hostName = name;
+          _loadingHost = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingHost = false);
+    }
+  }
+
+  Future<void> _openMessageHost() async {
+    if (_userId == null || _userId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please log in to message the host.')),
+      );
+      return;
+    }
+    if (_hostId == null || _hostId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Host information is not available.')),
+      );
+      return;
+    }
+    if (_userId == _hostId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This is your own listing.')),
+      );
+      return;
+    }
+    final guestName = await SharedpreferenceHelper().getUserName() ?? 'Guest';
+    try {
+      final svc = HostMessageService();
+      final id = await svc.ensureConversation(
+        guestId: _userId!,
+        guestName: guestName,
+        hostId: _hostId!,
+        hallId: widget.hallDocId,
+        hallName: widget.name,
+        hostName: _hostName ?? 'Host',
+      );
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HostChatPage(
+            conversationId: id,
+            threadTitle: _hostName ?? 'Host',
+            threadSubtitle: widget.name,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open chat: $e')),
+        );
+      }
     }
   }
 
@@ -83,6 +161,94 @@ class _DetailPageState extends State<DetailPage> {
     } catch (e) {
       return widget.date;
     }
+  }
+
+  String? _firstNumberMatch(String pattern, String text) {
+    final match = RegExp(pattern, caseSensitive: false, multiLine: true)
+        .firstMatch(text);
+    return match?.group(1);
+  }
+
+  Map<String, String> _extractDetailSections(String detail) {
+    final safeDetail = detail.trim();
+    if (safeDetail.isEmpty) return const {};
+
+    final guest = _firstNumberMatch(
+      r'guest[s]?\s*(?:number|no\.?)?\s*[:\-–]\s*([0-9]+)',
+      safeDetail,
+    );
+    final toilet = _firstNumberMatch(
+      r'(?:toilets?|toilet|wc|restrooms?)\s*(?:number|no\.?)?\s*[:\-–]\s*([0-9]+)',
+      safeDetail,
+    );
+    final prayerHall = _firstNumberMatch(
+      r'(?:prayer\s*hall|prayer)\s*(?:number|no\.?)?\s*[:\-–]\s*([0-9]+)',
+      safeDetail,
+    );
+
+    final result = <String, String>{};
+    if (guest != null) result['Guest Number'] = guest;
+    if (toilet != null) result['Toilet Number'] = toilet;
+    if (prayerHall != null) result['Prayer Hall Number'] = prayerHall;
+    return result;
+  }
+
+  String _remainingDetailText(String detail) {
+    // If the backend stores "Guest: X, Toilet: Y" in multiple lines,
+    // we remove those keyword lines to avoid repeating values.
+    final keywords = ['guest', 'toilet', 'prayer', 'wc', 'restroom', 'restrooms'];
+    final lines = detail.split(RegExp(r'\r?\n'));
+    final remaining = lines.where((line) {
+      final lower = line.toLowerCase();
+      return keywords.every((k) => !lower.contains(k));
+    });
+    return remaining.join('\n').trim();
+  }
+
+  Widget _buildInfoSection({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.primary, size: 22),
+          const SizedBox(width: 10.0),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: Colors.grey.shade800,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13.0,
+                  ),
+                ),
+                const SizedBox(height: 4.0),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.black87,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18.0,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -133,7 +299,7 @@ class _DetailPageState extends State<DetailPage> {
                   child: CircularProgressIndicator(
                     value: loadingProgress.expectedTotalBytes != null
                         ? loadingProgress.cumulativeBytesLoaded /
-                        loadingProgress.expectedTotalBytes!
+                            loadingProgress.expectedTotalBytes!
                         : null,
                   ),
                 ),
@@ -154,9 +320,9 @@ class _DetailPageState extends State<DetailPage> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.black.withOpacity(0.6),
+            Colors.black.withValues(alpha: 0.6),
             Colors.transparent,
-            Colors.black.withOpacity(0.1)
+            Colors.black.withValues(alpha: 0.1)
           ],
           begin: Alignment.bottomCenter,
           end: Alignment.topCenter,
@@ -180,22 +346,24 @@ class _DetailPageState extends State<DetailPage> {
               icon: const Icon(Icons.arrow_back_ios_new_rounded,
                   color: Colors.white, size: 24),
               style: IconButton.styleFrom(
-                backgroundColor: Colors.black.withOpacity(0.3),
+                backgroundColor: Colors.black.withValues(alpha: 0.3),
                 padding: const EdgeInsets.all(10),
               ),
               onPressed: () {
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
                 } else {
-                  Navigator.pushReplacement(context,
-                      MaterialPageRoute(builder: (context) => const BottomNav()));
+                  Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                          builder: (context) => const BottomNav()));
                 }
               },
             ),
           ),
           Container(
             padding:
-            const EdgeInsets.symmetric(horizontal: 20.0, vertical: 20.0),
+                const EdgeInsets.symmetric(horizontal: 20.0, vertical: 20.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -271,57 +439,68 @@ class _DetailPageState extends State<DetailPage> {
                 fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12.0),
-          Text(
-            widget.detail,
-            style:
-            TextStyle(color: Colors.grey[700], fontSize: 16.0, height: 1.5),
-          ),
-          const SizedBox(height: 30.0),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                "Number of Days:",
-                style: TextStyle(
-                    color: Colors.grey[800],
-                    fontSize: 18.0,
-                    fontWeight: FontWeight.bold),
-              ),
-              Container(
-                decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade300, width: 1.5),
-                    borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: Icon(Icons.remove, color: Colors.grey[700]),
-                      onPressed: () => _updateBookingUnits(false),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      constraints: const BoxConstraints(),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Text(
-                        _bookingUnits.toString(),
-                        style: const TextStyle(
-                            color: Color(0xff6351ec),
-                            fontSize: 20.0,
-                            fontWeight: FontWeight.bold),
+          Builder(
+            builder: (context) {
+              final sections = _extractDetailSections(widget.detail);
+              if (sections.isEmpty) {
+                // Fallback if the backend doesn't include guest/toilet/prayer in the description.
+                return Text(
+                  widget.detail,
+                  style: TextStyle(
+                    color: Colors.grey[700],
+                    fontSize: 16.0,
+                    height: 1.5,
+                  ),
+                );
+              }
+
+              final remainingText = _remainingDetailText(widget.detail);
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ...sections.entries.map((e) {
+                    switch (e.key) {
+                      case 'Guest Number':
+                        return _buildInfoSection(
+                          icon: Icons.people_outlined,
+                          title: e.key,
+                          value: e.value,
+                        );
+                      case 'Toilet Number':
+                        return _buildInfoSection(
+                          icon: Icons.bathroom_outlined,
+                          title: e.key,
+                          value: e.value,
+                        );
+                      case 'Prayer Hall Number':
+                        return _buildInfoSection(
+                          icon: Icons.mosque_outlined,
+                          title: e.key,
+                          value: e.value,
+                        );
+                      default:
+                        return _buildInfoSection(
+                          icon: Icons.info_outline_rounded,
+                          title: e.key,
+                          value: e.value,
+                        );
+                    }
+                  }),
+                  if (remainingText.isNotEmpty) ...[
+                    const SizedBox(height: 14.0),
+                    Text(
+                      remainingText,
+                      style: TextStyle(
+                        color: Colors.grey[700],
+                        fontSize: 15.5,
+                        height: 1.5,
                       ),
                     ),
-                    IconButton(
-                      icon: Icon(Icons.add, color: Colors.grey[700]),
-                      onPressed: () => _updateBookingUnits(true),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      constraints: const BoxConstraints(),
-                    ),
                   ],
-                ),
-              )
-            ],
+                ],
+              );
+            },
           ),
           const SizedBox(height: 20.0),
         ],
@@ -330,297 +509,141 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   Widget _buildBookingBottomBar(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
     return Container(
-      padding: EdgeInsets.fromLTRB(
-          20.0, 15.0, 20.0, MediaQuery.of(context).padding.bottom + 15.0),
+      padding: EdgeInsets.fromLTRB(20.0, 15.0, 20.0, bottomInset + 15.0),
       decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [
             BoxShadow(
-                color: Colors.grey.withOpacity(0.2),
+                color: Colors.grey.withValues(alpha: 0.2),
                 spreadRadius: 0,
                 blurRadius: 10)
           ],
           border:
-          Border(top: BorderSide(color: Colors.grey.shade200, width: 1.0))),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Border(top: BorderSide(color: Colors.grey.shade200, width: 1.0))),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("Total Amount",
-                  style:
-                  TextStyle(color: Colors.grey.shade600, fontSize: 14.0)),
-              const SizedBox(height: 4.0),
-              Text(
-                "RM ${_totalAmount.toString()}",
-                style: const TextStyle(
-                    color: Color(0xff6351ec),
-                    fontSize: 26.0,
-                    fontWeight: FontWeight.bold),
+              Flexible(
+                child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Total Amount",
+                      style: TextStyle(
+                          color: Colors.grey.shade600, fontSize: 14.0)),
+                  const SizedBox(height: 4.0),
+                  Text(
+                    "RM ${_totalAmount.toString()}",
+                    style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 26.0,
+                        fontWeight: FontWeight.bold),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (_userId == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Please log in to request booking.'),
+                          backgroundColor: Colors.redAccent),
+                    );
+                    return;
+                  }
+
+                  try {
+                    String hallId = widget.hallDocId;
+                    DocumentSnapshot hallDoc = await FirebaseFirestore.instance
+                        .collection('HallList')
+                        .doc(hallId)
+                        .get();
+                    if (!context.mounted) return;
+
+                    if (!hallDoc.exists) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Hall not found')),
+                      );
+                      return;
+                    }
+
+                    Map<String, dynamic> hallData =
+                        hallDoc.data() as Map<String, dynamic>;
+                    List<String> bookedDates =
+                        List<String>.from(hallData['bookedDates'] ?? []);
+                    List<String> unavailableDates =
+                        List<String>.from(hallData['unavailableDates'] ?? []);
+                    String hostId = hallData['ownerId'] ?? '';
+
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => RequestBookingPage(
+                          hallId: hallId,
+                          hallName: widget.name,
+                          hallImage: widget.image,
+                          hostId: hostId,
+                          location: widget.location,
+                          price: widget.price,
+                          bookedDates: bookedDates,
+                          unavailableDates: unavailableDates,
+                        ),
+                      ),
+                    );
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Error: $e')),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 15,
+                  ),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  elevation: 2,
+                ),
+                child: const Text(
+                  "Request Booking",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18.0,
+                      fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
-          ElevatedButton(
-            onPressed: () async {
-              if (_userId == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Please log in to request booking.'),
-                      backgroundColor: Colors.redAccent),
-                );
-                return;
-              }
-              
-              // Get hall data and navigate to request booking
-              try {
-                // Get hall ID and data from Firestore
-                String hallId = widget.name.replaceAll(' ', '_').toLowerCase();
-                DocumentSnapshot hallDoc = await FirebaseFirestore.instance
-                    .collection('HallList')
-                    .doc(hallId)
-                    .get();
-                
-                if (!hallDoc.exists) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Hall not found')),
-                    );
-                  }
-                  return;
-                }
-                
-                Map<String, dynamic> hallData = hallDoc.data() as Map<String, dynamic>;
-                List<String> bookedDates = List<String>.from(hallData['bookedDates'] ?? []);
-                List<String> unavailableDates = List<String>.from(hallData['unavailableDates'] ?? []);
-                String hostId = hallData['ownerId'] ?? '';
-                
-                if (mounted) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => RequestBookingPage(
-                        hallId: hallId,
-                        hallName: widget.name,
-                        hallImage: widget.image,
-                        hostId: hostId,
-                        location: widget.location,
-                        price: widget.price,
-                        bookedDates: bookedDates,
-                        unavailableDates: unavailableDates,
-                      ),
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Error: $e')),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xff6351ec),
-              padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 15),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: (_loadingHost || _hostId == null || _hostId!.isEmpty)
+                ? null
+                : _openMessageHost,
+            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
+            label: const Text(
+              'Message host',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary, width: 1.2),
+              padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 2,
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-            child: const Text(
-              "Request Booking",
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18.0,
-                  fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _handleBookingWithoutPayment() async {
-    if (!mounted) return;
-    setState(() {
-      _isProcessingBooking = true;
-    });
-
-    await _saveBookingDetails();
-
-    if (mounted) {
-      setState(() {
-        _isProcessingBooking = false;
-      });
-    }
-  }
-
-  Future<void> _saveBookingDetails() async {
-    if (_userId == null) {
-      _showErrorDialog(
-          'Booking Error', 'User information missing. Cannot complete booking.');
-      return;
-    }
-
-    // Parse and validate date
-    DateTime? eventDateTime;
-    String selectedDate = '';
-    if (widget.date.isNotEmpty) {
-      try {
-        eventDateTime = DateTime.parse(widget.date);
-        selectedDate = DateFormat('yyyy-MM-dd').format(eventDateTime);
-      } catch (e) {
-        debugPrint(
-            "DetailPage: Error parsing widget.date ('${widget.date}') into DateTime: $e");
-        if (mounted) {
-          _showErrorDialog('Invalid Date', 'The selected date format is invalid.');
-        }
-        return;
-      }
-    } else {
-      if (mounted) {
-        _showErrorDialog('Date Required', 'Please select a valid date for booking.');
-      }
-      return;
-    }
-
-    // Get hall ID from widget or generate one
-    String hallId = widget.name.replaceAll(' ', '_').toLowerCase();
-
-    // Check availability first
-    try {
-      bool isAvailable = await DatabaseMethods().checkHallAvailability(
-        hallId,
-        selectedDate,
-      );
-
-      if (!isAvailable) {
-        if (!mounted) return;
-        _showErrorDialog(
-          'Already Booked',
-          'Sorry, this hall is already booked for $selectedDate. Please choose another date.',
-        );
-        return;
-      }
-    } catch (e) {
-      debugPrint("Error checking availability: $e");
-    }
-
-    // Prepare booking details
-    Map<String, dynamic> bookingDetail = {
-      "BookedUnits": _bookingUnits.toString(),
-      "TotalAmount": _totalAmount.toString(),
-      "HallName": widget.name,
-      "HallId": hallId,
-      "Location": widget.location,
-      "DateOfEventOrBooking":
-          eventDateTime != null ? Timestamp.fromDate(eventDateTime) : null,
-      "BookerName": _userName ?? "N/A",
-      "BookerImage": _userImage,
-      "HallImage": widget.image,
-      "UserId": _userId,
-      "PaymentStatus": "NOT_PAID",
-      "PricePerUnit": widget.price,
-      "HallDetails": widget.detail,
-      "BookingCreationTimestamp": Timestamp.now(),
-    };
-
-    try {
-      // Use transaction-based booking to prevent double bookings
-      Map<String, dynamic> result = await DatabaseMethods()
-          .addUserBookingWithTransaction(
-        bookingDetail,
-        _userId!,
-        hallId,
-        selectedDate,
-      );
-
-      if (!mounted) return;
-
-      if (result['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Booking confirmed!'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-        _showSuccessDialog(
-          "Booking Confirmed!",
-          "Your hall has been reserved for $selectedDate. Payment will be processed separately.",
-        );
-      } else {
-        _showErrorDialog(
-          'Booking Failed',
-          result['message'] ?? 'Unable to complete booking. Please try again.',
-        );
-      }
-    } catch (dbError) {
-      debugPrint("Booking error: $dbError");
-      if (mounted) {
-        _showErrorDialog(
-          'Booking Error',
-          'Failed to save booking. Please try again.',
-        );
-      }
-    }
-  }
-
-  void _showSuccessDialog(String title, String message) {
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.check_circle_outline,
-                color: Colors.green, size: 50),
-            const SizedBox(height: 15),
-            Text(message, textAlign: TextAlign.center),
-          ],
-        ),
-        actions: [
-          TextButton(
-            child: const Text("OK",
-                style: TextStyle(
-                    color: Color(0xff6351ec), fontWeight: FontWeight.bold)),
-            onPressed: () {
-              Navigator.of(context).pop();
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showErrorDialog(String title, String content) {
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        title: Text(title,
-            style: const TextStyle(
-                fontWeight: FontWeight.bold, color: Colors.redAccent)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, color: Colors.redAccent, size: 50),
-            const SizedBox(height: 15),
-            Text(content, textAlign: TextAlign.center),
-          ],
-        ),
-        actions: [
-          TextButton(
-            child: const Text("OK",
-                style: TextStyle(
-                    color: Color(0xff6351ec), fontWeight: FontWeight.bold)),
-            onPressed: () => Navigator.of(context).pop(),
           ),
         ],
       ),

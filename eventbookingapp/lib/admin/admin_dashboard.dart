@@ -24,19 +24,19 @@ class _AdminDashboardState extends State<AdminDashboard> {
   Future<void> _loadStats() async {
     // Get total users
     QuerySnapshot usersSnapshot = await _firestore.collection('users').get();
-    
+
     // Get total hosts
     QuerySnapshot hostsSnapshot = await _firestore
         .collection('users')
         .where('isHost', isEqualTo: true)
         .get();
-    
+
     // Get pending applications
     QuerySnapshot appsSnapshot = await _firestore
         .collection('HostApplications')
         .where('status', isEqualTo: 'pending')
         .get();
-    
+
     // Get total bookings
     QuerySnapshot bookingsSnapshot =
         await _firestore.collection('BookingRequests').get();
@@ -54,7 +54,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Admin Dashboard'),
-        backgroundColor: const Color(0xffFF6B6B),
         elevation: 0,
       ),
       body: RefreshIndicator(
@@ -132,9 +131,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: color.withOpacity(0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

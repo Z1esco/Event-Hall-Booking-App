@@ -1,0 +1,324 @@
+import 'package:eventbookingapp/models/host_conversation.dart';
+import 'package:eventbookingapp/pages/host_chat_page.dart';
+import 'package:eventbookingapp/services/host_message_service.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+/// Guest inbox: threads with hosts (Airbnb-style Messages tab).
+class MessagesInboxPage extends StatefulWidget {
+  const MessagesInboxPage({super.key});
+
+  @override
+  State<MessagesInboxPage> createState() => _MessagesInboxPageState();
+}
+
+class _MessagesInboxPageState extends State<MessagesInboxPage> {
+  final _service = HostMessageService();
+  final _searchController = TextEditingController();
+  bool _searchVisible = false;
+  bool _showArchivedOnly = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<HostConversationSummary> _filterForGuest(
+    List<HostConversationSummary> raw,
+  ) {
+    final archivedMatch = _showArchivedOnly
+        ? raw.where((c) => c.guestArchived)
+        : raw.where((c) => !c.guestArchived);
+    var list = archivedMatch.toList();
+    final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return list;
+    return list.where((c) {
+      return c.hostName.toLowerCase().contains(q) ||
+          c.hallName.toLowerCase().contains(q) ||
+          c.lastMessage.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Center(child: Text('Sign in to see messages.')),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const Text(
+                    'Messages',
+                    style: TextStyle(
+                      color: Colors.black87,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    iconSize: 22,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    tooltip: _showArchivedOnly
+                        ? 'Show active conversations'
+                        : 'Archived',
+                    onPressed: () {
+                      setState(() {
+                        _showArchivedOnly = !_showArchivedOnly;
+                      });
+                    },
+                    icon: Icon(
+                      _showArchivedOnly
+                          ? Icons.inbox_outlined
+                          : Icons.archive_outlined,
+                      color: _showArchivedOnly
+                          ? AppColors.primary
+                          : Colors.black54,
+                      size: 22,
+                    ),
+                  ),
+                  IconButton(
+                    iconSize: 22,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    tooltip: 'Search',
+                    onPressed: () {
+                      setState(() {
+                        _searchVisible = !_searchVisible;
+                        if (!_searchVisible) {
+                          _searchController.clear();
+                        }
+                      });
+                    },
+                    icon: Icon(
+                      Icons.search,
+                      color:
+                          _searchVisible ? AppColors.primary : Colors.black54,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_searchVisible)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    hintText: 'Search by host, hall, or message…',
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.grey.shade100,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear, size: 20),
+                            onPressed: () {
+                              setState(() {
+                                _searchController.clear();
+                              });
+                            },
+                          ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            Expanded(
+              child: StreamBuilder<List<HostConversationSummary>>(
+                stream: _service.guestConversationsStream(user.uid),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'Could not load conversations.\n${snapshot.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
+                    );
+                  }
+                  final filtered = _filterForGuest(snapshot.data!);
+                  if (filtered.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          _showArchivedOnly
+                              ? 'No archived conversations.'
+                              : _searchController.text.trim().isEmpty
+                                  ? 'No messages yet.'
+                                  : 'No matches for your search.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final c = filtered[index];
+                      return _ConversationTile(
+                        summary: c,
+                        onTap: () {
+                          Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => HostChatPage(
+                                conversationId: c.id,
+                                threadTitle: c.hostName,
+                                threadSubtitle: c.hallName,
+                                viewerIsGuest: true,
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConversationTile extends StatelessWidget {
+  const _ConversationTile({
+    required this.summary,
+    required this.onTap,
+  });
+
+  final HostConversationSummary summary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = summary.lastMessageAt != null
+        ? DateFormat.MMMd().add_jm().format(summary.lastMessageAt!.toLocal())
+        : '';
+    return Material(
+      color: Colors.grey.shade50,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppColors.surfaceMuted,
+                child: Text(
+                  summary.hostName.isNotEmpty
+                      ? summary.hostName[0].toUpperCase()
+                      : 'H',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      summary.hostName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      summary.hallName,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (summary.lastMessage.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        summary.lastMessage,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey.shade700,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (time.isNotEmpty)
+                Text(
+                  time,
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

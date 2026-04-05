@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 import 'admin_login.dart';
 import 'hall_manage.dart';
 import 'upload_hall.dart';
@@ -20,10 +21,12 @@ class HomeAdmin extends StatefulWidget {
 
 class _HomeAdminState extends State<HomeAdmin> {
   Future<void> _logoutAdmin(BuildContext context) async {
+    // TODO(Issue-16): Clear admin session data before logout.
+    // Add a clearUserData() method to SharedpreferenceHelper and call it here.
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (context) => const AdminLogin()),
-          (Route<dynamic> route) => false,
+      (Route<dynamic> route) => false,
     );
   }
 
@@ -49,7 +52,11 @@ class _HomeAdminState extends State<HomeAdmin> {
         width: MediaQuery.of(context).size.width,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xffe3e6ff), Color(0xfff1f3ff), Colors.white],
+            colors: [
+              AppColors.gradientTop,
+              AppColors.surfaceMuted,
+              AppColors.surface,
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -93,14 +100,14 @@ class _HomeAdminState extends State<HomeAdmin> {
                       // 2. HALL MANAGE CARD (Replaced Image with Icon)
                       _buildAdminActionCard(
                         context: context,
-                        icon: Icons.confirmation_number_outlined, // Changed to Icon
+                        icon: Icons
+                            .confirmation_number_outlined, // Changed to Icon
                         label: "Hall\nManage",
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) =>
-                              const AdminBookingsScreen(),
+                              builder: (context) => const AdminBookingsScreen(),
                             ),
                           );
                         },
@@ -165,7 +172,7 @@ class _HomeAdminState extends State<HomeAdmin> {
           border: Border.all(color: Colors.black26, width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: Colors.grey.withOpacity(0.1),
+              color: Colors.grey.withValues(alpha: 0.1),
               spreadRadius: 1,
               blurRadius: 5,
               offset: const Offset(0, 3),
@@ -180,13 +187,13 @@ class _HomeAdminState extends State<HomeAdmin> {
               height: 80,
               width: 80,
               decoration: BoxDecoration(
-                color: const Color(0xfff1f3ff),
+                color: AppColors.surfaceMuted,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 icon,
                 size: 40,
-                color: const Color(0xff6351ec),
+                color: AppColors.primary,
               ),
             ),
             const SizedBox(width: 25.0),
@@ -271,7 +278,7 @@ class _AdminProfileWidgetState extends State<AdminProfileWidget> {
       if (mounted) {
         setState(() {
           _errorMessage =
-          "Admin Document ID not provided for fetching details.";
+              "Admin Document ID not provided for fetching details.";
           _isLoading = false;
         });
       }
@@ -299,7 +306,7 @@ class _AdminProfileWidgetState extends State<AdminProfileWidget> {
         } else {
           setState(() {
             _errorMessage =
-            "Admin details not found in database for ID: ${widget.adminDocId}.";
+                "Admin details not found in database for ID: ${widget.adminDocId}.";
           });
         }
       }

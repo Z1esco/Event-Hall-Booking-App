@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/receipt_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class UploadReceiptPage extends StatefulWidget {
   final BookingRequest request;
@@ -11,7 +12,7 @@ class UploadReceiptPage extends StatefulWidget {
   const UploadReceiptPage({Key? key, required this.request}) : super(key: key);
 
   @override
- State<UploadReceiptPage> createState() => _UploadReceiptPageState();
+  State<UploadReceiptPage> createState() => _UploadReceiptPageState();
 }
 
 class _UploadReceiptPageState extends State<UploadReceiptPage> {
@@ -20,8 +21,10 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
   final ImagePicker _picker = ImagePicker();
 
   final TextEditingController _bankNameController = TextEditingController();
-  final TextEditingController _accountNumberController = TextEditingController();
-  final TextEditingController _transactionIdController = TextEditingController();
+  final TextEditingController _accountNumberController =
+      TextEditingController();
+  final TextEditingController _transactionIdController =
+      TextEditingController();
   final TextEditingController _senderNameController = TextEditingController();
 
   File? _receiptImage;
@@ -53,7 +56,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Upload Payment Receipt'),
-        backgroundColor: const Color(0xff6351ec),
+        backgroundColor: AppColors.primary,
       ),
       body: _userId == null
           ? const Center(child: CircularProgressIndicator())
@@ -68,14 +71,16 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
                     const SizedBox(height: 25),
                     const Text(
                       'Payment Receipt',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 15),
                     _buildImagePicker(),
                     const SizedBox(height: 25),
                     const Text(
                       'Payment Details',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 15),
                     _buildPaymentMethodDropdown(),
@@ -125,7 +130,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
 
   Widget _buildBookingInfo() {
     return Card(
-      color: const Color(0xff6351ec).withOpacity(0.1),
+      color: AppColors.primary.withValues(alpha: 0.1),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -137,14 +142,14 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            Text('Date: ${widget.request.requestedDate}'),
+            Text('Date: ${widget.request.requestedDateDisplay}'),
             const SizedBox(height: 4),
             Text(
               'Amount: \$${widget.request.totalAmount.toStringAsFixed(2)}',
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Color(0xff6351ec),
+                color: AppColors.primary,
               ),
             ),
           ],
@@ -210,7 +215,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        prefixIcon: Icon(icon, color: const Color(0xff6351ec)),
+        prefixIcon: Icon(icon, color: AppColors.primary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -222,10 +227,10 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
 
   Widget _buildPaymentMethodDropdown() {
     return DropdownButtonFormField<String>(
-      value: _paymentMethod,
+      initialValue: _paymentMethod,
       decoration: InputDecoration(
         labelText: 'Payment Method',
-        prefixIcon: const Icon(Icons.payment, color: Color(0xff6351ec)),
+        prefixIcon: const Icon(Icons.payment, color: AppColors.primary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -270,8 +275,9 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
       child: ElevatedButton(
         onPressed: _isUploading ? null : _uploadReceipt,
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xff6351ec),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: AppColors.primary,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         child: _isUploading
             ? const CircularProgressIndicator(color: Colors.white)

@@ -2,10 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/pages/detail_page.dart'; // Make sure DetailPage expects Hall/Venue data
 import 'package:eventbookingapp/services/database.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:intl/intl.dart';
 
 class CategoriesEvent extends StatefulWidget {
-  final String eventcategory; // Renaming to hallCategory would be more consistent
+  final String
+      eventcategory; // Renaming to hallCategory would be more consistent
   const CategoriesEvent({super.key, required this.eventcategory});
 
   @override
@@ -63,12 +65,15 @@ class _CategoriesEventState extends State<CategoriesEvent> {
     final String name = data['Name'] as String? ?? 'Unnamed Hall';
     final String location = data['Location'] as String? ?? 'No Location';
     final String price = data['Price'] as String? ?? 'N/A';
-    final String dateString = data['Date'] as String? ?? ''; // Assuming 'Date' is for availability or an event
+    final String dateString = data['Date'] as String? ??
+        ''; // Assuming 'Date' is for availability or an event
     final String detail = data['Detail'] as String? ?? 'No Details';
-    final String? imageUrl = data['Image'] as String?; // Or 'ImageUrl' if you renamed
+    final String? imageUrl =
+        data['Image'] as String?; // Or 'ImageUrl' if you renamed
 
     String formattedDate = 'Date N/A';
-    bool hasPassed = false; // Default to not passed or handle if date is irrelevant for halls
+    bool hasPassed =
+        false; // Default to not passed or handle if date is irrelevant for halls
 
     if (dateString.isNotEmpty) {
       try {
@@ -101,10 +106,12 @@ class _CategoriesEventState extends State<CategoriesEvent> {
               // And that the field names like 'Image' are correct
               date: dateString, // Pass the original string or formattedDate
               detail: detail,
-              image: imageUrl ?? "images/event.jpg", // Pass actual image URL or a placeholder
+              image: imageUrl ??
+                  "images/event.jpg", // Pass actual image URL or a placeholder
               location: location,
               name: name,
               price: price,
+              hallDocId: ds.id,
             ),
           ),
         );
@@ -116,7 +123,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
           borderRadius: BorderRadius.circular(15),
           boxShadow: [
             BoxShadow(
-              color: Colors.grey.withOpacity(0.15),
+              color: Colors.grey.withValues(alpha: 0.15),
               spreadRadius: 1,
               blurRadius: 6,
               offset: const Offset(0, 3),
@@ -135,38 +142,41 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                   ),
                   child: (imageUrl != null && imageUrl.isNotEmpty)
                       ? Image.network(
-                    imageUrl,
-                    height: 200,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Image.asset(
-                      "images/event.jpg", // Local placeholder
-                      height: 200,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      return SizedBox(
-                        height: 200,
-                        width: double.infinity,
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            value: loadingProgress.expectedTotalBytes != null
-                                ? loadingProgress.cumulativeBytesLoaded /
-                                loadingProgress.expectedTotalBytes!
-                                : null,
+                          imageUrl,
+                          height: 200,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Image.asset(
+                            "images/event.jpg", // Local placeholder
+                            height: 200,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
                           ),
+                          loadingBuilder: (context, child, loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            return SizedBox(
+                              height: 200,
+                              width: double.infinity,
+                              child: Center(
+                                child: CircularProgressIndicator(
+                                  value: loadingProgress.expectedTotalBytes !=
+                                          null
+                                      ? loadingProgress.cumulativeBytesLoaded /
+                                          loadingProgress.expectedTotalBytes!
+                                      : null,
+                                ),
+                              ),
+                            );
+                          },
+                        )
+                      : Image.asset(
+                          // Fallback if imageUrl is null or empty
+                          "images/event.jpg", // Local placeholder
+                          height: 200,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
                         ),
-                      );
-                    },
-                  )
-                      : Image.asset( // Fallback if imageUrl is null or empty
-                    "images/event.jpg", // Local placeholder
-                    height: 200,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
                 ),
                 // Only show date overlay if date is relevant and available
                 if (dateString.isNotEmpty)
@@ -174,9 +184,10 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                     top: 10.0,
                     left: 10.0,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8.0, vertical: 4.0),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.7),
+                        color: Colors.black.withValues(alpha: 0.7),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -209,7 +220,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                   const SizedBox(height: 8.0),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, color: Colors.blueAccent, size: 18),
+                      const Icon(Icons.location_on_outlined,
+                          color: Colors.blueAccent, size: 18),
                       const SizedBox(width: 5.0),
                       Expanded(
                         child: Text(
@@ -228,7 +240,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                   Text(
                     "RM $price",
                     style: const TextStyle(
-                      color: Color(0xff6351ec),
+                      color: AppColors.primary,
                       fontSize: 20.0,
                       fontWeight: FontWeight.bold,
                     ),
@@ -245,7 +257,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
   Widget _buildAllHallsList() {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _hallStream, // Use the typed stream
-      builder: (context, AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot) {
+      builder: (context,
+          AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
@@ -286,7 +299,11 @@ class _CategoriesEventState extends State<CategoriesEvent> {
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xffe3e6ff), Color(0xfff1f3ff), Colors.white],
+            colors: [
+              AppColors.gradientTop,
+              AppColors.surfaceMuted,
+              AppColors.surface,
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -296,10 +313,12 @@ class _CategoriesEventState extends State<CategoriesEvent> {
             SafeArea(
               bottom: false, // Only apply safe area to the top
               child: Padding(
-                padding: const EdgeInsets.only(left: 12.0, right: 12.0, top: 15.0, bottom: 10.0),
+                padding: const EdgeInsets.only(
+                    left: 12.0, right: 12.0, top: 15.0, bottom: 10.0),
                 child: Row(
                   children: [
-                    IconButton( // Use IconButton for better semantics and touch area
+                    IconButton(
+                      // Use IconButton for better semantics and touch area
                       icon: const Icon(Icons.arrow_back_ios_new_rounded),
                       onPressed: () {
                         Navigator.pop(context);
@@ -307,17 +326,20 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                     ),
                     Expanded(
                       child: Text(
-                        widget.eventcategory, // Consider renaming to widget.hallCategory
+                        widget
+                            .eventcategory, // Consider renaming to widget.hallCategory
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.black87,
-                          fontSize: 24.0, // Slightly reduced for balance with back button
+                          fontSize:
+                              24.0, // Slightly reduced for balance with back button
                           fontWeight: FontWeight.bold,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(width: 48), // To balance the IconButton on the left
+                    const SizedBox(
+                        width: 48), // To balance the IconButton on the left
                   ],
                 ),
               ),

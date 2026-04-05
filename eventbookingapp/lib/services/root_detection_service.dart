@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 /// Helps protect against security threats from compromised devices
 class RootDetectionService {
   // Singleton pattern
-  static final RootDetectionService _instance = RootDetectionService._internal();
+  static final RootDetectionService _instance =
+      RootDetectionService._internal();
   factory RootDetectionService() => _instance;
   RootDetectionService._internal();
 
@@ -167,7 +168,7 @@ class RootDetectionService {
     if (!Platform.isIOS) return false;
 
     try {
-      final String testPath = '/private/jailbreak_test.txt';
+      const String testPath = '/private/jailbreak_test.txt';
       final File testFile = File(testPath);
       await testFile.writeAsString('test');
       await testFile.delete();
@@ -180,7 +181,7 @@ class RootDetectionService {
   /// Get detailed root/jailbreak information
   Future<Map<String, dynamic>> getRootInfo() async {
     final bool isRooted = await isDeviceRooted();
-    
+
     return {
       'isRooted': isRooted,
       'platform': Platform.operatingSystem,
@@ -201,13 +202,14 @@ class RootDetectionService {
   /// Check and warn about root status
   Future<bool> checkAndWarnIfRooted() async {
     final bool isRooted = await isDeviceRooted();
-    
+
     if (isRooted) {
-      debugPrint('[RootDetection] ⚠️ SECURITY WARNING: Device is rooted/jailbroken');
+      debugPrint(
+          '[RootDetection] ⚠️ SECURITY WARNING: Device is rooted/jailbroken');
     } else {
       debugPrint('[RootDetection] ✅ Device security check passed');
     }
-    
+
     return isRooted;
   }
 }

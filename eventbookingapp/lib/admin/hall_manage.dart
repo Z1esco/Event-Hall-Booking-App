@@ -1,16 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/services/database.dart'; // Ensure this path is correct
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 // Consider renaming the file to admin_bookings_screen.dart or similar
-class AdminBookingsScreen extends StatefulWidget { // Renamed from TicketEvent
+class AdminBookingsScreen extends StatefulWidget {
+  // Renamed from TicketEvent
   const AdminBookingsScreen({super.key});
 
   @override
-  State<AdminBookingsScreen> createState() => _AdminBookingsScreenState(); // Renamed state class
+  State<AdminBookingsScreen> createState() =>
+      _AdminBookingsScreenState(); // Renamed state class
 }
 
-class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed state class
+class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
+  // Renamed state class
   Stream? adminBookingsStream; // Renamed from ticketStream
 
   @override
@@ -22,7 +26,8 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
   // Renamed from ontheload to _loadAdminBookings
   void _loadAdminBookings() {
     // Call the updated method from DatabaseMethods to get all admin bookings
-    adminBookingsStream = DatabaseMethods().getAllAdminBookings(); // Returns Stream, not Future
+    adminBookingsStream =
+        DatabaseMethods().getAllAdminBookings(); // Returns Stream, not Future
     if (mounted) {
       setState(() {});
     }
@@ -37,11 +42,16 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            print("Error in StreamBuilder loading admin bookings: ${snapshot.error}"); // Updated log
-            return const Center(child: Text('Error loading bookings. Check console.')); // Updated message
+            debugPrint(
+              'Error loading admin bookings: ${snapshot.error}',
+            );
+            return const Center(
+                child: Text(
+                    'Error loading bookings. Check console.')); // Updated message
           }
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(child: Text('No bookings found.')); // Updated message
+            return const Center(
+                child: Text('No bookings found.')); // Updated message
           }
 
           return ListView.builder(
@@ -54,24 +64,29 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
                 // Field names from your booking data structure:
                 // Ensure these match what you're saving in 'AdminBookings'
                 // For example, if you saved "HallName" instead of "Event" when booking:
-                String itemName = data['HallName'] ?? data['Event'] ?? 'N/A'; // Check your data
-                String imageUrl = data['EventImage'] ?? data['HallImage'] ?? ''; // Check your data
+                String itemName = data['HallName'] ??
+                    data['Event'] ??
+                    'N/A'; // Check your data
+                String imageUrl = data['EventImage'] ??
+                    data['HallImage'] ??
+                    ''; // Check your data
                 String location = data['Location'] ?? 'N/A';
-                String bookingDate = data['Date'] ?? 'N/A'; // Or specific booking/event date
+                String bookingDate =
+                    data['Date'] ?? 'N/A'; // Or specific booking/event date
                 String userName = data['Name'] ?? 'N/A'; // User who booked
                 String quantity = data['Number'] ?? 'N/A';
                 String totalAmount = data['Total'] ?? '0';
 
-
                 return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
+                  margin: const EdgeInsets.symmetric(
+                      horizontal: 20.0, vertical: 10.0),
                   decoration: BoxDecoration(
                       color: Colors.white,
                       border: Border.all(color: Colors.black38, width: 1.5),
                       borderRadius: BorderRadius.circular(15),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.grey.withOpacity(0.2),
+                          color: Colors.grey.withValues(alpha: 0.2),
                           spreadRadius: 1,
                           blurRadius: 3,
                           offset: const Offset(0, 2),
@@ -107,7 +122,8 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
                       ),
                       const Divider(height: 20, thickness: 1),
                       Padding(
-                        padding: const EdgeInsets.only(left: 15.0, right: 15.0, bottom: 15.0),
+                        padding: const EdgeInsets.only(
+                            left: 15.0, right: 15.0, bottom: 15.0),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -115,47 +131,61 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
                               borderRadius: BorderRadius.circular(10),
                               child: imageUrl.isNotEmpty
                                   ? Image.network(
-                                imageUrl,
-                                height: 100,
-                                width: 100,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Container(
-                                    height: 100,
-                                    width: 100,
-                                    color: Colors.grey[300],
-                                    child: Icon(Icons.broken_image, color: Colors.grey[600]),
-                                  );
-                                },
-                                loadingBuilder: (BuildContext context, Widget child, ImageChunkEvent? loadingProgress) {
-                                  if (loadingProgress == null) return child;
-                                  return SizedBox( // Changed Container to SizedBox for consistency
-                                    height: 100,
-                                    width: 100,
-                                    child: Center(
-                                      child: CircularProgressIndicator(
-                                        value: loadingProgress.expectedTotalBytes != null
-                                            ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
-                                            : null,
-                                        strokeWidth: 2.0,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              )
+                                      imageUrl,
+                                      height: 100,
+                                      width: 100,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (context, error, stackTrace) {
+                                        return Container(
+                                          height: 100,
+                                          width: 100,
+                                          color: Colors.grey[300],
+                                          child: Icon(Icons.broken_image,
+                                              color: Colors.grey[600]),
+                                        );
+                                      },
+                                      loadingBuilder: (BuildContext context,
+                                          Widget child,
+                                          ImageChunkEvent? loadingProgress) {
+                                        if (loadingProgress == null) {
+                                          return child;
+                                        }
+                                        return SizedBox(
+                                          // Changed Container to SizedBox for consistency
+                                          height: 100,
+                                          width: 100,
+                                          child: Center(
+                                            child: CircularProgressIndicator(
+                                              value: loadingProgress
+                                                          .expectedTotalBytes !=
+                                                      null
+                                                  ? loadingProgress
+                                                          .cumulativeBytesLoaded /
+                                                      loadingProgress
+                                                          .expectedTotalBytes!
+                                                  : null,
+                                              strokeWidth: 2.0,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    )
                                   : Container(
-                                height: 100,
-                                width: 100,
-                                color: Colors.grey[300],
-                                child: Icon(Icons.image_not_supported, color: Colors.grey[600]),
-                              ),
+                                      height: 100,
+                                      width: 100,
+                                      color: Colors.grey[300],
+                                      child: Icon(Icons.image_not_supported,
+                                          color: Colors.grey[600]),
+                                    ),
                             ),
                             const SizedBox(width: 15.0),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text( // Display Hall Name or Event Name
+                                  Text(
+                                    // Display Hall Name or Event Name
                                     itemName,
                                     style: const TextStyle(
                                         color: Colors.black,
@@ -163,20 +193,26 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
                                         fontWeight: FontWeight.bold),
                                   ),
                                   const SizedBox(height: 8.0),
-                                  _buildDetailRow(Icons.calendar_month, bookingDate),
+                                  _buildDetailRow(
+                                      Icons.calendar_month, bookingDate),
                                   const SizedBox(height: 6.0),
-                                  _buildDetailRow(Icons.person, userName), // User's name
+                                  _buildDetailRow(
+                                      Icons.person, userName), // User's name
                                   const SizedBox(height: 6.0),
                                   Row(
                                     children: [
-                                      const Icon(Icons.group, color: Colors.blueAccent, size: 18),
+                                      const Icon(Icons.group,
+                                          color: Colors.blueAccent, size: 18),
                                       const SizedBox(width: 5.0),
                                       Text(
                                         "Qty: $quantity",
-                                        style: const TextStyle(color: Colors.black87, fontSize: 15.0),
+                                        style: const TextStyle(
+                                            color: Colors.black87,
+                                            fontSize: 15.0),
                                       ),
                                       const SizedBox(width: 15.0),
-                                      const Icon(Icons.monetization_on, color: Colors.green, size: 18),
+                                      const Icon(Icons.monetization_on,
+                                          color: Colors.green, size: 18),
                                       const SizedBox(width: 5.0),
                                       Text(
                                         "\$$totalAmount",
@@ -228,13 +264,15 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_outlined, color: Color(0xff6351ec)),
+          icon: const Icon(Icons.arrow_back_ios_new_outlined,
+              color: AppColors.primary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text( // Updated AppBar title
+        title: const Text(
+          // Updated AppBar title
           "All Bookings", // Or "Admin Bookings", "Manage Bookings"
           style: TextStyle(
-              color: Color(0xff6351ec),
+              color: AppColors.primary,
               fontSize: 22.0,
               fontWeight: FontWeight.bold),
         ),
@@ -242,7 +280,8 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> { // Renamed 
         elevation: 1.0,
         centerTitle: true,
       ),
-      body: Column( // Removed unnecessary Container
+      body: Column(
+        // Removed unnecessary Container
         children: [
           Expanded(
             child: _buildBookingsList(), // Call the renamed widget method

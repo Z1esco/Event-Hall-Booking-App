@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/host/create_hall.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class HostDashboard extends StatefulWidget {
   const HostDashboard({Key? key}) : super(key: key);
@@ -36,14 +37,14 @@ class _HostDashboardState extends State<HostDashboard> {
         .collection('HallList')
         .where('ownerId', isEqualTo: _hostId)
         .get();
-    
+
     // Get pending requests
     QuerySnapshot requestsSnapshot = await _firestore
         .collection('BookingRequests')
         .where('hostId', isEqualTo: _hostId)
         .where('status', isEqualTo: 'pending')
         .get();
-    
+
     // Get active bookings
     QuerySnapshot bookingsSnapshot = await _firestore
         .collection('BookingRequests')
@@ -51,6 +52,7 @@ class _HostDashboardState extends State<HostDashboard> {
         .where('status', isEqualTo: 'completed')
         .get();
 
+    if (!mounted) return;
     setState(() {
       _totalHalls = hallsSnapshot.docs.length;
       _pendingRequests = requestsSnapshot.docs.length;
@@ -63,7 +65,7 @@ class _HostDashboardState extends State<HostDashboard> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Host Dashboard'),
-        backgroundColor: const Color(0xff6351ec),
+        backgroundColor: AppColors.primary,
         elevation: 0,
       ),
       body: _hostId == null
@@ -175,13 +177,14 @@ class _HostDashboardState extends State<HostDashboard> {
     );
   }
 
-  Widget _buildStatCard(String title, String value, IconData icon, Color color) {
+  Widget _buildStatCard(
+      String title, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,10 +235,10 @@ class _HostDashboardState extends State<HostDashboard> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xff6351ec).withOpacity(0.1),
+                color: AppColors.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, color: const Color(0xff6351ec), size: 28),
+              child: Icon(icon, color: AppColors.primary, size: 28),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -361,7 +364,7 @@ class _HostDashboardState extends State<HostDashboard> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: statusColor.withOpacity(0.1),
+              color: statusColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(

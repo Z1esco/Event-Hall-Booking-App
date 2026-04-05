@@ -1,10 +1,18 @@
-import 'package:flutter/material.dart';
-import 'package:eventbookingapp/services/shared_pref.dart';
-import 'package:eventbookingapp/services/role_service.dart';
+// ===========================================================================
+// Role-based app entry
+// - Decides which home screen to show based on user role
+// - Falls back to sign-up when no user is found
+// ===========================================================================
+
+import 'package:eventbookingapp/host/host_bottomnav.dart';
 import 'package:eventbookingapp/models/user_role.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
-import 'package:eventbookingapp/host/host_bottomnav.dart';
 import 'package:eventbookingapp/pages/signup.dart';
+import 'package:eventbookingapp/pages/verify_account.dart';
+import 'package:eventbookingapp/services/role_service.dart';
+import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
 class RoleBasedEntry extends StatefulWidget {
   const RoleBasedEntry({Key? key}) : super(key: key);
@@ -37,6 +45,33 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
         return;
       }
 
+      // Check Firebase Auth state — user might have been deleted or signed out
+      final firebaseUser = FirebaseAuth.instance.currentUser;
+      if (firebaseUser == null) {
+        // Auth session expired — go to sign up
+        await SharedpreferenceHelper().clearUserData();
+        setState(() {
+          _homeWidget = SignUp();
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // Reload to get latest email verification status
+      await firebaseUser.reload();
+      final refreshedUser = FirebaseAuth.instance.currentUser;
+
+      // If email not verified, redirect to verification page
+      if (refreshedUser != null && !refreshedUser.emailVerified) {
+        final email = await SharedpreferenceHelper().getUserEmail() ?? '';
+        final phone = await SharedpreferenceHelper().getPhoneNumber() ?? '';
+        setState(() {
+          _homeWidget = VerifyAccountPage(email: email, phone: phone);
+          _isLoading = false;
+        });
+        return;
+      }
+
       // Get user role
       UserRoleData? roleData = await _roleService.getUserRole(userId);
 
@@ -58,7 +93,7 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
         case UserRole.admin:
           // Admins use web dashboard - show user panel with notification
           home = BottomNav();
-          Future.delayed(Duration(milliseconds: 500), () {
+          Future.delayed(const Duration(milliseconds: 500), () {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -74,7 +109,6 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
           home = const HostBottomNav();
           break;
         case UserRole.user:
-        default:
           home = BottomNav();
           break;
       }
@@ -85,9 +119,9 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
       });
     } catch (e) {
       debugPrint('[RoleBasedEntry] Error determining role: $e');
-      // Default to user on error
+      // Default to sign up on error
       setState(() {
-        _homeWidget = BottomNav();
+        _homeWidget = SignUp();
         _isLoading = false;
       });
     }

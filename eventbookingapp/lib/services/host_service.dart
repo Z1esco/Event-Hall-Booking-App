@@ -1,16 +1,43 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:eventbookingapp/models/hall_listing_draft.dart';
 import 'package:eventbookingapp/models/host_application.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
-import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 
 /// Service for managing host applications
+/// - Creates and reviews HostApplication documents
+/// - Encrypts/decrypts sensitive business and contact data
 class HostService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final EncryptionService _encryption = EncryptionService();
-  final RoleService _roleService = RoleService();
   final InputValidationService _validator = InputValidationService();
+
+  HallListingDraft? _sanitizeHallListing(HallListingDraft? hl) {
+    if (hl == null) return null;
+    return HallListingDraft(
+      hallType: _validator.sanitizeText(hl.hallType, maxLength: 80),
+      latitude: hl.latitude,
+      longitude: hl.longitude,
+      placeAddress: _validator.sanitizeText(hl.placeAddress, maxLength: 300),
+      toiletCount: hl.toiletCount.clamp(0, 9999),
+      prayerRoomCount: hl.prayerRoomCount.clamp(0, 999),
+      maxGuests: hl.maxGuests.clamp(1, 100000),
+      amenities: hl.amenities
+          .map((a) => _validator.sanitizeText(a, maxLength: 60))
+          .toList(),
+      photoUrls: List<String>.from(hl.photoUrls),
+      hallTitle: _validator.sanitizeText(hl.hallTitle, maxLength: 50),
+      highlights: hl.highlights
+          .take(2)
+          .map((h) => _validator.sanitizeText(h, maxLength: 40))
+          .toList(),
+      hallDescription:
+          _validator.sanitizeText(hl.hallDescription, maxLength: 2000),
+      weekdayPriceRm: hl.weekdayPriceRm.clamp(0, 1e7),
+      weekendPriceRm: hl.weekendPriceRm.clamp(0, 1e7),
+    );
+  }
 
   /// Create a new host application
   Future<String> createApplication(HostApplication application) async {
@@ -27,23 +54,33 @@ class HostService {
       }
 
       // Sanitize all text inputs
-      String sanitizedBusinessName = _validator.sanitizeText(application.businessName, maxLength: 200);
-      String sanitizedBusinessType = _validator.sanitizeText(application.businessType, maxLength: 100);
-      String sanitizedAddress = _validator.sanitizeText(application.address, maxLength: 300);
-      String sanitizedCity = _validator.sanitizeText(application.city, maxLength: 100);
-      String sanitizedDescription = _validator.sanitizeText(application.description, maxLength: 1000);
-      String sanitizedEmail = _validator.sanitizeText(application.userEmail, maxLength: 255);
-      String sanitizedPhone = _validator.sanitizeText(application.phoneNumber, maxLength: 20);
+      String sanitizedBusinessName =
+          _validator.sanitizeText(application.businessName, maxLength: 200);
+      String sanitizedBusinessType =
+          _validator.sanitizeText(application.businessType, maxLength: 100);
+      String sanitizedAddress =
+          _validator.sanitizeText(application.address, maxLength: 300);
+      String sanitizedCity =
+          _validator.sanitizeText(application.city, maxLength: 100);
+      String sanitizedDescription =
+          _validator.sanitizeText(application.description, maxLength: 1000);
+      String sanitizedEmail =
+          _validator.sanitizeText(application.userEmail, maxLength: 255);
+      String sanitizedPhone =
+          _validator.sanitizeText(application.phoneNumber, maxLength: 20);
       String? sanitizedBizReg = application.businessRegistration != null
-          ? _validator.sanitizeText(application.businessRegistration!, maxLength: 100)
+          ? _validator.sanitizeText(application.businessRegistration!,
+              maxLength: 100)
           : null;
 
       // Encrypt sensitive data after sanitization
       String encryptedEmail = _encryption.encrypt(sanitizedEmail);
       String encryptedPhone = _encryption.encrypt(sanitizedPhone);
-      String? encryptedBizReg = sanitizedBizReg != null
-          ? _encryption.encrypt(sanitizedBizReg)
-          : null;
+      String? encryptedBizReg =
+          sanitizedBizReg != null ? _encryption.encrypt(sanitizedBizReg) : null;
+
+      final HallListingDraft? safeHall =
+          _sanitizeHallListing(application.hallListing);
 
       HostApplication encryptedApp = HostApplication(
         userId: application.userId,
@@ -56,6 +93,7 @@ class HostService {
         address: sanitizedAddress,
         city: sanitizedCity,
         description: sanitizedDescription,
+        hallListing: safeHall,
         documents: application.documents,
         appliedAt: application.appliedAt,
       );
@@ -64,9 +102,9 @@ class HostService {
           .collection('HostApplications')
           .add(encryptedApp.toMap());
 
-      // Update user document with application ID
+      // Update user document — only hostStatus is allowed by rules here.
+      // hostApplicationId is set later by the promoteToHost Cloud Function.
       await _firestore.collection('users').doc(application.userId).update({
-        'hostApplicationId': docRef.id,
         'hostStatus': 'pending',
       });
 
@@ -90,8 +128,8 @@ class HostService {
       if (snapshot.docs.isEmpty) return null;
 
       DocumentSnapshot doc = snapshot.docs.first;
-      HostApplication app = HostApplication.fromMap(
-          doc.data() as Map<String, dynamic>, doc.id);
+      HostApplication app =
+          HostApplication.fromMap(doc.data() as Map<String, dynamic>, doc.id);
 
       // Decrypt sensitive data
       return HostApplication(
@@ -108,6 +146,7 @@ class HostService {
         address: app.address,
         city: app.city,
         description: app.description,
+        hallListing: app.hallListing,
         documents: app.documents,
         status: app.status,
         appliedAt: app.appliedAt,
@@ -131,8 +170,7 @@ class HostService {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs.map((doc) {
-        HostApplication app = HostApplication.fromMap(
-            doc.data() as Map<String, dynamic>, doc.id);
+        HostApplication app = HostApplication.fromMap(doc.data(), doc.id);
 
         // Decrypt for admin view
         return HostApplication(
@@ -149,6 +187,7 @@ class HostService {
           address: app.address,
           city: app.city,
           description: app.description,
+          hallListing: app.hallListing,
           documents: app.documents,
           status: app.status,
           appliedAt: app.appliedAt,
@@ -179,15 +218,26 @@ class HostService {
       String userId = appData['userId'];
 
       // Update application status
-      await _firestore.collection('HostApplications').doc(applicationId).update({
+      await _firestore
+          .collection('HostApplications')
+          .doc(applicationId)
+          .update({
         'status': 'approved',
         'reviewedAt': FieldValue.serverTimestamp(),
         'reviewedBy': adminId,
         'reviewedByName': adminName,
       });
 
-      // Assign host role
-      await _roleService.assignHostRole(userId, applicationId);
+      // Assign host role directly — admin is allowed by Firestore rules.
+      // (We don't use _roleService.assignHostRole here because that calls
+      //  the promoteToHost callable which authenticates as the *caller*.)
+      await _firestore.collection('users').doc(userId).update({
+        'role': 'host',
+        'isHost': true,
+        'hostStatus': 'approved',
+        'hostApplicationId': applicationId,
+        'hostApprovedAt': FieldValue.serverTimestamp(),
+      });
 
       debugPrint('[HostService] Approved application $applicationId');
 
@@ -222,7 +272,10 @@ class HostService {
       String userId = appData['userId'];
 
       // Update application status
-      await _firestore.collection('HostApplications').doc(applicationId).update({
+      await _firestore
+          .collection('HostApplications')
+          .doc(applicationId)
+          .update({
         'status': 'rejected',
         'reviewedAt': FieldValue.serverTimestamp(),
         'reviewedBy': adminId,
@@ -258,8 +311,7 @@ class HostService {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs.map((doc) {
-        HostApplication app = HostApplication.fromMap(
-            doc.data() as Map<String, dynamic>, doc.id);
+        HostApplication app = HostApplication.fromMap(doc.data(), doc.id);
 
         // Decrypt for admin view
         return HostApplication(
@@ -276,6 +328,7 @@ class HostService {
           address: app.address,
           city: app.city,
           description: app.description,
+          hallListing: app.hallListing,
           documents: app.documents,
           status: app.status,
           appliedAt: app.appliedAt,

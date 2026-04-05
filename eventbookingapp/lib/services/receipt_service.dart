@@ -30,16 +30,22 @@ class ReceiptService {
   }) async {
     try {
       // Sanitize and validate inputs
-      String sanitizedName = _validator.sanitizeText(uploadedByName, maxLength: 100);
-      String sanitizedAccountNumber = _validator.sanitizeText(accountNumber, maxLength: 50);
-      String sanitizedTransactionId = _validator.sanitizeText(transactionId, maxLength: 100);
-      String sanitizedSenderName = _validator.sanitizeText(senderName, maxLength: 100);
-      String sanitizedBankName = _validator.sanitizeText(bankName, maxLength: 100);
-      String sanitizedPaymentMethod = _validator.sanitizeText(paymentMethod, maxLength: 50);
+      String sanitizedName =
+          _validator.sanitizeText(uploadedByName, maxLength: 100);
+      String sanitizedAccountNumber =
+          _validator.sanitizeText(accountNumber, maxLength: 50);
+      String sanitizedTransactionId =
+          _validator.sanitizeText(transactionId, maxLength: 100);
+      String sanitizedSenderName =
+          _validator.sanitizeText(senderName, maxLength: 100);
+      String sanitizedBankName =
+          _validator.sanitizeText(bankName, maxLength: 100);
+      String sanitizedPaymentMethod =
+          _validator.sanitizeText(paymentMethod, maxLength: 50);
 
       // Upload image to Firebase Storage
       String fileName =
-          'receipts/${bookingRequestId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          'receipts/$uploadedBy/${bookingRequestId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
       Reference ref = _storage.ref(fileName);
       UploadTask uploadTask = ref.putFile(receiptImage);
       TaskSnapshot snapshot = await uploadTask;
@@ -108,8 +114,7 @@ class ReceiptService {
       List<PaymentReceipt> receipts = [];
 
       for (var doc in snapshot.docs) {
-        PaymentReceipt receipt = PaymentReceipt.fromMap(
-            doc.data() as Map<String, dynamic>, doc.id);
+        PaymentReceipt receipt = PaymentReceipt.fromMap(doc.data(), doc.id);
 
         // Check if booking request belongs to this host
         var bookingDoc = await _firestore
@@ -137,8 +142,7 @@ class ReceiptService {
 
       if (!doc.exists) return null;
 
-      return PaymentReceipt.fromMap(
-          doc.data() as Map<String, dynamic>, doc.id);
+      return PaymentReceipt.fromMap(doc.data() as Map<String, dynamic>, doc.id);
     } catch (e) {
       debugPrint('[ReceiptService] Error getting receipt: $e');
       return null;
@@ -146,7 +150,8 @@ class ReceiptService {
   }
 
   /// Verify receipt (by host)
-  Future<void> verifyReceipt(String receiptId, String hostId, String hostName) async {
+  Future<void> verifyReceipt(
+      String receiptId, String hostId, String hostName) async {
     try {
       // Get receipt
       DocumentSnapshot receiptDoc =

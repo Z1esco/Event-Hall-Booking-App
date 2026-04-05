@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:eventbookingapp/host/host_dashboard.dart';
 import 'package:eventbookingapp/host/my_halls.dart';
 import 'package:eventbookingapp/host/booking_requests.dart';
+import 'package:eventbookingapp/host/host_inbox_page.dart';
 import 'package:eventbookingapp/pages/profile.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class HostBottomNav extends StatefulWidget {
   const HostBottomNav({Key? key}) : super(key: key);
@@ -14,10 +16,10 @@ class HostBottomNav extends StatefulWidget {
 
 class _HostBottomNavState extends State<HostBottomNav> {
   int currentTabIndex = 0;
-  late Widget currentPage;
   late HostDashboard dashboard;
   late MyHalls myHalls;
   late HostBookingRequests bookingRequests;
+  late HostInboxPage hostInbox;
   late Profile profile;
 
   @override
@@ -26,8 +28,8 @@ class _HostBottomNavState extends State<HostBottomNav> {
     dashboard = const HostDashboard();
     myHalls = const MyHalls();
     bookingRequests = const HostBookingRequests();
+    hostInbox = const HostInboxPage();
     profile = const Profile();
-    currentPage = dashboard;
   }
 
   @override
@@ -36,7 +38,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
       bottomNavigationBar: CurvedNavigationBar(
         height: 65,
         backgroundColor: Colors.white,
-        color: const Color(0xff6351ec),
+        color: AppColors.primary,
         animationDuration: const Duration(milliseconds: 500),
         onTap: (int index) {
           setState(() {
@@ -47,6 +49,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
           Icon(Icons.dashboard_outlined, color: Colors.white),
           Icon(Icons.home_work_outlined, color: Colors.white),
           Icon(Icons.request_page_outlined, color: Colors.white),
+          Icon(Icons.chat_bubble_outline_rounded, color: Colors.white),
           Icon(Icons.person_outline, color: Colors.white),
         ],
       ),
@@ -56,6 +59,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
           dashboard,
           myHalls,
           bookingRequests,
+          hostInbox,
           profile,
         ],
       ),

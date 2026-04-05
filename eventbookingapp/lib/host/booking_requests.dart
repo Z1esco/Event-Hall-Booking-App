@@ -1,8 +1,14 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+// ===========================================================================
+// Host booking requests screen
+// - Lists pending/approved/all requests for the current host
+// - Allows hosts to approve or reject booking requests
+// ===========================================================================
+
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:flutter/material.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class HostBookingRequests extends StatefulWidget {
   const HostBookingRequests({Key? key}) : super(key: key);
@@ -34,7 +40,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Booking Requests'),
-        backgroundColor: const Color(0xff6351ec),
+        backgroundColor: AppColors.primary,
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -73,7 +79,8 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.inbox_outlined, size: 80, color: Colors.grey.shade300),
+                Icon(Icons.inbox_outlined,
+                    size: 80, color: Colors.grey.shade300),
                 const SizedBox(height: 15),
                 Text(
                   'No booking requests',
@@ -139,9 +146,10 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.1),
+                    color: statusColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -158,14 +166,14 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
             const Divider(height: 20),
             _buildInfoRow(Icons.person, 'Guest', request.userName),
             const SizedBox(height: 8),
-            _buildInfoRow(Icons.event, 'Date', request.requestedDate),
+            _buildInfoRow(Icons.event, 'Date', request.requestedDateDisplay),
             const SizedBox(height: 8),
             _buildInfoRow(Icons.people, 'Guests', '${request.numberOfGuests}'),
             const SizedBox(height: 8),
             _buildInfoRow(Icons.category, 'Event', request.eventType),
             const SizedBox(height: 8),
-            _buildInfoRow(
-                Icons.attach_money, 'Amount', '\$${request.totalAmount.toStringAsFixed(2)}'),
+            _buildInfoRow(Icons.attach_money, 'Amount',
+                'RM ${request.totalAmount.toStringAsFixed(2)}'),
             if (request.specialRequests != null &&
                 request.specialRequests!.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -204,7 +212,8 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.green,
                       ),
-                      child: const Text('Approve', style: TextStyle(color: Colors.white)),
+                      child: const Text('Approve',
+                          style: TextStyle(color: Colors.white)),
                     ),
                   ),
                 ],
@@ -269,6 +278,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
           ),
           ElevatedButton(
             onPressed: () async {
+              if (request.requestId == null) return;
               Navigator.pop(context);
               await _approveRequest(request.requestId!, messageController.text);
             },
@@ -317,6 +327,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
                 return;
               }
               Navigator.pop(context);
+              if (request.requestId == null) return;
               await _rejectRequest(request.requestId!, reasonController.text);
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),

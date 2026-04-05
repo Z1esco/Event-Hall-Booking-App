@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/services/auth.dart';
-import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/pages/register.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class EmailLoginPage extends StatefulWidget {
   const EmailLoginPage({Key? key}) : super(key: key);
@@ -12,16 +12,15 @@ class EmailLoginPage extends StatefulWidget {
 
 class _EmailLoginPageState extends State<EmailLoginPage> {
   final _formKey = GlobalKey<FormState>();
-  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _identifierController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final InputValidationService _validator = InputValidationService();
-  
+
   bool _isLoading = false;
   bool _obscurePassword = true;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -31,27 +30,19 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
       return;
     }
 
-    // Sanitize and validate inputs
-    String sanitizedEmail = _validator.sanitizeText(_emailController.text, maxLength: 255);
+    // Identifier can be email, username, or phone number
+    String identifier = _identifierController.text.trim();
     String password = _passwordController.text;
-
-    // Additional security check
-    if (!_validator.isValidEmail(sanitizedEmail)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid email format'), backgroundColor: Colors.red),
-      );
-      return;
-    }
 
     setState(() => _isLoading = true);
 
     try {
-      await AuthMethods().signInWithEmail(
-        email: sanitizedEmail,
+      await AuthMethods().signInWithIdentifier(
+        identifier: identifier,
         password: password,
         context: context,
       );
-    } catch (e) {
+    } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
@@ -97,14 +88,15 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                 ),
                 const SizedBox(height: 60),
 
-                // Email Field
+                // Email / Username / Phone Field
                 TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
+                  controller: _identifierController,
+                  keyboardType: TextInputType.text,
                   decoration: InputDecoration(
-                    labelText: 'Email',
-                    hintText: 'Enter your email',
-                    prefixIcon: const Icon(Icons.email_outlined, color: Color(0xff6351ec)),
+                    labelText: 'Email, Username, or Phone',
+                    hintText: 'Enter email, username, or phone',
+                    prefixIcon: const Icon(Icons.person_outline,
+                        color: AppColors.primary),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -114,15 +106,13 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xff6351ec), width: 2),
+                      borderSide:
+                          const BorderSide(color: AppColors.primary, width: 2),
                     ),
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your email';
-                    }
-                    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
-                      return 'Please enter a valid email';
+                      return 'Please enter your email, username, or phone';
                     }
                     return null;
                   },
@@ -136,10 +126,13 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                   decoration: InputDecoration(
                     labelText: 'Password',
                     hintText: 'Enter your password',
-                    prefixIcon: const Icon(Icons.lock_outline, color: Color(0xff6351ec)),
+                    prefixIcon: const Icon(Icons.lock_outline,
+                        color: AppColors.primary),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                        _obscurePassword
+                            ? Icons.visibility_off
+                            : Icons.visibility,
                         color: Colors.grey,
                       ),
                       onPressed: () {
@@ -155,7 +148,8 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xff6351ec), width: 2),
+                      borderSide:
+                          const BorderSide(color: AppColors.primary, width: 2),
                     ),
                   ),
                   validator: (value) {
@@ -174,7 +168,7 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _handleLogin,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xff6351ec),
+                      backgroundColor: AppColors.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -205,13 +199,14 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                       onTap: () {
                         Navigator.pushReplacement(
                           context,
-                          MaterialPageRoute(builder: (context) => const RegisterPage()),
+                          MaterialPageRoute(
+                              builder: (context) => const RegisterPage()),
                         );
                       },
                       child: const Text(
                         "Register",
                         style: TextStyle(
-                          color: Color(0xff6351ec),
+                          color: AppColors.primary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

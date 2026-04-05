@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/services/role_service.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class ManageUsers extends StatefulWidget {
   const ManageUsers({Key? key}) : super(key: key);
@@ -19,7 +20,7 @@ class _ManageUsersState extends State<ManageUsers> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Manage Users'),
-        backgroundColor: const Color(0xffFF6B6B),
+        backgroundColor: AppColors.primary,
         actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
@@ -88,10 +89,9 @@ class _ManageUsersState extends State<ManageUsers> {
         contentPadding: const EdgeInsets.all(16),
         leading: CircleAvatar(
           radius: 30,
-          backgroundImage: data['Image'] != null
-              ? NetworkImage(data['Image'])
-              : null,
-          backgroundColor: roleColor.withOpacity(0.2),
+          backgroundImage:
+              data['Image'] != null ? NetworkImage(data['Image']) : null,
+          backgroundColor: roleColor.withValues(alpha: 0.2),
           child: data['Image'] == null
               ? Icon(Icons.person, color: roleColor)
               : null,
@@ -107,9 +107,10 @@ class _ManageUsersState extends State<ManageUsers> {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: roleColor.withOpacity(0.1),
+                    color: roleColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -127,7 +128,8 @@ class _ManageUsersState extends State<ManageUsers> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: _getHostStatusColor(hostStatus).withOpacity(0.1),
+                      color: _getHostStatusColor(hostStatus)
+                          .withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(

@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart';
 class DatabaseMethods {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  Future<void> addUserDetail(Map<String, dynamic> userInfoMap, String id) async {
+  Future<void> addUserDetail(
+      Map<String, dynamic> userInfoMap, String id) async {
     try {
       await _firestore.collection("users").doc(id).set(userInfoMap);
     } catch (e) {
@@ -13,7 +14,8 @@ class DatabaseMethods {
     }
   }
 
-  Future<void> updateUserProfile(String userId, Map<String, dynamic> userInfoMap) async {
+  Future<void> updateUserProfile(
+      String userId, Map<String, dynamic> userInfoMap) async {
     try {
       await _firestore.collection("users").doc(userId).update(userInfoMap);
     } catch (e) {
@@ -25,7 +27,7 @@ class DatabaseMethods {
   Future<DocumentSnapshot?> getUserInfo(String userId) async {
     try {
       DocumentSnapshot documentSnapshot =
-      await _firestore.collection("users").doc(userId).get();
+          await _firestore.collection("users").doc(userId).get();
       if (documentSnapshot.exists) {
         return documentSnapshot;
       } else {
@@ -49,10 +51,7 @@ class DatabaseMethods {
 
   Stream<QuerySnapshot<Map<String, dynamic>>> getallHalls() {
     try {
-      return _firestore
-          .collection("HallList")
-          .snapshots()
-          .map((snapshot) => snapshot as QuerySnapshot<Map<String, dynamic>>);
+      return _firestore.collection("HallList").snapshots();
     } catch (e) {
       debugPrint("Error getting all halls stream: $e");
       return Stream.error(
@@ -60,13 +59,13 @@ class DatabaseMethods {
     }
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> getHallCategories(String category) {
+  Stream<QuerySnapshot<Map<String, dynamic>>> getHallCategories(
+      String category) {
     try {
       return _firestore
           .collection("HallList")
           .where("Category", isEqualTo: category)
-          .snapshots()
-          .map((snapshot) => snapshot as QuerySnapshot<Map<String, dynamic>>);
+          .snapshots();
     } catch (e) {
       debugPrint("Error getting hall categories: $e");
       return Stream.error(
@@ -81,15 +80,13 @@ class DatabaseMethods {
         return _firestore
             .collection("HallList")
             .where("SearchKey", isEqualTo: "")
-            .get()
-            .then((snapshot) => snapshot as QuerySnapshot<Map<String, dynamic>>);
+            .get();
       }
       String searchKey = updatedName.substring(0, 1).toUpperCase();
-      return await _firestore
+      return _firestore
           .collection("HallList")
           .where("SearchKey", isEqualTo: searchKey)
-          .get()
-          .then((snapshot) => snapshot as QuerySnapshot<Map<String, dynamic>>);
+          .get();
     } catch (e) {
       debugPrint("Error searching halls: $e");
       rethrow;
@@ -125,7 +122,8 @@ class DatabaseMethods {
       DocumentReference hallRef = _firestore.collection("HallList").doc(hallId);
 
       // Use transaction to prevent race conditions
-      return await _firestore.runTransaction<Map<String, dynamic>>((transaction) async {
+      return await _firestore
+          .runTransaction<Map<String, dynamic>>((transaction) async {
         DocumentSnapshot hallSnapshot = await transaction.get(hallRef);
 
         if (!hallSnapshot.exists) {
@@ -185,10 +183,7 @@ class DatabaseMethods {
               'Sorry, this hall is already booked for the selected date. Please choose another date.'
         };
       }
-      return {
-        'success': false,
-        'message': 'Booking failed: ${e.toString()}'
-      };
+      return {'success': false, 'message': 'Booking failed: ${e.toString()}'};
     }
   }
 
@@ -203,8 +198,7 @@ class DatabaseMethods {
         return false;
       }
 
-      Map<String, dynamic> hallData =
-          hallDoc.data() as Map<String, dynamic>;
+      Map<String, dynamic> hallData = hallDoc.data() as Map<String, dynamic>;
       List<dynamic> bookedDates = hallData['bookedDates'] ?? [];
 
       bool isAvailable = !bookedDates.contains(date);
@@ -224,10 +218,7 @@ class DatabaseMethods {
           .doc(userId)
           .collection("Booking")
           .orderBy("BookingTimestamp", descending: true)
-          .snapshots()
-          .map((snapshot) {
-        return snapshot as QuerySnapshot<Map<String, dynamic>>;
-      });
+          .snapshots();
     } catch (e) {
       debugPrint("Error getting user bookings stream: $e");
       return Stream.error(FirebaseException(
@@ -263,10 +254,7 @@ class DatabaseMethods {
 
   Stream<QuerySnapshot<Map<String, dynamic>>> getAllAdminBookings() {
     try {
-      return _firestore
-          .collection("AdminBookings")
-          .snapshots()
-          .map((snapshot) => snapshot as QuerySnapshot<Map<String, dynamic>>);
+      return _firestore.collection("AdminBookings").snapshots();
     } catch (e) {
       debugPrint("Error getting all admin bookings stream: $e");
       return Stream.error(

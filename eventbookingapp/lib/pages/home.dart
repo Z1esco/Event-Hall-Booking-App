@@ -1,17 +1,22 @@
+// ===========================================================================
+// Home screen
+// - Shows nearby halls, categories, and search
+// - Uses location and Firestore data to personalize content
+// ===========================================================================
+
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:eventbookingapp/pages/categories_event.dart';
 import 'package:eventbookingapp/pages/detail_page.dart';
 import 'package:eventbookingapp/services/database.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'dart:async';
-
-import 'package:eventbookingapp/pages/profile.dart';
-import 'package:eventbookingapp/pages/signup.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -78,10 +83,13 @@ class _HomeState extends State<Home> {
         if (mounted) setState(() => _currentCity = "Permission Denied");
         return;
       }
-      Position position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.best);
+      final Position position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.best,
+        ),
+      );
       List<Placemark> placemarks =
-      await placemarkFromCoordinates(position.latitude, position.longitude);
+          await placemarkFromCoordinates(position.latitude, position.longitude);
       if (mounted) {
         if (placemarks.isNotEmpty) {
           setState(() => _currentCity = placemarks.first.locality);
@@ -168,29 +176,23 @@ class _HomeState extends State<Home> {
     if (_isLoadingHalls && _allHallsData.isEmpty) {
       return const Center(
           child: Padding(
-              padding: EdgeInsets.all(20.0),
+              padding: EdgeInsets.symmetric(vertical: 20.0),
               child: CircularProgressIndicator()));
     }
 
     if (!_isLoadingHalls && _allHallsData.isEmpty) {
       return Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 30.0, horizontal: 20.0),
-            child: Text(
-              _currentCity != null &&
-                  _currentCity != "Permission Denied" &&
-                  _currentCity != "City not found" &&
-                  !_currentCity!.startsWith("Error:")
-                  ? 'No halls found in $_currentCity yet.'
-                  : 'No halls available at the moment. Check back later!',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16.0),
-            ),
-          ));
+        padding: const EdgeInsets.symmetric(vertical: 30.0),
+        child: Text(
+          'No halls available at the moment. Check back later!',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16.0),
+        ),
+      ));
     }
 
     List<Map<String, dynamic>> displayHalls = _allHallsData;
-    bool isFilteredByCity = false;
     if (_currentCity != null &&
         _currentCity != "Permission Denied" &&
         _currentCity != "City not found" &&
@@ -200,7 +202,6 @@ class _HomeState extends State<Home> {
           .toList();
       if (cityHalls.isNotEmpty) {
         displayHalls = cityHalls.take(5).toList();
-        isFilteredByCity = true;
       } else {
         displayHalls = _allHallsData.take(5).toList();
       }
@@ -211,18 +212,16 @@ class _HomeState extends State<Home> {
     if (displayHalls.isEmpty && !_isLoadingHalls) {
       return Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 30.0, horizontal: 20.0),
-            child: Text(
-                isFilteredByCity
-                    ? 'No halls match the current criteria in $_currentCity.'
-                    : 'No halls available to display currently.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 16.0)),
-          ));
+        padding: const EdgeInsets.symmetric(vertical: 30.0),
+        child: Text(
+            'No halls available to display currently.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16.0)),
+      ));
     }
 
     return ListView.builder(
-        padding: const EdgeInsets.only(right: 20.0),
+        padding: EdgeInsets.zero,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: displayHalls.length,
@@ -273,7 +272,8 @@ class _HomeState extends State<Home> {
                           image: imageUrl,
                           location: ds["Location"] ?? "Unknown location",
                           name: ds["Name"] ?? "Unnamed Event",
-                          price: ds["Price"]?.toString() ?? "N/A")));
+                          price: ds["Price"]?.toString() ?? "N/A",
+                          hallDocId: ds["id"] ?? "")));
             },
             child: Padding(
               padding: const EdgeInsets.only(bottom: 20.0),
@@ -292,44 +292,45 @@ class _HomeState extends State<Home> {
                               borderRadius: BorderRadius.circular(10),
                               child: (imageUrl.isNotEmpty)
                                   ? Image.network(
-                                imageUrl,
-                                height: 180,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                                loadingBuilder: (BuildContext context,
-                                    Widget child,
-                                    ImageChunkEvent? loadingProgress) {
-                                  if (loadingProgress == null)
-                                    return child;
-                                  return Container(
+                                      imageUrl,
+                                      height: 180,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover,
+                                      loadingBuilder: (BuildContext context,
+                                          Widget child,
+                                          ImageChunkEvent? loadingProgress) {
+                                        if (loadingProgress == null) {
+                                          return child;
+                                        }
+                                        return Container(
+                                            height: 180,
+                                            width: double.infinity,
+                                            color: Colors.grey[200],
+                                            child: const Center(
+                                                child:
+                                                    CircularProgressIndicator(
+                                                        strokeWidth: 2.0)));
+                                      },
+                                      errorBuilder:
+                                          (context, error, stackTrace) {
+                                        return Container(
+                                            height: 180,
+                                            width: double.infinity,
+                                            color: Colors.grey[300],
+                                            child: const Center(
+                                                child: Icon(Icons.broken_image,
+                                                    size: 50,
+                                                    color: Colors.grey)));
+                                      },
+                                    )
+                                  : Container(
                                       height: 180,
                                       width: double.infinity,
                                       color: Colors.grey[200],
                                       child: const Center(
-                                          child:
-                                          CircularProgressIndicator(
-                                              strokeWidth: 2.0)));
-                                },
-                                errorBuilder:
-                                    (context, error, stackTrace) {
-                                  return Container(
-                                      height: 180,
-                                      width: double.infinity,
-                                      color: Colors.grey[300],
-                                      child: const Center(
-                                          child: Icon(Icons.broken_image,
-                                              size: 50,
-                                              color: Colors.grey)));
-                                },
-                              )
-                                  : Container(
-                                height: 180,
-                                width: double.infinity,
-                                color: Colors.grey[200],
-                                child: const Center(
-                                    child: Icon(Icons.image,
-                                        size: 50, color: Colors.grey)),
-                              ),
+                                          child: Icon(Icons.image,
+                                              size: 50, color: Colors.grey)),
+                                    ),
                             ),
                             if (canShowDate && displayDateText.isNotEmpty)
                               Positioned(
@@ -339,7 +340,8 @@ class _HomeState extends State<Home> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 8.0, vertical: 4.0),
                                   decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.9),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.9),
                                       borderRadius: BorderRadius.circular(8)),
                                   child: Text(
                                     displayDateText,
@@ -375,7 +377,7 @@ class _HomeState extends State<Home> {
                                 child: Text(
                                   "RM ${ds["Price"]?.toString() ?? "N/A"}",
                                   style: const TextStyle(
-                                      color: Color(0xff6351ec),
+                                      color: AppColors.primary,
                                       fontSize: 20.0,
                                       fontWeight: FontWeight.bold),
                                 ),
@@ -417,6 +419,14 @@ class _HomeState extends State<Home> {
         _isLoadingUserDetails ||
         (_isLoadingHalls && _allHallsData.isEmpty);
 
+    // Category list for the home filter row
+    final categories = [
+      ("Music", "images/musical.png", "Music"),
+      ("Conference", "images/conference.png", "Conference"),
+      ("Party", "images/confetti.png", "Party"),
+      ("Wedding", "images/wedding_rings.png", "Wedding"),
+    ];
+
     if (isAppStillLoading &&
         _currentUser == null &&
         _authStream.isBroadcast == false) {
@@ -425,49 +435,53 @@ class _HomeState extends State<Home> {
 
     return Scaffold(
       body: Container(
-        padding: const EdgeInsets.only(top: 50.0, left: 20.0),
         width: screenWidth,
         height: screenHeight,
         decoration: const BoxDecoration(
             gradient: LinearGradient(
-                colors: [Color(0xffe3e6ff), Color(0xfff1f3ff), Colors.white],
+                colors: [
+                  AppColors.gradientTop,
+                  AppColors.surfaceMuted,
+                  AppColors.surface,
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight)),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 20.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.location_on_outlined,
-                              color: Colors.black87),
-                          const SizedBox(width: 5.0),
-                          Flexible(
-                            child: Text(
-                              _isLoadingLocation
-                                  ? "Locating..."
-                                  : (_currentCity ?? "N/A"),
-                              style: const TextStyle(
-                                  color: Colors.black87,
-                                  fontSize: 18.0,
-                                  fontWeight: FontWeight.w500),
-                              overflow: TextOverflow.ellipsis,
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 0.0),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.location_on_outlined,
+                                color: Colors.black87),
+                            const SizedBox(width: 5.0),
+                            Flexible(
+                              child: Text(
+                                _isLoadingLocation
+                                    ? "Locating..."
+                                    : (_currentCity ?? "N/A"),
+                                style: const TextStyle(
+                                    color: Colors.black87,
+                                    fontSize: 18.0,
+                                    fontWeight: FontWeight.w500),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    // REMOVED: Login/Sign Up Button was here
-                  ],
-                ),
-              ),
+                      // REMOVED: Login/Sign Up Button was here
+                    ],
+                  ),
               const SizedBox(height: 25.0),
               Text(
                 "Hello, ${_isLoadingUserDetails ? "" : (_currentUser?.displayName?.split(' ').first ?? _displayNameFromSharedPref?.split(' ').first ?? "Guest")}",
@@ -476,185 +490,182 @@ class _HomeState extends State<Home> {
                     fontSize: 32.0,
                     fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 8.0),
-              Text(
-                _getSubtitleBasedOnCity(),
-                style: const TextStyle(
-                    color: Color(0xff6351ec),
-                    fontSize: 22.0,
-                    fontWeight: FontWeight.bold),
-              ),
+              const SizedBox(height: 12.0),
+              // Location summary removed.
               const SizedBox(height: 20.0),
-              Container(
-                margin: const EdgeInsets.only(right: 20.0),
-                padding: const EdgeInsets.symmetric(horizontal: 15.0),
-                decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.grey.withOpacity(0.15),
-                        spreadRadius: 1,
-                        blurRadius: 5,
-                        offset: const Offset(0, 2),
-                      )
-                    ]),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: const InputDecoration(
-                      icon: Icon(Icons.search_outlined, color: Colors.grey),
-                      border: InputBorder.none,
-                      hintText: "Search halls, locations, categories...",
-                      hintStyle: TextStyle(color: Colors.grey)),
+              TextField(
+                controller: _searchController,
+                cursorColor: AppColors.primary,
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 15,
+                ),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: AppColors.textSecondary,
+                    size: 22,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    borderSide: BorderSide(
+                      color: AppColors.border.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    borderSide: BorderSide(
+                      color: AppColors.border.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    borderSide: const BorderSide(
+                      color: AppColors.primary,
+                      width: 1.2,
+                    ),
+                  ),
+                  hintText: "Search halls, locations, categories...",
+                  hintStyle: TextStyle(
+                    color: AppColors.textSecondary.withValues(alpha: 0.75),
+                    fontSize: 15,
+                  ),
                 ),
               ),
               const SizedBox(height: 25.0),
               _searchActive
                   ? (_tempSearchStore.isEmpty &&
-                  _searchController.text.isNotEmpty
-                  ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 30.0, horizontal: 20.0),
-                    child: Text(
-                        "No results found for '${_searchController.text}'",
-                        style: const TextStyle(fontSize: 16)),
-                  ))
-                  : ListView.builder(
-                padding: const EdgeInsets.only(right: 20.0),
-                primary: false,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _tempSearchStore.length,
-                itemBuilder: (context, index) {
-                  return buildResultCard(_tempSearchStore[index]);
-                },
-              ))
+                          _searchController.text.isNotEmpty
+                      ? Center(
+                          child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 30.0),
+                          child: Text(
+                              "No results found for '${_searchController.text}'",
+                              style: const TextStyle(fontSize: 16)),
+                        ))
+                      : ListView.builder(
+                          padding: EdgeInsets.zero,
+                          primary: false,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: _tempSearchStore.length,
+                          itemBuilder: (context, index) {
+                            return buildResultCard(_tempSearchStore[index]);
+                          },
+                        ))
                   : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    "Categories",
-                    style: TextStyle(
-                        color: Colors.black87,
-                        fontSize: 20.0,
-                        fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 15.0),
-                  SizedBox(
-                    height: 110,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        buildCategoryCard(
-                            "Music", "images/musical.png", "Music"),
-                        buildCategoryCard("Conference",
-                            "images/conference.png", "Conference"),
-                        buildCategoryCard(
-                            "Party", "images/confetti.png", "Party"),
-                        buildCategoryCard("Wedding",
-                            "images/wedding_rings.png", "Wedding"),
-                        const SizedBox(width: 20.0),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 25.0),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 20.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          "Nearby Halls",
+                          "Categories",
                           style: TextStyle(
                               color: Colors.black87,
                               fontSize: 20.0,
                               fontWeight: FontWeight.bold),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            print("See all halls tapped");
-                          },
-                          child: const Text(
-                            "See all",
-                            style: TextStyle(
-                                color: Color(0xff6351ec),
-                                fontSize: 16.0,
-                                fontWeight: FontWeight.bold),
+                        const SizedBox(height: 15.0),
+                        // Room for Material shadow + text scaling; avoid ListView viewport clipping.
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8.0),
+                          child: SizedBox(
+                            height: 124,
+                            child: ListView.separated(
+                              clipBehavior: Clip.none,
+                              scrollDirection: Axis.horizontal,
+                              padding: EdgeInsets.zero,
+                              itemCount: categories.length,
+                              physics: const BouncingScrollPhysics(),
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(width: 12),
+                              itemBuilder: (context, index) {
+                                final c = categories[index];
+                                return buildCategoryCard(c.$1, c.$2, c.$3);
+                              },
+                            ),
                           ),
                         ),
+                        const SizedBox(height: 25.0),
+                        Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: const [
+                              Text(
+                                "Available Halls",
+                                style: TextStyle(
+                                    color: Colors.black87,
+                                    fontSize: 20.0,
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              // NOTE: Wire up "See all" navigation when a full list screen exists
+                            ],
+                        ),
+                        const SizedBox(height: 10.0),
+                        _allHallsWidget(),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 10.0),
-                  _allHallsWidget(),
-                ],
-              ),
               const SizedBox(height: 30.0),
             ],
           ),
         ),
       ),
+    ),
+    ),
     );
-  }
-
-  String _getSubtitleBasedOnCity() {
-    if (_isLoadingLocation) return "Finding available halls...";
-    if (_currentCity != null &&
-        _currentCity != "Permission Denied" &&
-        _currentCity != "City not found" &&
-        !_currentCity!.startsWith("Error")) {
-      return "Halls available in $_currentCity.";
-    }
-    return "Explore halls and venues.";
   }
 
   Widget buildCategoryCard(
       String categoryName, String imagePath, String categoryValueForFilter) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 15.0, bottom: 2),
+    return SizedBox(
+      width: 96,
       child: GestureDetector(
         onTap: () {
           Navigator.push(
               context,
               MaterialPageRoute(
-                  builder: (context) =>
-                      CategoriesEvent(eventcategory: categoryValueForFilter)));
+                builder: (context) => CategoriesEvent(
+                  eventcategory: categoryValueForFilter,
+                ),
+              ));
         },
-        child: SizedBox(
-          width: 110,
-          child: Material(
-            elevation: 2.0,
-            borderRadius: BorderRadius.circular(12),
-            color: Colors.white,
-            child: Padding(
-              padding: const EdgeInsets.all(12.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Image.asset(
-                    imagePath,
-                    height: 35,
-                    width: 35,
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const Icon(Icons.category_outlined,
-                          size: 35, color: Colors.grey);
-                    },
+        child: Material(
+          clipBehavior: Clip.antiAlias,
+          elevation: 2.0,
+          borderRadius: BorderRadius.circular(12),
+          color: Colors.white,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image.asset(
+                  imagePath,
+                  height: 28,
+                  width: 28,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) {
+                    return const Icon(Icons.category_outlined,
+                        size: 28, color: Colors.grey);
+                  },
+                ),
+                const SizedBox(height: 8.0),
+                Text(
+                  categoryName,
+                  style: const TextStyle(
+                    color: Colors.black87,
+                    fontSize: 12.0,
+                    fontWeight: FontWeight.w500,
                   ),
-                  const SizedBox(height: 10.0),
-                  Text(
-                    categoryName,
-                    style: const TextStyle(
-                        color: Colors.black87,
-                        fontSize: 14.0,
-                        fontWeight: FontWeight.w500),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                ],
-              ),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                )
+              ],
             ),
           ),
         ),
@@ -686,13 +697,14 @@ class _HomeState extends State<Home> {
               context,
               MaterialPageRoute(
                   builder: (context) => DetailPage(
-                    detail: detail,
-                    image: imageUrl,
-                    name: name,
-                    price: price,
-                    date: dateForDetailPage,
-                    location: location,
-                  )));
+                        detail: detail,
+                        image: imageUrl,
+                        name: name,
+                        price: price,
+                        date: dateForDetailPage,
+                        location: location,
+                        hallDocId: data["id"]?.toString() ?? "",
+                      )));
         },
         child: Material(
           elevation: 2.0,
@@ -706,39 +718,39 @@ class _HomeState extends State<Home> {
                   borderRadius: BorderRadius.circular(8.0),
                   child: (imageUrl.isNotEmpty)
                       ? Image.network(
-                    imageUrl,
-                    height: 75,
-                    width: 75,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (BuildContext context, Widget child,
-                        ImageChunkEvent? loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      return Container(
+                          imageUrl,
+                          height: 75,
+                          width: 75,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (BuildContext context, Widget child,
+                              ImageChunkEvent? loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            return Container(
+                                height: 75,
+                                width: 75,
+                                color: Colors.grey[200],
+                                child: const Center(
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2.0)));
+                          },
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                                height: 75,
+                                width: 75,
+                                color: Colors.grey[300],
+                                child: const Center(
+                                    child: Icon(Icons.broken_image,
+                                        size: 24, color: Colors.grey)));
+                          },
+                        )
+                      : Container(
                           height: 75,
                           width: 75,
                           color: Colors.grey[200],
                           child: const Center(
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2.0)));
-                    },
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                          height: 75,
-                          width: 75,
-                          color: Colors.grey[300],
-                          child: const Center(
-                              child: Icon(Icons.broken_image,
-                                  size: 24, color: Colors.grey)));
-                    },
-                  )
-                      : Container(
-                    height: 75,
-                    width: 75,
-                    color: Colors.grey[200],
-                    child: const Center(
-                        child: Icon(Icons.image,
-                            size: 24, color: Colors.grey)),
-                  ),
+                              child: Icon(Icons.image,
+                                  size: 24, color: Colors.grey)),
+                        ),
                 ),
                 const SizedBox(width: 15.0),
                 Expanded(
@@ -767,7 +779,7 @@ class _HomeState extends State<Home> {
                       Text(
                         "RM $price",
                         style: const TextStyle(
-                            color: Color(0xff6351ec),
+                            color: AppColors.primary,
                             fontSize: 16.0,
                             fontWeight: FontWeight.bold),
                       ),

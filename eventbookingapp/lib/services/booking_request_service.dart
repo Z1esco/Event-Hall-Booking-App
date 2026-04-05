@@ -1,14 +1,32 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 
 /// Service for managing booking requests
+/// - Creates, reads, and updates BookingRequest documents
+/// - Encrypts/decrypts sensitive user fields (email, phone)
 class BookingRequestService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final EncryptionService _encryption = EncryptionService();
   final InputValidationService _validator = InputValidationService();
+
+  /// yyyy-MM-dd strings from [start] through [end] inclusive (same day if [end] is null).
+  static List<String> inclusiveDateStrings(String start, String? end) {
+    final DateTime s = DateTime.parse(start);
+    final String endStr =
+        (end == null || end.isEmpty) ? start : end;
+    final DateTime e = DateTime.parse(endStr);
+    final out = <String>[];
+    for (var d = DateTime(s.year, s.month, s.day);
+        !d.isAfter(DateTime(e.year, e.month, e.day));
+        d = d.add(const Duration(days: 1))) {
+      out.add(DateFormat('yyyy-MM-dd').format(d));
+    }
+    return out;
+  }
 
   /// Create a new booking request
   Future<String> createRequest(BookingRequest request) async {
@@ -22,13 +40,20 @@ class BookingRequestService {
       }
 
       // Sanitize text fields
-      String sanitizedHallName = _validator.sanitizeText(request.hallName, maxLength: 200);
-      String sanitizedUserName = _validator.sanitizeText(request.userName, maxLength: 100);
-      String sanitizedHostName = _validator.sanitizeText(request.hostName, maxLength: 100);
-      String sanitizedEmail = _validator.sanitizeText(request.userEmail, maxLength: 255);
-      String sanitizedPhone = _validator.sanitizeText(request.userPhone, maxLength: 20);
-      String sanitizedEventType = _validator.sanitizeText(request.eventType, maxLength: 100);
-      String sanitizedSpecialRequests = _validator.sanitizeText(request.specialRequests ?? '', maxLength: 1000);
+      String sanitizedHallName =
+          _validator.sanitizeText(request.hallName, maxLength: 200);
+      String sanitizedUserName =
+          _validator.sanitizeText(request.userName, maxLength: 100);
+      String sanitizedHostName =
+          _validator.sanitizeText(request.hostName, maxLength: 100);
+      String sanitizedEmail =
+          _validator.sanitizeText(request.userEmail, maxLength: 255);
+      String sanitizedPhone =
+          _validator.sanitizeText(request.userPhone, maxLength: 20);
+      String sanitizedEventType =
+          _validator.sanitizeText(request.eventType, maxLength: 100);
+      String sanitizedSpecialRequests = _validator
+          .sanitizeText(request.specialRequests ?? '', maxLength: 1000);
 
       // Encrypt sensitive user data
       String encryptedEmail = _encryption.encrypt(sanitizedEmail);
@@ -45,6 +70,7 @@ class BookingRequestService {
         userEmail: encryptedEmail,
         userPhone: encryptedPhone,
         requestedDate: request.requestedDate,
+        requestedEndDate: request.requestedEndDate,
         numberOfGuests: request.numberOfGuests,
         eventType: sanitizedEventType,
         specialRequests: sanitizedSpecialRequests,
@@ -85,8 +111,7 @@ class BookingRequestService {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs.map((doc) {
-        BookingRequest request = BookingRequest.fromMap(
-            doc.data() as Map<String, dynamic>, doc.id);
+        BookingRequest request = BookingRequest.fromMap(doc.data(), doc.id);
 
         // Decrypt for user view
         return request.copyWith();
@@ -103,8 +128,7 @@ class BookingRequestService {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs.map((doc) {
-        BookingRequest request = BookingRequest.fromMap(
-            doc.data() as Map<String, dynamic>, doc.id);
+        BookingRequest request = BookingRequest.fromMap(doc.data(), doc.id);
 
         // Decrypt for host view
         return BookingRequest(
@@ -119,6 +143,7 @@ class BookingRequestService {
           userEmail: _encryption.decrypt(request.userEmail),
           userPhone: _encryption.decrypt(request.userPhone),
           requestedDate: request.requestedDate,
+          requestedEndDate: request.requestedEndDate,
           numberOfGuests: request.numberOfGuests,
           eventType: request.eventType,
           specialRequests: request.specialRequests,
@@ -220,53 +245,79 @@ class BookingRequestService {
         'paymentReceiptId': receiptId,
       });
 
-      debugPrint('[BookingRequestService] Updated payment status: $paymentStatus');
+      debugPrint(
+          '[BookingRequestService] Updated payment status: $paymentStatus');
     } catch (e) {
       debugPrint('[BookingRequestService] Error updating payment status: $e');
       rethrow;
     }
   }
 
-  /// Complete booking (after payment verified)
+  /// Complete booking (after payment verified) — uses a transaction
+  /// to prevent double-booking race conditions.
   Future<void> completeBooking(String requestId) async {
     try {
-      // Get request details
-      DocumentSnapshot requestDoc =
-          await _firestore.collection('BookingRequests').doc(requestId).get();
+      final requestRef =
+          _firestore.collection('BookingRequests').doc(requestId);
 
-      if (!requestDoc.exists) {
-        throw Exception('Request not found');
-      }
+      await _firestore.runTransaction((transaction) async {
+        // Read request doc inside transaction
+        final requestDoc = await transaction.get(requestRef);
+        if (!requestDoc.exists) {
+          throw Exception('Request not found');
+        }
 
-      Map<String, dynamic> requestData =
-          requestDoc.data() as Map<String, dynamic>;
-      String hallId = requestData['hallId'];
-      String requestedDate = requestData['requestedDate'];
+        final requestData = requestDoc.data()!;
+        final String hallId = requestData['hallId'];
+        final String requestedDate = requestData['requestedDate'];
+        final String? requestedEndDate =
+            requestData['requestedEndDate'] as String?;
+        final List<String> datesToBook =
+            inclusiveDateStrings(requestedDate, requestedEndDate);
 
-      // Update request status
-      await _firestore.collection('BookingRequests').doc(requestId).update({
-        'status': 'completed',
-        'paymentStatus': 'paid',
-        'completedAt': FieldValue.serverTimestamp(),
-      });
+        // Read hall doc inside transaction
+        final hallRef = _firestore.collection('HallList').doc(hallId);
+        final hallDoc = await transaction.get(hallRef);
+        if (!hallDoc.exists) {
+          throw Exception('Hall not found');
+        }
 
-      // Add date to hall's bookedDates array
-      await _firestore.collection('HallList').doc(hallId).update({
-        'bookedDates': FieldValue.arrayUnion([requestedDate]),
+        // Check for conflicts
+        final hallData = hallDoc.data()!;
+        final List<dynamic> bookedDates = hallData['bookedDates'] ?? [];
+        for (final date in datesToBook) {
+          if (bookedDates.contains(date)) {
+            throw Exception(
+                'Date $date is already booked. Cannot complete this booking.');
+          }
+        }
+
+        // All clear — atomically update both docs
+        transaction.update(requestRef, {
+          'status': 'completed',
+          'paymentStatus': 'paid',
+          'completedAt': FieldValue.serverTimestamp(),
+        });
+        transaction.update(hallRef, {
+          'bookedDates': FieldValue.arrayUnion(datesToBook),
+        });
       });
 
       debugPrint('[BookingRequestService] Completed booking $requestId');
 
-      // Log action
-      await _logAction(
-        action: 'booking_completed',
-        performedBy: requestData['hostId'],
-        details: {
-          'requestId': requestId,
-          'hallId': hallId,
-          'date': requestedDate,
-        },
-      );
+      // Log outside transaction (non-critical)
+      final requestDoc = await requestRef.get();
+      if (requestDoc.exists) {
+        final data = requestDoc.data()!;
+        await _logAction(
+          action: 'booking_completed',
+          performedBy: data['hostId'] ?? '',
+          details: {
+            'requestId': requestId,
+            'hallId': data['hallId'] ?? '',
+          },
+        );
+      }
     } catch (e) {
       debugPrint('[BookingRequestService] Error completing booking: $e');
       rethrow;
@@ -281,8 +332,8 @@ class BookingRequestService {
 
       if (!doc.exists) return null;
 
-      BookingRequest request = BookingRequest.fromMap(
-          doc.data() as Map<String, dynamic>, doc.id);
+      BookingRequest request =
+          BookingRequest.fromMap(doc.data() as Map<String, dynamic>, doc.id);
 
       // Decrypt sensitive data
       return BookingRequest(
@@ -297,6 +348,7 @@ class BookingRequestService {
         userEmail: _encryption.decrypt(request.userEmail),
         userPhone: _encryption.decrypt(request.userPhone),
         requestedDate: request.requestedDate,
+        requestedEndDate: request.requestedEndDate,
         numberOfGuests: request.numberOfGuests,
         eventType: request.eventType,
         specialRequests: request.specialRequests,

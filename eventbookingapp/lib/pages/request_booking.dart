@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class RequestBookingPage extends StatefulWidget {
   final String hallId;
@@ -35,13 +36,16 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   final _formKey = GlobalKey<FormState>();
   final BookingRequestService _bookingService = BookingRequestService();
   final TextEditingController _guestsController = TextEditingController();
-  final TextEditingController _specialRequestsController = TextEditingController();
+  final TextEditingController _specialRequestsController =
+      TextEditingController();
 
   String? _userId;
   String? _userName;
   String? _userEmail;
   String? _userPhone;
-  DateTime? _selectedDate;
+  DateTimeRange? _selectedRange;
+  late final Set<String> _bookedDateStrings;
+  late final Set<String> _unavailableDateStrings;
   String _selectedEventType = 'Wedding';
   final List<String> _eventTypes = [
     'Wedding',
@@ -56,6 +60,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   @override
   void initState() {
     super.initState();
+    _bookedDateStrings = widget.bookedDates.toSet();
+    _unavailableDateStrings = widget.unavailableDates.toSet();
     _loadUserData();
   }
 
@@ -65,7 +71,29 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     _userEmail = await SharedpreferenceHelper().getUserEmail();
     // Phone would be loaded from user profile if available
     _userPhone = ''; // Placeholder
-    setState(() {});
+    if (mounted) setState(() {});
+  }
+
+  bool _isDateBlocked(DateTime day) {
+    final normalized = DateTime(day.year, day.month, day.day);
+    final dateStr = DateFormat('yyyy-MM-dd').format(normalized);
+    return _bookedDateStrings.contains(dateStr) ||
+        _unavailableDateStrings.contains(dateStr);
+  }
+
+  bool _rangeContainsBlockedDay(DateTimeRange range) {
+    for (var d = DateTime(range.start.year, range.start.month, range.start.day);
+        !d.isAfter(DateTime(range.end.year, range.end.month, range.end.day));
+        d = d.add(const Duration(days: 1))) {
+      if (_isDateBlocked(d)) return true;
+    }
+    return false;
+  }
+
+  int _dayCount(DateTimeRange range) {
+    final s = DateTime(range.start.year, range.start.month, range.start.day);
+    final e = DateTime(range.end.year, range.end.month, range.end.day);
+    return e.difference(s).inDays + 1;
   }
 
   @override
@@ -73,7 +101,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Request Booking'),
-        backgroundColor: const Color(0xff6351ec),
+        backgroundColor: AppColors.primary,
       ),
       body: _userId == null
           ? const Center(child: CircularProgressIndicator())
@@ -88,10 +116,11 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                     const SizedBox(height: 25),
                     const Text(
                       'Booking Details',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 15),
-                    _buildDatePicker(),
+                    _buildDateRangePicker(),
                     const SizedBox(height: 15),
                     _buildEventTypeDropdown(),
                     const SizedBox(height: 15),
@@ -122,6 +151,12 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
               height: 150,
               width: double.infinity,
               fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => Container(
+                height: 150,
+                width: double.infinity,
+                color: Colors.grey.shade200,
+                child: Icon(Icons.broken_image, size: 50, color: Colors.grey.shade400),
+              ),
             ),
           ),
           Padding(
@@ -139,7 +174,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    Icon(Icons.location_on, size: 16, color: Colors.grey.shade600),
+                    Icon(Icons.location_on,
+                        size: 16, color: Colors.grey.shade600),
                     const SizedBox(width: 4),
                     Text(widget.location,
                         style: TextStyle(color: Colors.grey.shade600)),
@@ -147,11 +183,11 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '\$${widget.price}/day',
+                  'RM ${widget.price}/day',
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xff6351ec),
+                    color: AppColors.primary,
                   ),
                 ),
               ],
@@ -162,9 +198,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     );
   }
 
-  Widget _buildDatePicker() {
+  Widget _buildDateRangePicker() {
     return InkWell(
-      onTap: _pickDate,
+      onTap: _pickDateRange,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -174,16 +210,21 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         ),
         child: Row(
           children: [
-            const Icon(Icons.calendar_today, color: Color(0xff6351ec)),
+            const Icon(Icons.date_range_rounded, color: AppColors.primary),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                _selectedDate == null
-                    ? 'Select Date'
-                    : DateFormat('MMMM dd, yyyy').format(_selectedDate!),
+                _selectedRange == null
+                    ? 'Select dates (multi-day supported)'
+                    : _dayCount(_selectedRange!) == 1
+                        ? DateFormat('MMMM dd, yyyy')
+                            .format(_selectedRange!.start)
+                        : '${DateFormat('MMM d, yyyy').format(_selectedRange!.start)} – ${DateFormat('MMM d, yyyy').format(_selectedRange!.end)} (${_dayCount(_selectedRange!)} days)',
                 style: TextStyle(
                   fontSize: 16,
-                  color: _selectedDate == null ? Colors.grey.shade600 : Colors.black,
+                  color: _selectedRange == null
+                      ? Colors.grey.shade600
+                      : Colors.black,
                 ),
               ),
             ),
@@ -194,16 +235,22 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     );
   }
 
-  Future<void> _pickDate() async {
-    final DateTime? picked = await showDatePicker(
+  Future<void> _pickDateRange() async {
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+
+    final DateTimeRange? picked = await showDateRangePicker(
       context: context,
-      initialDate: DateTime.now().add(const Duration(days: 1)),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDateRange: _selectedRange,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      selectableDayPredicate:
+          (DateTime day, DateTime? rangeStart, DateTime? rangeEnd) =>
+              !_isDateBlocked(day),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(primary: Color(0xff6351ec)),
+            colorScheme: const ColorScheme.light(primary: AppColors.primary),
           ),
           child: child!,
         );
@@ -211,27 +258,12 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     );
 
     if (picked != null) {
-      String dateStr = DateFormat('yyyy-MM-dd').format(picked);
-      
-      // Check if date is already booked
-      if (widget.bookedDates.contains(dateStr)) {
+      if (_rangeContainsBlockedDay(picked)) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('This date is already booked'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-        return;
-      }
-
-      // Check if date is unavailable
-      if (widget.unavailableDates.contains(dateStr)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('This date is not available'),
+              content: Text(
+                  'One or more days in that range are booked or unavailable.'),
               backgroundColor: Colors.orange,
             ),
           );
@@ -240,17 +272,17 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       }
 
       setState(() {
-        _selectedDate = picked;
+        _selectedRange = picked;
       });
     }
   }
 
   Widget _buildEventTypeDropdown() {
     return DropdownButtonFormField<String>(
-      value: _selectedEventType,
+      initialValue: _selectedEventType,
       decoration: InputDecoration(
         labelText: 'Event Type',
-        prefixIcon: const Icon(Icons.event, color: Color(0xff6351ec)),
+        prefixIcon: const Icon(Icons.event, color: AppColors.primary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -268,7 +300,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       decoration: InputDecoration(
         labelText: 'Number of Guests',
         hintText: 'e.g., 100',
-        prefixIcon: const Icon(Icons.people, color: Color(0xff6351ec)),
+        prefixIcon: const Icon(Icons.people, color: AppColors.primary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -292,7 +324,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       decoration: InputDecoration(
         labelText: 'Special Requests (Optional)',
         hintText: 'Any special requirements...',
-        prefixIcon: const Icon(Icons.note, color: Color(0xff6351ec)),
+        prefixIcon: const Icon(Icons.note, color: AppColors.primary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -302,27 +334,47 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   }
 
   Widget _buildTotalAmount() {
-    double price = double.tryParse(widget.price) ?? 0;
+    final double pricePerDay = double.tryParse(widget.price) ?? 0;
+    final int days = _selectedRange == null
+        ? 0
+        : _dayCount(_selectedRange!);
+    final double total = pricePerDay * (days == 0 ? 0 : days);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xff6351ec).withOpacity(0.1),
+        color: AppColors.primary.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Total Amount:',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          Text(
-            '\$${price.toStringAsFixed(2)}',
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Color(0xff6351ec),
+          if (_selectedRange != null && days > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: Text(
+                'RM ${pricePerDay.toStringAsFixed(2)} × $days day${days == 1 ? '' : 's'}',
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+              ),
             ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Total Amount:',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                days == 0
+                    ? '—'
+                    : 'RM${total.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -336,8 +388,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       child: ElevatedButton(
         onPressed: _isSubmitting ? null : _submitRequest,
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xff6351ec),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: AppColors.primary,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         child: _isSubmitting
             ? const CircularProgressIndicator(color: Colors.white)
@@ -356,20 +409,30 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   Future<void> _submitRequest() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_selectedDate == null) {
+    if (_selectedRange == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a date')),
+        const SnackBar(content: Text('Please select booking dates')),
       );
       return;
     }
+
+    final String startStr =
+        DateFormat('yyyy-MM-dd').format(_selectedRange!.start);
+    final String endStr = DateFormat('yyyy-MM-dd').format(_selectedRange!.end);
+    final int days = _dayCount(_selectedRange!);
+    final double pricePerDay = double.tryParse(widget.price) ?? 0;
+    final double totalForRequest = pricePerDay * days;
 
     setState(() => _isSubmitting = true);
 
     try {
       // Get host name from Firestore
-      DocumentSnapshot hostDoc =
-          await FirebaseFirestore.instance.collection('users').doc(widget.hostId).get();
-      String hostName = (hostDoc.data() as Map<String, dynamic>)['Name'] ?? 'Host';
+      DocumentSnapshot hostDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.hostId)
+          .get();
+      String hostName =
+          (hostDoc.data() as Map<String, dynamic>)['Name'] ?? 'Host';
 
       BookingRequest request = BookingRequest(
         hallId: widget.hallId,
@@ -381,13 +444,14 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         userName: _userName ?? 'User',
         userEmail: _userEmail ?? '',
         userPhone: _userPhone ?? '',
-        requestedDate: DateFormat('yyyy-MM-dd').format(_selectedDate!),
+        requestedDate: startStr,
+        requestedEndDate: startStr == endStr ? null : endStr,
         numberOfGuests: int.parse(_guestsController.text),
         eventType: _selectedEventType,
         specialRequests: _specialRequestsController.text.trim().isNotEmpty
             ? _specialRequestsController.text.trim()
             : null,
-        totalAmount: double.tryParse(widget.price) ?? 0,
+        totalAmount: totalForRequest,
         requestedAt: DateTime.now(),
       );
 

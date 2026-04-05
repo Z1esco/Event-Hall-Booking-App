@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/host/create_hall.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class MyHalls extends StatefulWidget {
   const MyHalls({Key? key}) : super(key: key);
@@ -22,7 +23,7 @@ class _MyHallsState extends State<MyHalls> {
 
   Future<void> _loadHostId() async {
     _hostId = await SharedpreferenceHelper().getUserId();
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   @override
@@ -30,7 +31,7 @@ class _MyHallsState extends State<MyHalls> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Halls'),
-        backgroundColor: const Color(0xff6351ec),
+        backgroundColor: AppColors.primary,
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
@@ -64,7 +65,8 @@ class _MyHallsState extends State<MyHalls> {
                   itemCount: snapshot.data!.docs.length,
                   itemBuilder: (context, index) {
                     DocumentSnapshot doc = snapshot.data!.docs[index];
-                    Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+                    Map<String, dynamic> data =
+                        doc.data() as Map<String, dynamic>;
                     return _buildHallCard(doc.id, data);
                   },
                 );
@@ -99,9 +101,10 @@ class _MyHallsState extends State<MyHalls> {
               );
             },
             icon: const Icon(Icons.add, color: Colors.white),
-            label: const Text('Create Hall', style: TextStyle(color: Colors.white)),
+            label: const Text('Create Hall',
+                style: TextStyle(color: Colors.white)),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xff6351ec),
+              backgroundColor: AppColors.primary,
               padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -161,8 +164,8 @@ class _MyHallsState extends State<MyHalls> {
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: isActive
-                            ? Colors.green.withOpacity(0.1)
-                            : Colors.red.withOpacity(0.1),
+                            ? Colors.green.withValues(alpha: 0.1)
+                            : Colors.red.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -179,28 +182,34 @@ class _MyHallsState extends State<MyHalls> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Icon(Icons.location_on, size: 16, color: Colors.grey.shade600),
+                    Icon(Icons.location_on,
+                        size: 16, color: Colors.grey.shade600),
                     const SizedBox(width: 4),
                     Text(
                       data['location'] ?? 'Unknown',
-                      style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+                      style:
+                          TextStyle(fontSize: 14, color: Colors.grey.shade600),
                     ),
                   ],
                 ),
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    Icon(Icons.attach_money, size: 16, color: Colors.grey.shade600),
+                    Icon(Icons.attach_money,
+                        size: 16, color: Colors.grey.shade600),
                     Text(
                       '${data['price']}/day',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w600),
                     ),
                     const Spacer(),
-                    Icon(Icons.event_available, size: 16, color: Colors.grey.shade600),
+                    Icon(Icons.event_available,
+                        size: 16, color: Colors.grey.shade600),
                     const SizedBox(width: 4),
                     Text(
                       '${bookedDates.length} bookings',
-                      style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+                      style:
+                          TextStyle(fontSize: 14, color: Colors.grey.shade600),
                     ),
                   ],
                 ),
@@ -210,7 +219,8 @@ class _MyHallsState extends State<MyHalls> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () => _toggleActiveStatus(hallId, !isActive),
-                        icon: Icon(isActive ? Icons.pause : Icons.play_arrow, size: 18),
+                        icon: Icon(isActive ? Icons.pause : Icons.play_arrow,
+                            size: 18),
                         label: Text(isActive ? 'Deactivate' : 'Activate'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: isActive ? Colors.red : Colors.green,
@@ -225,10 +235,12 @@ class _MyHallsState extends State<MyHalls> {
                         onPressed: () {
                           // Edit hall
                         },
-                        icon: const Icon(Icons.edit, size: 18, color: Colors.white),
-                        label: const Text('Edit', style: TextStyle(color: Colors.white)),
+                        icon: const Icon(Icons.edit,
+                            size: 18, color: Colors.white),
+                        label: const Text('Edit',
+                            style: TextStyle(color: Colors.white)),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xff6351ec),
+                          backgroundColor: AppColors.primary,
                         ),
                       ),
                     ),

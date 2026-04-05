@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/input_validation_service.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class CreateHall extends StatefulWidget {
   const CreateHall({Key? key}) : super(key: key);
@@ -16,23 +18,38 @@ class CreateHall extends StatefulWidget {
 class _CreateHallState extends State<CreateHall> {
   final _formKey = GlobalKey<FormState>();
   final ImagePicker _picker = ImagePicker();
-  
+
   // Controllers
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
   final TextEditingController _capacityController = TextEditingController();
   final TextEditingController _detailController = TextEditingController();
-  
+
   // Data
   String? _hostId;
   String? _hostName;
   String? _hostEmail;
   File? _hallImage;
   String _selectedCategory = 'Wedding';
-  final List<String> _categories = ['Wedding', 'Birthday', 'Corporate', 'Concert', 'Conference', 'Other'];
+  final List<String> _categories = [
+    'Wedding',
+    'Birthday',
+    'Corporate',
+    'Concert',
+    'Conference',
+    'Other'
+  ];
   final List<String> _selectedAmenities = [];
-  final List<String> _availableAmen = ['WiFi', 'AC', 'Parking', 'Catering', 'Sound System', 'Projector', 'Stage'];
+  final List<String> _availableAmen = [
+    'WiFi',
+    'AC',
+    'Parking',
+    'Catering',
+    'Sound System',
+    'Projector',
+    'Stage'
+  ];
   bool _isSubmitting = false;
 
   @override
@@ -45,7 +62,7 @@ class _CreateHallState extends State<CreateHall> {
     _hostId = await SharedpreferenceHelper().getUserId();
     _hostName = await SharedpreferenceHelper().getUserName();
     _hostEmail = await SharedpreferenceHelper().getUserEmail();
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   @override
@@ -53,7 +70,7 @@ class _CreateHallState extends State<CreateHall> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Create New Hall'),
-        backgroundColor: const Color(0xff6351ec),
+        backgroundColor: AppColors.primary,
       ),
       body: _hostId == null
           ? const Center(child: CircularProgressIndicator())
@@ -109,7 +126,8 @@ class _CreateHallState extends State<CreateHall> {
                       hint: 'Describe your hall...',
                       icon: Icons.description,
                       maxLines: 4,
-                      validator: (v) => v!.length < 30 ? 'Min 30 characters' : null,
+                      validator: (v) =>
+                          v!.length < 30 ? 'Min 30 characters' : null,
                     ),
                     const SizedBox(height: 30),
                     _buildSubmitButton(),
@@ -153,8 +171,22 @@ class _CreateHallState extends State<CreateHall> {
   Future<void> _pickImage() async {
     final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
     if (image != null) {
+      // Issue 13: Validate image file size (max 5MB)
+      final file = File(image.path);
+      final fileSize = await file.length();
+      if (fileSize > 5 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Image is too large. Maximum size is 5MB.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
       setState(() {
-        _hallImage = File(image.path);
+        _hallImage = file;
       });
     }
   }
@@ -173,7 +205,7 @@ class _CreateHallState extends State<CreateHall> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        prefixIcon: Icon(icon, color: const Color(0xff6351ec)),
+        prefixIcon: Icon(icon, color: AppColors.primary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -186,10 +218,10 @@ class _CreateHallState extends State<CreateHall> {
 
   Widget _buildCategoryDropdown() {
     return DropdownButtonFormField<String>(
-      value: _selectedCategory,
+      initialValue: _selectedCategory,
       decoration: InputDecoration(
         labelText: 'Category',
-        prefixIcon: const Icon(Icons.category, color: Color(0xff6351ec)),
+        prefixIcon: const Icon(Icons.category, color: AppColors.primary),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -224,8 +256,8 @@ class _CreateHallState extends State<CreateHall> {
                   }
                 });
               },
-              selectedColor: const Color(0xff6351ec).withOpacity(0.3),
-              checkmarkColor: const Color(0xff6351ec),
+              selectedColor: AppColors.primary.withValues(alpha: 0.3),
+              checkmarkColor: AppColors.primary,
             );
           }).toList(),
         ),
@@ -240,13 +272,17 @@ class _CreateHallState extends State<CreateHall> {
       child: ElevatedButton(
         onPressed: _isSubmitting ? null : _submitHall,
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xff6351ec),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: AppColors.primary,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         child: _isSubmitting
             ? const CircularProgressIndicator(color: Colors.white)
             : const Text('Create Hall',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white)),
       ),
     );
   }
@@ -264,31 +300,44 @@ class _CreateHallState extends State<CreateHall> {
 
     try {
       // Upload image
-      String fileName = 'halls/${_hostId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      String fileName =
+          'halls/$_hostId/${DateTime.now().millisecondsSinceEpoch}.jpg';
       Reference ref = FirebaseStorage.instance.ref(fileName);
       await ref.putFile(_hallImage!);
       String imageUrl = await ref.getDownloadURL();
+
+      // Issue 12: Sanitize inputs before storing
+      final validator = InputValidationService();
+      String sanitizedName = validator.sanitizeText(_nameController.text, maxLength: 200);
+      String sanitizedLocation = validator.sanitizeText(_locationController.text, maxLength: 200);
+      String sanitizedDetail = validator.sanitizeText(_detailController.text, maxLength: 2000);
 
       // Create hall document
       Map<String, dynamic> hallData = {
         'ownerId': _hostId,
         'ownerName': _hostName,
         'ownerEmail': _hostEmail,
-        'name': _nameController.text.trim(),
-        'location': _locationController.text.trim(),
+        'name': sanitizedName,
+        'Name': sanitizedName,
+        'location': sanitizedLocation,
+        'Location': sanitizedLocation,
         'price': _priceController.text.trim(),
-        'capacity': _capacityController.text.isNotEmpty ? int.parse(_capacityController.text) : 0,
+        'Price': _priceController.text.trim(),
+        'capacity': int.tryParse(_capacityController.text) ?? 0,
         'category': _selectedCategory,
-        'detail': _detailController.text.trim(),
+        'Category': _selectedCategory,
+        'detail': sanitizedDetail,
+        'Detail': sanitizedDetail,
         'image': imageUrl,
+        'Image': imageUrl,
         'amenities': _selectedAmenities,
         'bookedDates': [],
         'unavailableDates': [],
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
-        'SearchKey': _nameController.text.substring(0, 1).toUpperCase(),
-        'UpdatedName': _nameController.text.trim().toUpperCase(),
+        'SearchKey': sanitizedName.isNotEmpty ? sanitizedName.substring(0, 1).toUpperCase() : '',
+        'UpdatedName': sanitizedName.toUpperCase(),
         'ListingDate': DateFormat('yyyy-MM-dd').format(DateTime.now()),
       };
 
@@ -296,7 +345,9 @@ class _CreateHallState extends State<CreateHall> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Hall created successfully!'), backgroundColor: Colors.green),
+          const SnackBar(
+              content: Text('Hall created successfully!'),
+              backgroundColor: Colors.green),
         );
         Navigator.pop(context);
       }

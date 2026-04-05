@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart';
 /// Prevents XSS, NoSQL injection, and other security vulnerabilities
 class InputValidationService {
   // Singleton pattern
-  static final InputValidationService _instance = InputValidationService._internal();
+  static final InputValidationService _instance =
+      InputValidationService._internal();
   factory InputValidationService() => _instance;
   InputValidationService._internal();
 
@@ -27,8 +28,10 @@ class InputValidationService {
         .replaceAll('/', '&#x2F;');
 
     // Remove potential script injections
-    sanitized = sanitized.replaceAll(RegExp(r'javascript:', caseSensitive: false), '');
-    sanitized = sanitized.replaceAll(RegExp(r'on\w+\s*=', caseSensitive: false), '');
+    sanitized =
+        sanitized.replaceAll(RegExp(r'javascript:', caseSensitive: false), '');
+    sanitized =
+        sanitized.replaceAll(RegExp(r'on\w+\s*=', caseSensitive: false), '');
 
     return sanitized.trim();
   }
@@ -61,7 +64,8 @@ class InputValidationService {
     ];
 
     for (String operator in nosqlOperators) {
-      sanitized = sanitized.replaceAll(RegExp(operator, caseSensitive: false), '');
+      sanitized =
+          sanitized.replaceAll(RegExp(operator, caseSensitive: false), '');
     }
 
     // Remove special MongoDB characters
@@ -73,31 +77,31 @@ class InputValidationService {
   /// Validate email format
   bool isValidEmail(String email) {
     if (email.isEmpty) return false;
-    
+
     final RegExp emailRegex = RegExp(
       r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
     );
-    
+
     return emailRegex.hasMatch(email);
   }
 
   /// Validate phone number
   bool isValidPhone(String phone) {
     if (phone.isEmpty) return false;
-    
+
     // Allow digits, spaces, dashes, parentheses, and plus sign
     final RegExp phoneRegex = RegExp(r'^[\d\s\-\+\(\)]+$');
-    
+
     // Must contain at least 7 digits
     final String digitsOnly = phone.replaceAll(RegExp(r'\D'), '');
-    
+
     return phoneRegex.hasMatch(phone) && digitsOnly.length >= 7;
   }
 
   /// Validate name (only letters, spaces, hyphens, apostrophes)
   bool isValidName(String name) {
     if (name.isEmpty) return false;
-    
+
     final RegExp nameRegex = RegExp(r"^[a-zA-Z\s\-']+$");
     return nameRegex.hasMatch(name) && name.length >= 2 && name.length <= 100;
   }
@@ -105,7 +109,7 @@ class InputValidationService {
   /// Validate alphanumeric text
   bool isValidAlphanumeric(String text) {
     if (text.isEmpty) return false;
-    
+
     final RegExp alphanumericRegex = RegExp(r'^[a-zA-Z0-9\s]+$');
     return alphanumericRegex.hasMatch(text);
   }
@@ -113,7 +117,7 @@ class InputValidationService {
   /// Validate URL
   bool isValidUrl(String url) {
     if (url.isEmpty) return false;
-    
+
     try {
       final Uri uri = Uri.parse(url);
       return uri.hasScheme && (uri.scheme == 'http' || uri.scheme == 'https');
@@ -126,18 +130,18 @@ class InputValidationService {
   String sanitizeText(String input, {int maxLength = 500}) {
     String sanitized = sanitizeInput(input);
     sanitized = sanitizeForDatabase(sanitized);
-    
+
     if (sanitized.length > maxLength) {
       sanitized = sanitized.substring(0, maxLength);
     }
-    
+
     return sanitized;
   }
 
   /// Validate and sanitize user input for profile updates
   Map<String, String> sanitizeProfileData(Map<String, String> data) {
     Map<String, String> sanitized = {};
-    
+
     data.forEach((key, value) {
       switch (key) {
         case 'name':
@@ -168,14 +172,14 @@ class InputValidationService {
           sanitized[key] = sanitizeText(value);
       }
     });
-    
+
     return sanitized;
   }
 
   /// Validate and sanitize booking request data
   Map<String, dynamic> sanitizeBookingData(Map<String, dynamic> data) {
     Map<String, dynamic> sanitized = {};
-    
+
     data.forEach((key, value) {
       if (value is String) {
         sanitized[key] = sanitizeText(value);
@@ -189,7 +193,7 @@ class InputValidationService {
         sanitized[key] = value;
       }
     });
-    
+
     return sanitized;
   }
 
@@ -212,28 +216,31 @@ class InputValidationService {
       'xp_',
       'sp_',
     ];
-    
+
     String upperInput = input.toUpperCase();
-    
+
     for (String keyword in sqlKeywords) {
       if (upperInput.contains(keyword)) {
-        debugPrint('[InputValidation] Potential SQL injection detected: $keyword');
+        debugPrint(
+            '[InputValidation] Potential SQL injection detected: $keyword');
         return true;
       }
     }
-    
+
     return false;
   }
 
   /// Validate file name
   bool isValidFileName(String fileName) {
     if (fileName.isEmpty) return false;
-    
+
     // Prevent directory traversal
-    if (fileName.contains('..') || fileName.contains('/') || fileName.contains('\\')) {
+    if (fileName.contains('..') ||
+        fileName.contains('/') ||
+        fileName.contains('\\')) {
       return false;
     }
-    
+
     // Only allow alphanumeric, dots, dashes, underscores
     final RegExp fileNameRegex = RegExp(r'^[a-zA-Z0-9._-]+$');
     return fileNameRegex.hasMatch(fileName);
@@ -243,15 +250,15 @@ class InputValidationService {
   double? sanitizeAmount(String amount) {
     // Remove all non-numeric characters except decimal point
     String sanitized = amount.replaceAll(RegExp(r'[^\d.]'), '');
-    
+
     // Ensure only one decimal point
     final parts = sanitized.split('.');
     if (parts.length > 2) return null;
-    
+
     if (parts.length == 2) {
       sanitized = '${parts[0]}.${parts[1]}';
     }
-    
+
     return double.tryParse(sanitized);
   }
 
@@ -259,5 +266,29 @@ class InputValidationService {
   int? sanitizeInteger(String value) {
     String sanitized = value.replaceAll(RegExp(r'\D'), '');
     return int.tryParse(sanitized);
+  }
+
+  /// Common password policy: min 8 chars, upper, lower, digit, special character.
+  /// Returns `null` if valid, otherwise a short error message.
+  String? validateStrongPassword(String password) {
+    if (password.isEmpty) {
+      return 'Please enter a password';
+    }
+    if (password.length < 8) {
+      return 'Password must be at least 8 characters';
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(password)) {
+      return 'Include at least one uppercase letter';
+    }
+    if (!RegExp(r'[a-z]').hasMatch(password)) {
+      return 'Include at least one lowercase letter';
+    }
+    if (!RegExp(r'[0-9]').hasMatch(password)) {
+      return 'Include at least one number';
+    }
+    if (!RegExp(r'[^a-zA-Z0-9]').hasMatch(password)) {
+      return 'Include at least one special character (e.g. !@#\$%)';
+    }
+    return null;
   }
 }

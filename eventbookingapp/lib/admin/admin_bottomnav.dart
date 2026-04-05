@@ -36,7 +36,6 @@ class _AdminBottomNavState extends State<AdminBottomNav> {
       bottomNavigationBar: CurvedNavigationBar(
         height: 65,
         backgroundColor: Colors.white,
-        color: const Color(0xffFF6B6B), // Admin color - red
         animationDuration: const Duration(milliseconds: 500),
         onTap: (int index) {
           setState(() {

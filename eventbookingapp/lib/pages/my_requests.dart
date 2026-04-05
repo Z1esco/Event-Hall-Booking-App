@@ -3,6 +3,7 @@ import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/pages/upload_receipt.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class MyRequests extends StatefulWidget {
   const MyRequests({Key? key}) : super(key: key);
@@ -34,7 +35,7 @@ class _MyRequestsState extends State<MyRequests>
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Booking Requests'),
-        backgroundColor: const Color(0xff6351ec),
+        backgroundColor: AppColors.primary,
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -150,10 +151,10 @@ class _MyRequestsState extends State<MyRequests>
                       ),
                     ),
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.1),
+                        color: statusColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
@@ -175,9 +176,9 @@ class _MyRequestsState extends State<MyRequests>
                   ],
                 ),
                 const Divider(height: 20),
-                _buildInfoRow(Icons.event, 'Date', request.requestedDate),
-                _buildInfoRow(Icons.people,
-                    'Guests', '${request.numberOfGuests}'),
+                _buildInfoRow(Icons.event, 'Date', request.requestedDateDisplay),
+                _buildInfoRow(
+                    Icons.people, 'Guests', '${request.numberOfGuests}'),
                 _buildInfoRow(Icons.attach_money, 'Amount',
                     '\$${request.totalAmount.toStringAsFixed(2)}'),
                 if (request.status == 'approved' &&
@@ -199,7 +200,7 @@ class _MyRequestsState extends State<MyRequests>
                       label: const Text('Upload Payment Receipt',
                           style: TextStyle(color: Colors.white)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xff6351ec),
+                        backgroundColor: AppColors.primary,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -336,7 +337,8 @@ class _MyRequestsState extends State<MyRequests>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Cancel Request'),
-        content: const Text('Are you sure you want to cancel this booking request?'),
+        content:
+            const Text('Are you sure you want to cancel this booking request?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

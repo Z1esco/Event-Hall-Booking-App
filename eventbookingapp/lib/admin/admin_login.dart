@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'home_admin.dart';
 import 'package:eventbookingapp/pages/signup.dart';
+import 'package:eventbookingapp/theme/app_colors.dart';
 
 class AdminLogin extends StatefulWidget {
   const AdminLogin({super.key});
@@ -49,15 +50,28 @@ class _AdminLoginState extends State<AdminLogin> {
       if (adminQuery.docs.isNotEmpty) {
         DocumentSnapshot adminDoc = adminQuery.docs.first;
         Map<String, dynamic> adminData =
-        adminDoc.data() as Map<String, dynamic>;
+            adminDoc.data() as Map<String, dynamic>;
         final String adminDocumentId = adminDoc.id;
 
-        // ⚠️ SECURITY WARNING: Plain-text password comparison
-        // This is NOT secure for production use.
-        // RECOMMENDED SOLUTIONS:
-        // 1. Migrate to Firebase Authentication for admin users
-        // 2. Or implement password hashing (bcrypt/scrypt) before storing
-        // 3. Never store passwords in plain text in Firestore
+        // TODO(SECURITY-CRITICAL): Migrate admin authentication before production!
+        // ──────────────────────────────────────────────────────────────────────
+        // CURRENT STATE: Plaintext password comparison — NOT SECURE.
+        //
+        // MIGRATION OPTIONS (pick one):
+        //   Option A (Recommended): Use Firebase Authentication for admin users
+        //     - Create admin accounts via Firebase Auth
+        //     - Use signInWithEmailAndPassword() instead of Firestore lookup
+        //     - Set custom claims for admin role verification
+        //
+        //   Option B: Hash passwords before storing in Firestore
+        //     - Add 'crypto' or 'bcrypt' package
+        //     - Hash password on registration: hashPassword(password)
+        //     - Compare hashes on login: verifyPassword(input, storedHash)
+        //
+        //   Option C: Use Firebase Admin SDK via Cloud Function
+        //     - Create a Cloud Function that verifies credentials
+        //     - Call the function from the client
+        // ──────────────────────────────────────────────────────────────────────
         if (adminData['password'] == password) {
           debugPrint(
               "AdminLogin (Firestore): Login success for ${adminData['username']}.");
@@ -116,7 +130,7 @@ class _AdminLoginState extends State<AdminLogin> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xff6351ec)),
+          icon: const Icon(Icons.arrow_back_ios_new, color: AppColors.primary),
           onPressed: () {
             Navigator.pushReplacement(
               context,
@@ -138,14 +152,14 @@ class _AdminLoginState extends State<AdminLogin> {
                 height: MediaQuery.of(context).size.height * 0.25,
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: const Color(0xfff1f3ff), // Light theme color
+                  color: AppColors.surfaceMuted,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Center(
                   child: Icon(
                     Icons.admin_panel_settings, // Relevant Icon for Admin
                     size: 80,
-                    color: Color(0xff6351ec),
+                    color: AppColors.primary,
                   ),
                 ),
               ),
@@ -155,7 +169,7 @@ class _AdminLoginState extends State<AdminLogin> {
                 child: Text(
                   "Admin Panel",
                   style: TextStyle(
-                      color: Color(0xff6351ec),
+                      color: AppColors.primary,
                       fontSize: 30.0,
                       fontWeight: FontWeight.bold),
                 ),
@@ -172,7 +186,7 @@ class _AdminLoginState extends State<AdminLogin> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 20.0),
                 decoration: BoxDecoration(
-                    color: const Color(0xFFececf8),
+                    color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(10)),
                 child: TextField(
                   controller: usernameController,
@@ -197,7 +211,7 @@ class _AdminLoginState extends State<AdminLogin> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 20.0),
                 decoration: BoxDecoration(
-                    color: const Color(0xFFececf8),
+                    color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(10)),
                 child: TextField(
                   controller: passwordController,
@@ -220,20 +234,20 @@ class _AdminLoginState extends State<AdminLogin> {
                     height: 50,
                     decoration: BoxDecoration(
                         color:
-                        _isLoading ? Colors.grey : const Color(0xff6351ec),
+                            _isLoading ? Colors.grey : AppColors.primary,
                         borderRadius: BorderRadius.circular(10)),
                     child: Center(
                       child: _isLoading
                           ? const CircularProgressIndicator(color: Colors.white)
                           : const Text(
-                        "LogIn",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 22.0,
-                        ),
-                      ),
+                              "LogIn",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 22.0,
+                              ),
+                            ),
                     ),
                   ),
                 ),
