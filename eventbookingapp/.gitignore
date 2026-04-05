@@ -42,3 +42,112 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# ============================================================================
+# SECURITY: Sensitive Files & Credentials - NEVER COMMIT THESE
+# ============================================================================
+
+# Firebase Configuration - Contains API keys and credentials
+lib/firebase_options.dart
+android/app/google-services.json
+ios/GoogleService-Info.plist
+
+# Android Local Configuration - Machine-specific paths
+android/local.properties
+
+# Environment Variables & Secrets
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+
+# API Keys & Credentials
+lib/config/secrets.dart
+lib/constants/api_keys.dart
+
+# Private Keys & Certificates
+*.p12
+*.pem
+*.key
+*.jks
+*.keystore
+
+# ============================================================================
+# Dependencies - Regenerated from package.json/pubspec.yaml
+# ============================================================================
+
+# Node dependencies (Firebase Cloud Functions)
+functions/node_modules/
+functions/package-lock.json
+functions/.npm/
+functions/.eslintcache
+
+# iOS dependencies
+ios/Pods/
+ios/Podfile.lock
+
+# Build directories - Large artifacts
+ios/build/
+android/build/
+
+# ============================================================================
+# Development & IDE Configuration
+# ============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*~
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# RunTime
+*.swp
+*~.nib
+
+# Secrets
+secrets.dart
+config/secrets.json
+
+# ============================================================================
+# OS & IDE Generated Files
+# ============================================================================
+
+# VS Code
+.vscode/settings.json
+.vscode/launch.json
+.vscode/extensions.json
+.vscode/*.log
+
+# Android Studio
+*.gradle
+local.properties
+gradlew.bat
+gradlew
+gradle/
+
+# Xcode
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/xcshareddata/
+DerivedData/
+.DS_Store
+
+# Generated files
+generated_plugin_registrant.dart
+.flutter-plugins*
+
+# ============================================================================
+# Production Builds - Use CI/CD instead
+# ============================================================================
+
+*.apk
+*.app
+*.ipa
+*.aab
+
