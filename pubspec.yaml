@@ -44,7 +44,6 @@ dependencies:
   firebase_storage: 
   random_string: 
   intl:
-  flutter_stripe: 
   shared_preferences: 
   geolocator: 
   geocoding: 
