@@ -1,0 +1,106 @@
+# ============================================================================
+# HallBooker Project - Root .gitignore
+# ============================================================================
+
+# ============================================================================
+# SECURITY: Sensitive Files & Credentials - NEVER COMMIT THESE
+# ============================================================================
+
+# Firebase Configuration - Contains API keys and credentials
+eventbookingapp/lib/firebase_options.dart
+eventbookingapp/android/app/google-services.json
+eventbookingapp/ios/GoogleService-Info.plist
+
+# Android Local Configuration
+eventbookingapp/android/local.properties
+
+# Environment Variables
+.env
+.env.local
+.env.*.local
+.env.example
+
+# API Keys & Credentials
+eventbookingapp/lib/config/secrets.dart
+
+# Private Keys
+*.p12
+*.pem
+*.key
+*.jks
+
+# ============================================================================
+# OS & IDE
+# ============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# VS Code
+.vscode/settings.json
+.vscode/launch.json
+.vscode/extensions.json
+.vscode/*.log
+
+# Android Studio
+.idea/
+*.iml
+
+# IntelliJ
+*.ipr
+*.iws
+
+# ============================================================================
+# Flutter & Dart
+# ============================================================================
+
+# Dependencies
+eventbookingapp/.dart_tool/
+eventbookingapp/build/
+eventbookingapp/.pub/
+eventbookingapp/.pub-cache/
+eventbookingapp/.packages
+
+# iOS
+eventbookingapp/ios/Pods/
+eventbookingapp/ios/Podfile.lock
+eventbookingapp/ios/build/
+eventbookingapp/ios/Flutter/Flutter.framework/
+eventbookingapp/ios/Flutter/Flutter.podspec
+
+# Android
+eventbookingapp/android/build/
+eventbookingapp/android/.gradle/
+eventbookingapp/android/local.properties
+
+# ============================================================================
+# Firebase Cloud Functions
+# ============================================================================
+
+eventbookingapp/functions/node_modules/
+eventbookingapp/functions/package-lock.json
+eventbookingapp/functions/lib/
+eventbookingapp/functions/npm-debug.log*
+eventbookingapp/functions/.npm/
+eventbookingapp/functions/.eslintcache
+
+# ============================================================================
+# Build Artifacts
+# ============================================================================
+
+*.apk
+*.app
+*.ipa
+*.aab
+
+# ============================================================================
+# Generated Files
+# ============================================================================
+
+eventbookingapp/generated_plugin_registrant.dart
