@@ -14,11 +14,14 @@ class HostChatPage extends StatefulWidget {
     required this.threadTitle,
     /// Usually the hall name.
     required this.threadSubtitle,
+    /// Guest Messages tab vs host Inquiries — controls which archive flag is used.
+    this.viewerIsGuest = true,
   });
 
   final String conversationId;
   final String threadTitle;
   final String threadSubtitle;
+  final bool viewerIsGuest;
 
   @override
   State<HostChatPage> createState() => _HostChatPageState();
@@ -29,6 +32,7 @@ class _HostChatPageState extends State<HostChatPage> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   bool _sending = false;
+  bool _archiving = false;
 
   @override
   void dispose() {
@@ -46,6 +50,43 @@ class _HostChatPageState extends State<HostChatPage> {
         curve: Curves.easeOut,
       );
     });
+  }
+
+  Future<void> _toggleArchive(bool currentlyArchived) async {
+    if (_archiving) return;
+    setState(() => _archiving = true);
+    try {
+      if (widget.viewerIsGuest) {
+        await _service.setGuestArchived(
+          widget.conversationId,
+          !currentlyArchived,
+        );
+      } else {
+        await _service.setHostArchived(
+          widget.conversationId,
+          !currentlyArchived,
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              currentlyArchived
+                  ? 'Conversation moved to inbox.'
+                  : 'Conversation archived.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update archive: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _archiving = false);
+    }
   }
 
   Future<void> _send() async {
@@ -105,6 +146,33 @@ class _HostChatPageState extends State<HostChatPage> {
             ),
           ],
         ),
+        actions: [
+          StreamBuilder<HostConversationSummary?>(
+            stream: _service.conversationSummaryStream(widget.conversationId),
+            builder: (context, snap) {
+              final archived = widget.viewerIsGuest
+                  ? (snap.data?.guestArchived ?? false)
+                  : (snap.data?.hostArchived ?? false);
+              return IconButton(
+                tooltip: archived ? 'Unarchive' : 'Archive',
+                onPressed: _archiving ? null : () => _toggleArchive(archived),
+                icon: _archiving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        archived
+                            ? Icons.unarchive_outlined
+                            : Icons.archive_outlined,
+                        color: Colors.black54,
+                        size: 22,
+                      ),
+              );
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [

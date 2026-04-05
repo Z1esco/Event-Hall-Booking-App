@@ -147,117 +147,6 @@ class _HomeState extends State<Home> {
     });
   }
 
-  /// True when [_currentCity] is a real locality (not an error placeholder).
-  bool get _hasUsableCity {
-    final c = _currentCity;
-    if (c == null || c.isEmpty) return false;
-    if (c == "Permission Denied" ||
-        c == "City not found" ||
-        c.startsWith("Error:")) {
-      return false;
-    }
-    return true;
-  }
-
-  int _hallCountInCurrentCity() {
-    if (!_hasUsableCity) return 0;
-    return _allHallsData
-        .where((hall) => hall["Location"] == _currentCity)
-        .length;
-  }
-
-  Widget _buildHallLocationSummary() {
-    if (_isLoadingLocation || (_isLoadingHalls && _allHallsData.isEmpty)) {
-      return Text(
-        "Counting halls in your area…",
-        style: TextStyle(
-          color: Colors.black.withValues(alpha: 0.55),
-          fontSize: 14.0,
-        ),
-      );
-    }
-
-    if (!_hasUsableCity) {
-      return Text(
-        "Turn on location to see how many halls are listed in your area.",
-        style: TextStyle(
-          color: Colors.black.withValues(alpha: 0.55),
-          fontSize: 14.0,
-        ),
-      );
-    }
-
-    final city = _currentCity!;
-    final count = _hallCountInCurrentCity();
-    final totalInApp = _allHallsData.length;
-
-    return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.grey.withValues(alpha: 0.15),
-                  spreadRadius: 1,
-                  blurRadius: 5,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.apartment_outlined,
-                  color: AppColors.primary,
-                  size: 26,
-                ),
-                const SizedBox(width: 12.0),
-                Expanded(
-                  child: Text(
-                    "$count ${count == 1 ? 'hall' : 'halls'} in $city",
-                    style: const TextStyle(
-                      color: Colors.black87,
-                      fontSize: 16.0,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (count == 0 && totalInApp > 0) ...[
-            const SizedBox(height: 12.0),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  color: Colors.red.shade600,
-                  size: 22,
-                ),
-                const SizedBox(width: 10.0),
-                Expanded(
-                  child: Text(
-                    "No halls are listed in your city yet, but there are other halls you can explore below.",
-                    style: TextStyle(
-                      color: AppColors.primary.withValues(alpha: 0.85),
-                      fontSize: 14.0,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-    );
-  }
-
   void _initiateSearch(String query) {
     if (query.isEmpty) {
       if (mounted) {
@@ -296,12 +185,7 @@ class _HomeState extends State<Home> {
           child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 30.0),
         child: Text(
-          _currentCity != null &&
-                  _currentCity != "Permission Denied" &&
-                  _currentCity != "City not found" &&
-                  !_currentCity!.startsWith("Error:")
-              ? 'No halls found in $_currentCity yet.'
-              : 'No halls available at the moment. Check back later!',
+          'No halls available at the moment. Check back later!',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 16.0),
         ),
@@ -309,7 +193,6 @@ class _HomeState extends State<Home> {
     }
 
     List<Map<String, dynamic>> displayHalls = _allHallsData;
-    bool isFilteredByCity = false;
     if (_currentCity != null &&
         _currentCity != "Permission Denied" &&
         _currentCity != "City not found" &&
@@ -319,7 +202,6 @@ class _HomeState extends State<Home> {
           .toList();
       if (cityHalls.isNotEmpty) {
         displayHalls = cityHalls.take(5).toList();
-        isFilteredByCity = true;
       } else {
         displayHalls = _allHallsData.take(5).toList();
       }
@@ -332,9 +214,7 @@ class _HomeState extends State<Home> {
           child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 30.0),
         child: Text(
-            isFilteredByCity
-                ? 'No halls match the current criteria in $_currentCity.'
-                : 'No halls available to display currently.',
+            'No halls available to display currently.',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 16.0)),
       ));
@@ -611,7 +491,7 @@ class _HomeState extends State<Home> {
                     fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12.0),
-              if (!_searchActive) _buildHallLocationSummary(),
+              // Location summary removed.
               const SizedBox(height: 20.0),
               TextField(
                 controller: _searchController,

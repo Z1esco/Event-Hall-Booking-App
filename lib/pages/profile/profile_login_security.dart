@@ -120,9 +120,9 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Deactivate Account'),
+        title: const Text('Delete Account'),
         content: const Text(
-          'Are you sure you want to deactivate your account? This action cannot be undone and all your data will be permanently deleted.',
+          'Are you sure you want to delete your account? This action cannot be undone and all your data will be permanently deleted.',
         ),
         actions: [
           TextButton(
@@ -132,7 +132,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: _destructiveRed),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Deactivate'),
+            child: const Text('Delete'),
           ),
         ],
       ),
@@ -144,7 +144,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
       await AuthMethods().deleteuser(context);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Account deactivated successfully.')),
+          const SnackBar(content: Text('Account deleted successfully.')),
         );
         Navigator.pushAndRemoveUntil(
           context,
@@ -157,7 +157,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to deactivate account: $e. Please re-authenticate if prompted.',
+              'Failed to delete account: $e. Please re-authenticate if prompted.',
             ),
           ),
         );
@@ -213,7 +213,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
                 ),
                 const ProfileListDivider(),
                 ProfileDestructiveRow(
-                  label: 'Deactivate account',
+                  label: 'Delete account',
                   onTap: _handleDeleteAccount,
                 ),
               ],

@@ -11,6 +11,8 @@ class HostConversationSummary {
     required this.guestName,
     required this.lastMessage,
     required this.lastMessageAt,
+    this.guestArchived = false,
+    this.hostArchived = false,
   });
 
   final String id;
@@ -22,6 +24,10 @@ class HostConversationSummary {
   final String guestName;
   final String lastMessage;
   final DateTime? lastMessageAt;
+  /// Hidden from guest inbox until unarchived.
+  final bool guestArchived;
+  /// Hidden from host inbox until unarchived.
+  final bool hostArchived;
 
   factory HostConversationSummary.fromDoc(
     DocumentSnapshot<Map<String, dynamic>> doc,
@@ -39,6 +45,8 @@ class HostConversationSummary {
       guestName: m['guestName']?.toString() ?? 'Guest',
       lastMessage: m['lastMessage']?.toString() ?? '',
       lastMessageAt: at,
+      guestArchived: m['guestArchived'] == true,
+      hostArchived: m['hostArchived'] == true,
     );
   }
 }

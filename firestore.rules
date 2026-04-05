@@ -35,19 +35,29 @@ service cloud.firestore {
     // ── Host applications (become a host) ─────────────────────────────────
     match /HostApplications/{applicationId} {
       allow create: if isSignedIn() &&
-        request.resource.data.userId == request.auth.uid;
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending';
 
       allow read: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         isAdmin()
       );
 
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+
+      // Owner can delete own application (account deletion); admin can delete any.
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
     }
 
     // ── Guest ↔ host messaging (inquiries per hall) ───────────────────────
     match /HostConversations/{conversationId} {
       allow read: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+      // Explicitly allow list queries (Firestore listeners use LIST).
+      allow list: if isSignedIn() && (
         resource.data.guestId == request.auth.uid ||
         resource.data.hostId == request.auth.uid
       );
@@ -62,8 +72,18 @@ service cloud.firestore {
         resource.data.hostId == request.auth.uid
       );
 
+      // Participants can delete their own conversations (account deletion).
+      allow delete: if isSignedIn() && (
+        resource.data.guestId == request.auth.uid ||
+        resource.data.hostId == request.auth.uid
+      );
+
       match /messages/{messageId} {
         allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+        );
+        allow list: if isSignedIn() && (
           get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
           get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
         );
@@ -74,12 +94,20 @@ service cloud.firestore {
             get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
             get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
           );
+
+        // Participants can delete messages (account deletion).
+        allow delete: if isSignedIn() && (
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.guestId == request.auth.uid ||
+          get(/databases/$(database)/documents/HostConversations/$(conversationId)).data.hostId == request.auth.uid
+        );
       }
     }
 
     // ── Admins registry ───────────────────────────────────────────────────
     match /Admins/{adminId} {
-      allow read: if isSignedIn();
+      // Users can only check their own admin status (used by isAdmin()).
+      // This prevents non-admins from reading admin credentials.
+      allow read: if isSignedIn() && request.auth.uid == adminId;
       allow write: if false;
     }
 
@@ -89,10 +117,36 @@ service cloud.firestore {
 
     // ── Users ──────────────────────────────────────────────────────────────
     match /users/{userId} {
-      // Any signed-in user can read profiles (host name on hall flow, etc.).
-      allow read: if isSignedIn();
-      allow update: if isSignedIn() && request.auth.uid == userId;
+      // Public read — needed because login-by-username/phone queries this
+      // collection BEFORE the user is authenticated. Sensitive fields
+      // (email) are AES-256 encrypted so public reads don't expose PII.
+      allow read: if true;
+
+      // Admins can update any user document (suspend / activate / etc.).
+      allow update: if isAdmin();
+
+      // Normal users can update their own document but CANNOT touch
+      // privilege-escalation fields.  Those are set only by Admin SDK
+      // (Cloud Functions like promoteToHost) or by an admin client.
+      //
+      // Exception: hostStatus may be set to 'pending' during initial
+      // application submission (host_service.createApplication).
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'isHost', 'hostApprovedAt', 'hostApplicationId', 'automatedVerification'])
+        && (
+          // hostStatus not touched at all — normal profile edits
+          !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['hostStatus'])
+          ||
+          // …or only being set to 'pending' (application submission)
+          request.resource.data.hostStatus == 'pending'
+        );
+
       allow create: if isSignedIn();
+
+      // Users can delete their own account.
+      allow delete: if isSignedIn() && request.auth.uid == userId;
 
       match /Booking/{bookingId} {
         allow read, create, update, delete: if isSignedIn() && request.auth.uid == userId;
@@ -163,7 +217,9 @@ service cloud.firestore {
           bookingPartiesUnchanged()
         );
 
-      allow delete: if isAdmin();
+      // Owner can delete own requests (account deletion); admin can delete any.
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
     }
 
     // ── PaymentReceipts (app) ─────────────────────────────────────────────
@@ -185,7 +241,9 @@ service cloud.firestore {
           bookingRequestData(resource.data.bookingRequestId).hostId == request.auth.uid
         );
 
-      allow delete: if isAdmin();
+      // Uploader can delete own receipts (account deletion); admin can delete any.
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.uploadedBy == request.auth.uid);
     }
 
     // ── System logs (admin UI) ─────────────────────────────────────────────

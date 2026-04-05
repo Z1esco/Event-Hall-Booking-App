@@ -142,4 +142,31 @@ class HostMessageService {
       debugPrint('[HostMessageService] messagesStream error: $e');
     });
   }
+
+  Stream<HostConversationSummary?> conversationSummaryStream(
+    String conversationId,
+  ) {
+    return _db
+        .collection(_collection)
+        .doc(conversationId)
+        .snapshots()
+        .map((snap) {
+      if (!snap.exists) return null;
+      return HostConversationSummary.fromDoc(snap);
+    });
+  }
+
+  Future<void> setGuestArchived(String conversationId, bool archived) async {
+    await _db.collection(_collection).doc(conversationId).set(
+      {'guestArchived': archived},
+      SetOptions(merge: true),
+    );
+  }
+
+  Future<void> setHostArchived(String conversationId, bool archived) async {
+    await _db.collection(_collection).doc(conversationId).set(
+      {'hostArchived': archived},
+      SetOptions(merge: true),
+    );
+  }
 }

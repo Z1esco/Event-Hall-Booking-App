@@ -71,7 +71,12 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     });
 
     try {
+      final user = FirebaseAuth.instance.currentUser;
+      // ignore: avoid_print
+      print('[Verify] currentUser: ${user?.uid}, email: ${user?.email}, emailVerified: ${user?.emailVerified}');
       await AuthMethods().sendEmailVerification();
+      // ignore: avoid_print
+      print('[Verify] sendEmailVerification completed without error');
       if (mounted) {
         setState(() {
           _emailSent = true;
@@ -80,6 +85,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       }
       _startEmailCheckTimer();
     } catch (e) {
+      // ignore: avoid_print
+      print('[Verify] sendEmailVerification FAILED: $e');
       if (mounted) {
         setState(() {
           _errorMessage = 'Failed to send verification email: $e';
@@ -228,7 +235,24 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (_selectedMethod != null) {
+              // Go back to method chooser, not out of the page
+              _emailCheckTimer?.cancel();
+              setState(() {
+                _selectedMethod = null;
+                _emailSent = false;
+                _codeSent = false;
+                _verificationId = null;
+                _errorMessage = null;
+                for (var c in _otpControllers) {
+                  c.clear();
+                }
+              });
+            } else {
+              Navigator.pop(context);
+            }
+          },
         ),
         title: const Text('Verify Account',
             style: TextStyle(

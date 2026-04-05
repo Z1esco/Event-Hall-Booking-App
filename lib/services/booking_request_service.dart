@@ -253,49 +253,71 @@ class BookingRequestService {
     }
   }
 
-  /// Complete booking (after payment verified)
+  /// Complete booking (after payment verified) — uses a transaction
+  /// to prevent double-booking race conditions.
   Future<void> completeBooking(String requestId) async {
     try {
-      // Get request details
-      DocumentSnapshot requestDoc =
-          await _firestore.collection('BookingRequests').doc(requestId).get();
+      final requestRef =
+          _firestore.collection('BookingRequests').doc(requestId);
 
-      if (!requestDoc.exists) {
-        throw Exception('Request not found');
-      }
+      await _firestore.runTransaction((transaction) async {
+        // Read request doc inside transaction
+        final requestDoc = await transaction.get(requestRef);
+        if (!requestDoc.exists) {
+          throw Exception('Request not found');
+        }
 
-      Map<String, dynamic> requestData =
-          requestDoc.data() as Map<String, dynamic>;
-      String hallId = requestData['hallId'];
-      String requestedDate = requestData['requestedDate'];
-      final String? requestedEndDate = requestData['requestedEndDate'] as String?;
-      final List<String> datesToBook =
-          inclusiveDateStrings(requestedDate, requestedEndDate);
+        final requestData = requestDoc.data()!;
+        final String hallId = requestData['hallId'];
+        final String requestedDate = requestData['requestedDate'];
+        final String? requestedEndDate =
+            requestData['requestedEndDate'] as String?;
+        final List<String> datesToBook =
+            inclusiveDateStrings(requestedDate, requestedEndDate);
 
-      // Update request status
-      await _firestore.collection('BookingRequests').doc(requestId).update({
-        'status': 'completed',
-        'paymentStatus': 'paid',
-        'completedAt': FieldValue.serverTimestamp(),
-      });
+        // Read hall doc inside transaction
+        final hallRef = _firestore.collection('HallList').doc(hallId);
+        final hallDoc = await transaction.get(hallRef);
+        if (!hallDoc.exists) {
+          throw Exception('Hall not found');
+        }
 
-      // Add all booked days to hall's bookedDates array
-      await _firestore.collection('HallList').doc(hallId).update({
-        'bookedDates': FieldValue.arrayUnion(datesToBook),
+        // Check for conflicts
+        final hallData = hallDoc.data()!;
+        final List<dynamic> bookedDates = hallData['bookedDates'] ?? [];
+        for (final date in datesToBook) {
+          if (bookedDates.contains(date)) {
+            throw Exception(
+                'Date $date is already booked. Cannot complete this booking.');
+          }
+        }
+
+        // All clear — atomically update both docs
+        transaction.update(requestRef, {
+          'status': 'completed',
+          'paymentStatus': 'paid',
+          'completedAt': FieldValue.serverTimestamp(),
+        });
+        transaction.update(hallRef, {
+          'bookedDates': FieldValue.arrayUnion(datesToBook),
+        });
       });
 
       debugPrint('[BookingRequestService] Completed booking $requestId');
 
-      // Log action
-      await _logAction(
-        action: 'booking_completed',
-        performedBy: requestData['hostId'],
-        details: {
-          'requestId': requestId,
-          'hallId': hallId,
-          'dates': datesToBook,
-        },
-      );
+      // Log outside transaction (non-critical)
+      final requestDoc = await requestRef.get();
+      if (requestDoc.exists) {
+        final data = requestDoc.data()!;
+        await _logAction(
+          action: 'booking_completed',
+          performedBy: data['hostId'] ?? '',
+          details: {
+            'requestId': requestId,
+            'hallId': data['hallId'] ?? '',
+          },
+        );
+      }
     } catch (e) {
       debugPrint('[BookingRequestService] Error completing booking: $e');
       rethrow;

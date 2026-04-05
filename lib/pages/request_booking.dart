@@ -279,7 +279,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
 
   Widget _buildEventTypeDropdown() {
     return DropdownButtonFormField<String>(
-      value: _selectedEventType,
+      initialValue: _selectedEventType,
       decoration: InputDecoration(
         labelText: 'Event Type',
         prefixIcon: const Icon(Icons.event, color: AppColors.primary),

@@ -16,114 +16,220 @@ class MessagesInboxPage extends StatefulWidget {
 
 class _MessagesInboxPageState extends State<MessagesInboxPage> {
   final _service = HostMessageService();
+  final _searchController = TextEditingController();
+  bool _searchVisible = false;
+  bool _showArchivedOnly = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<HostConversationSummary> _filterForGuest(
+    List<HostConversationSummary> raw,
+  ) {
+    final archivedMatch = _showArchivedOnly
+        ? raw.where((c) => c.guestArchived)
+        : raw.where((c) => !c.guestArchived);
+    var list = archivedMatch.toList();
+    final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return list;
+    return list.where((c) {
+      return c.hostName.toLowerCase().contains(q) ||
+          c.hallName.toLowerCase().contains(q) ||
+          c.lastMessage.toLowerCase().contains(q);
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       return const Scaffold(
-        backgroundColor: AppColors.surfaceMuted,
-        body: Center(child: Text('Sign in to see messages.')),
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Center(child: Text('Sign in to see messages.')),
+        ),
       );
     }
 
     return Scaffold(
-      backgroundColor: AppColors.surfaceMuted,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: const Text(
-          'Messages',
-          style: TextStyle(
-            color: Colors.black,
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-      ),
-      body: StreamBuilder<List<HostConversationSummary>>(
-        stream: _service.guestConversationsStream(user.uid),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Could not load conversations.\n${snapshot.error}',
-                  textAlign: TextAlign.center,
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const Text(
+                    'Messages',
+                    style: TextStyle(
+                      color: Colors.black87,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    iconSize: 22,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    tooltip: _showArchivedOnly
+                        ? 'Show active conversations'
+                        : 'Archived',
+                    onPressed: () {
+                      setState(() {
+                        _showArchivedOnly = !_showArchivedOnly;
+                      });
+                    },
+                    icon: Icon(
+                      _showArchivedOnly
+                          ? Icons.inbox_outlined
+                          : Icons.archive_outlined,
+                      color: _showArchivedOnly
+                          ? AppColors.primary
+                          : Colors.black54,
+                      size: 22,
+                    ),
+                  ),
+                  IconButton(
+                    iconSize: 22,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    tooltip: 'Search',
+                    onPressed: () {
+                      setState(() {
+                        _searchVisible = !_searchVisible;
+                        if (!_searchVisible) {
+                          _searchController.clear();
+                        }
+                      });
+                    },
+                    icon: Icon(
+                      Icons.search,
+                      color:
+                          _searchVisible ? AppColors.primary : Colors.black54,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_searchVisible)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    hintText: 'Search by host, hall, or message…',
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.grey.shade100,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear, size: 20),
+                            onPressed: () {
+                              setState(() {
+                                _searchController.clear();
+                              });
+                            },
+                          ),
+                  ),
+                  onChanged: (_) => setState(() {}),
                 ),
               ),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            );
-          }
-          final list = snapshot.data!;
-          if (list.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.chat_bubble_outline_rounded,
-                      size: 56,
-                      color: Colors.grey.shade400,
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'No messages yet',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.grey.shade800,
+            Expanded(
+              child: StreamBuilder<List<HostConversationSummary>>(
+                stream: _service.guestConversationsStream(user.uid),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'Could not load conversations.\n${snapshot.error}',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Open any hall, tap “Message host”, and ask about availability or details.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: Colors.grey.shade600,
-                        height: 1.4,
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
+                    );
+                  }
+                  final filtered = _filterForGuest(snapshot.data!);
+                  if (filtered.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          _showArchivedOnly
+                              ? 'No archived conversations.'
+                              : _searchController.text.trim().isEmpty
+                                  ? 'No messages yet.'
+                                  : 'No matches for your search.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
 
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            itemCount: list.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final c = list[index];
-              return _ConversationTile(
-                summary: c,
-                onTap: () {
-                  Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => HostChatPage(
-                        conversationId: c.id,
-                        threadTitle: c.hostName,
-                        threadSubtitle: c.hallName,
-                      ),
-                    ),
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final c = filtered[index];
+                      return _ConversationTile(
+                        summary: c,
+                        onTap: () {
+                          Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => HostChatPage(
+                                conversationId: c.id,
+                                threadTitle: c.hostName,
+                                threadSubtitle: c.hallName,
+                                viewerIsGuest: true,
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   );
                 },
-              );
-            },
-          );
-        },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -144,7 +250,7 @@ class _ConversationTile extends StatelessWidget {
         ? DateFormat.MMMd().add_jm().format(summary.lastMessageAt!.toLocal())
         : '';
     return Material(
-      color: Colors.white,
+      color: Colors.grey.shade50,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,

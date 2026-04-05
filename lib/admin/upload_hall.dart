@@ -147,6 +147,7 @@ class _UploadHallScreenState extends State<UploadHallScreen> {
       Reference firebaseStorageRef = FirebaseStorage.instance
           .ref()
           .child("hall_images")
+          .child(widget.adminDocId ?? "admin")
           .child(imageFileName);
       final UploadTask task = firebaseStorageRef.putFile(selectedImage!);
       var taskSnapshot = await task;

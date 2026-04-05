@@ -42,7 +42,7 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
         password: password,
         context: context,
       );
-    } catch (e) {
+    } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }

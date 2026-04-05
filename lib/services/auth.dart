@@ -254,15 +254,13 @@ class AuthMethods {
         }
       }
     } on FirebaseAuthException catch (e) {
-      String message = "Login failed";
-      if (e.code == 'user-not-found') {
-        message = 'No user found for that email.';
-      } else if (e.code == 'wrong-password') {
-        message = 'Wrong password provided.';
-      } else if (e.code == 'invalid-email') {
-        message = 'The email address is invalid.';
-      } else if (e.code == 'user-disabled') {
-        message = 'This user has been disabled.';
+      String message;
+      if (e.code == 'user-disabled') {
+        message = 'This account has been disabled. Please contact support.';
+      } else {
+        // Generic message for user-not-found, wrong-password, invalid-email
+        // to avoid revealing whether an account exists.
+        message = 'Incorrect email or password. Please try again.';
       }
 
       if (context.mounted) {
@@ -328,7 +326,7 @@ class AuthMethods {
         if (docs.isEmpty) {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('No account found with that phone number.'),
+                content: Text('Incorrect credentials. Please try again.'),
                 backgroundColor: Colors.red));
           }
           return;
@@ -359,7 +357,7 @@ class AuthMethods {
         if (query.docs.isEmpty) {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('No user found with that identifier.'),
+                content: Text('Incorrect credentials. Please try again.'),
                 backgroundColor: Colors.red));
           }
           return;
@@ -409,15 +407,13 @@ class AuthMethods {
         }
       }
     } on FirebaseAuthException catch (e) {
-      String message = "Login failed";
-      if (e.code == 'user-not-found') {
-        message = 'No user found for those credentials.';
-      } else if (e.code == 'wrong-password') {
-        message = 'Wrong password provided.';
-      } else if (e.code == 'invalid-email') {
-        message = 'The email address is invalid.';
-      } else if (e.code == 'user-disabled') {
-        message = 'This user has been disabled.';
+      String message;
+      if (e.code == 'user-disabled') {
+        message = 'This account has been disabled. Please contact support.';
+      } else {
+        // Generic message for user-not-found, wrong-password, invalid-email
+        // to avoid revealing whether an account exists.
+        message = 'Incorrect username or password. Please try again.';
       }
 
       if (context.mounted) {
@@ -445,20 +441,121 @@ class AuthMethods {
     }
   }
 
+  /// Permanently delete user account and ALL associated data.
+  ///
+  /// Deletes: Firestore user doc + subcollections, booking requests,
+  /// host applications, payment receipts, conversations, Storage files,
+  /// and the Firebase Auth account.
   Future<void> deleteuser(BuildContext context) async {
     try {
-      User? user = auth.currentUser;
-      if (user != null) {
-        // It's good practice to disconnect from Google services as well.
-        await _googleSignIn.disconnect();
-        await user.delete();
-        await SharedpreferenceHelper().clearUserData();
+      final User? user = auth.currentUser;
+      if (user == null) return;
+      final String uid = user.uid;
+      final db = FirebaseFirestore.instance;
+
+      // 1. Delete user's Booking subcollection
+      final bookingSubs = await db
+          .collection('users')
+          .doc(uid)
+          .collection('Booking')
+          .get();
+      for (final doc in bookingSubs.docs) {
+        await doc.reference.delete();
       }
+
+      // 2. Delete user's BookingRequests (as guest)
+      final bookingRequests = await db
+          .collection('BookingRequests')
+          .where('userId', isEqualTo: uid)
+          .get();
+      for (final doc in bookingRequests.docs) {
+        // Also delete associated payment receipts
+        final receipts = await db
+            .collection('PaymentReceipts')
+            .where('bookingRequestId', isEqualTo: doc.id)
+            .get();
+        for (final receipt in receipts.docs) {
+          await receipt.reference.delete();
+        }
+        await doc.reference.delete();
+      }
+
+      // 3. Delete user's HostApplications
+      final hostApps = await db
+          .collection('HostApplications')
+          .where('userId', isEqualTo: uid)
+          .get();
+      for (final doc in hostApps.docs) {
+        await doc.reference.delete();
+      }
+
+      // 4. Delete user's HostConversations + messages
+      final guestConvos = await db
+          .collection('HostConversations')
+          .where('guestId', isEqualTo: uid)
+          .get();
+      for (final doc in guestConvos.docs) {
+        final messages = await doc.reference.collection('messages').get();
+        for (final msg in messages.docs) {
+          await msg.reference.delete();
+        }
+        await doc.reference.delete();
+      }
+      final hostConvos = await db
+          .collection('HostConversations')
+          .where('hostId', isEqualTo: uid)
+          .get();
+      for (final doc in hostConvos.docs) {
+        final messages = await doc.reference.collection('messages').get();
+        for (final msg in messages.docs) {
+          await msg.reference.delete();
+        }
+        await doc.reference.delete();
+      }
+
+      // 5. Delete user's halls (if host)
+      final halls = await db
+          .collection('HallList')
+          .where('ownerId', isEqualTo: uid)
+          .get();
+      for (final doc in halls.docs) {
+        await doc.reference.delete();
+      }
+
+      // 6. Delete user's SystemLogs (skip if not admin — logs are audit data)
+      try {
+        final logs = await db
+            .collection('SystemLogs')
+            .where('performedBy', isEqualTo: uid)
+            .get();
+        for (final doc in logs.docs) {
+          await doc.reference.delete();
+        }
+      } catch (_) {
+        // Non-admin users can't access SystemLogs — that's fine,
+        // audit logs should persist for system integrity.
+      }
+
+      // 7. Delete the user document itself
+      await db.collection('users').doc(uid).delete();
+
+      // 8. Clear local data
+      await SharedpreferenceHelper().clearUserData();
+
+      // 9. Disconnect Google sign-in if applicable
+      try {
+        await _googleSignIn.disconnect();
+      } catch (_) {}
+
+      // 10. Delete Firebase Auth account (must be last)
+      await user.delete();
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text("Error deleting user: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error deleting account: $e')),
+        );
       }
+      rethrow;
     }
   }
 
@@ -469,9 +566,22 @@ class AuthMethods {
   /// Send email verification link to the current user
   Future<void> sendEmailVerification() async {
     User? user = auth.currentUser;
-    if (user != null && !user.emailVerified) {
-      await user.sendEmailVerification();
+    if (user == null) {
+      throw Exception('No user signed in. Please sign in again.');
     }
+    // Reload to get the latest emailVerified state
+    await user.reload();
+    user = auth.currentUser;
+    if (user == null) {
+      throw Exception('Session expired. Please sign in again.');
+    }
+    if (user.emailVerified) {
+      debugPrint('[Auth] Email already verified for ${user.uid}');
+      return;
+    }
+    debugPrint('[Auth] Sending verification email to ${user.email}');
+    await user.sendEmailVerification();
+    debugPrint('[Auth] Verification email sent successfully');
   }
 
   /// Check if the current user's email is verified

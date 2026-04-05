@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:eventbookingapp/models/hall_listing_draft.dart';
 import 'package:eventbookingapp/models/host_application.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
-import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 
 /// Service for managing host applications
@@ -12,7 +11,6 @@ import 'package:eventbookingapp/services/input_validation_service.dart';
 class HostService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final EncryptionService _encryption = EncryptionService();
-  final RoleService _roleService = RoleService();
   final InputValidationService _validator = InputValidationService();
 
   HallListingDraft? _sanitizeHallListing(HallListingDraft? hl) {
@@ -104,9 +102,9 @@ class HostService {
           .collection('HostApplications')
           .add(encryptedApp.toMap());
 
-      // Update user document with application ID
+      // Update user document — only hostStatus is allowed by rules here.
+      // hostApplicationId is set later by the promoteToHost Cloud Function.
       await _firestore.collection('users').doc(application.userId).update({
-        'hostApplicationId': docRef.id,
         'hostStatus': 'pending',
       });
 
@@ -230,8 +228,16 @@ class HostService {
         'reviewedByName': adminName,
       });
 
-      // Assign host role
-      await _roleService.assignHostRole(userId, applicationId);
+      // Assign host role directly — admin is allowed by Firestore rules.
+      // (We don't use _roleService.assignHostRole here because that calls
+      //  the promoteToHost callable which authenticates as the *caller*.)
+      await _firestore.collection('users').doc(userId).update({
+        'role': 'host',
+        'isHost': true,
+        'hostStatus': 'approved',
+        'hostApplicationId': applicationId,
+        'hostApprovedAt': FieldValue.serverTimestamp(),
+      });
 
       debugPrint('[HostService] Approved application $applicationId');
 

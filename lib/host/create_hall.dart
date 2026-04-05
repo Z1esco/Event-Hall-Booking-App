@@ -218,7 +218,7 @@ class _CreateHallState extends State<CreateHall> {
 
   Widget _buildCategoryDropdown() {
     return DropdownButtonFormField<String>(
-      value: _selectedCategory,
+      initialValue: _selectedCategory,
       decoration: InputDecoration(
         labelText: 'Category',
         prefixIcon: const Icon(Icons.category, color: AppColors.primary),
@@ -301,7 +301,7 @@ class _CreateHallState extends State<CreateHall> {
     try {
       // Upload image
       String fileName =
-          'halls/${_hostId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          'halls/$_hostId/${DateTime.now().millisecondsSinceEpoch}.jpg';
       Reference ref = FirebaseStorage.instance.ref(fileName);
       await ref.putFile(_hallImage!);
       String imageUrl = await ref.getDownloadURL();

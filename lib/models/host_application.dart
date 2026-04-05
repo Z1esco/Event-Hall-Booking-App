@@ -3,7 +3,7 @@ import 'package:eventbookingapp/models/hall_listing_draft.dart';
 
 /// Document type for host applications
 class ApplicationDocument {
-  final String type; // businessLicense, identification, taxCertificate
+  final String type; // businessLicense, identificationPhoto, selfie, taxCertificate
   final String url;
   final DateTime uploadedAt;
 

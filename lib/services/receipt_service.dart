@@ -45,7 +45,7 @@ class ReceiptService {
 
       // Upload image to Firebase Storage
       String fileName =
-          'receipts/${bookingRequestId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          'receipts/$uploadedBy/${bookingRequestId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
       Reference ref = _storage.ref(fileName);
       UploadTask uploadTask = ref.putFile(receiptImage);
       TaskSnapshot snapshot = await uploadTask;
