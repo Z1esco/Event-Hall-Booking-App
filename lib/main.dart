@@ -60,14 +60,61 @@ Future<void> main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  // Set to false for instant rollback to previous visual system.
+  static const bool _useMaterial3Refresh = true;
+
   // Root widget for the application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Halla',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      home: const RoleBasedEntry(),
+      theme: AppTheme.light(useMaterial3Refresh: _useMaterial3Refresh),
+      home: const WelcomeSplashGate(),
     );
+  }
+}
+
+class WelcomeSplashGate extends StatefulWidget {
+  const WelcomeSplashGate({super.key});
+
+  @override
+  State<WelcomeSplashGate> createState() => _WelcomeSplashGateState();
+}
+
+class _WelcomeSplashGateState extends State<WelcomeSplashGate> {
+  bool _showSplash = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() {
+        _showSplash = false;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_showSplash) {
+      final double screenWidth = MediaQuery.of(context).size.width;
+      final double logoWidth = screenWidth < 600 ? screenWidth * 0.64 : 360;
+      final colorScheme = Theme.of(context).colorScheme;
+
+      return Scaffold(
+        backgroundColor: colorScheme.surfaceContainerLow,
+        body: Center(
+          child: Image.asset(
+            'images/halla_logo_transparent.png',
+            width: logoWidth,
+            fit: BoxFit.contain,
+          ),
+        ),
+      );
+    }
+
+    return const RoleBasedEntry();
   }
 }

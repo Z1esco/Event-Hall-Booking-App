@@ -1,12 +1,8 @@
 import 'package:curved_navigation_bar/curved_navigation_bar.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:eventbookingapp/host/host_bottomnav.dart';
-import 'package:eventbookingapp/models/user_role.dart';
 import 'package:eventbookingapp/pages/booking.dart';
 import 'package:eventbookingapp/pages/home.dart';
 import 'package:eventbookingapp/pages/messages_inbox_page.dart';
 import 'package:eventbookingapp/pages/profile.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class BottomNav extends StatefulWidget {
@@ -29,7 +25,7 @@ class _BottomNavState extends State<BottomNav> {
     home = const Home();
     booking = const Booking();
     messages = const MessagesInboxPage();
-    profile = const Profile();
+    profile = Profile(key: UniqueKey());
     pages = [home, booking, messages, profile];
     super.initState();
   }
@@ -41,14 +37,13 @@ class _BottomNavState extends State<BottomNav> {
       home = const Home();
       booking = const Booking();
       messages = const MessagesInboxPage();
-      profile = const Profile();
+      profile = Profile(key: UniqueKey());
       pages = [home, booking, messages, profile];
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
     return Scaffold(
       bottomNavigationBar: CurvedNavigationBar(
           height: 65,
@@ -58,6 +53,10 @@ class _BottomNavState extends State<BottomNav> {
           onTap: (int index) {
             setState(() {
               currentTabIndex = index;
+              if (index == 3) {
+                profile = Profile(key: UniqueKey());
+                pages = [home, booking, messages, profile];
+              }
             });
           },
           items: const [
@@ -84,41 +83,6 @@ class _BottomNavState extends State<BottomNav> {
           ],
         ),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      floatingActionButton: uid == null
-          ? null
-          : StreamBuilder<DocumentSnapshot>(
-              stream: FirebaseFirestore.instance.collection('users').doc(uid).snapshots(),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) return const SizedBox.shrink();
-                final raw = snapshot.data?.data();
-                if (raw is! Map<String, dynamic>) return const SizedBox.shrink();
-                final roleData = UserRoleData.fromMap(raw, uid);
-
-                final showFab = roleData.role == UserRole.host &&
-                    roleData.isHost == true &&
-                    roleData.hostStatus == 'approved';
-
-                if (!showFab) return const SizedBox.shrink();
-
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 90, right: 16),
-                  child: FloatingActionButton.small(
-                    backgroundColor: Colors.black,
-                    foregroundColor: Colors.white,
-                    onPressed: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const HostBottomNav(),
-                        ),
-                      );
-                    },
-                    child: const Icon(Icons.storefront_outlined),
-                  ),
-                );
-              },
-            ),
     );
   }
 }

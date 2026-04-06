@@ -59,6 +59,7 @@ dependencies:
   file_picker: ^8.1.4
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
+  table_calendar: ^3.0.9
 
 dev_dependencies:
   flutter_test:
@@ -89,6 +90,8 @@ flutter:
     - images/event.jpg
     - images/confetti.png
     - images/google.png
+    - images/Halla Logo.jpg
+    - images/halla_logo_transparent.png
     - images/musical.png
     - images/onboarding.png
     - images/wedding_rings.png

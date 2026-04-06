@@ -1,7 +1,6 @@
 import 'package:eventbookingapp/models/host_conversation.dart';
 import 'package:eventbookingapp/pages/host_chat_page.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -46,17 +45,23 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
+    final colorScheme = Theme.of(context).colorScheme;
     if (user == null) {
-      return const Scaffold(
-        backgroundColor: Colors.white,
+      return Scaffold(
+        backgroundColor: colorScheme.surface,
         body: SafeArea(
-          child: Center(child: Text('Sign in to see messages.')),
+          child: Center(
+            child: Text(
+              'Sign in to see messages.',
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
+            ),
+          ),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colorScheme.surface,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,10 +71,10 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Text(
+                  Text(
                     'Messages',
                     style: TextStyle(
-                      color: Colors.black87,
+                      color: colorScheme.onSurface,
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                     ),
@@ -95,8 +100,8 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                           ? Icons.inbox_outlined
                           : Icons.archive_outlined,
                       color: _showArchivedOnly
-                          ? AppColors.primary
-                          : Colors.black54,
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
                       size: 22,
                     ),
                   ),
@@ -118,8 +123,9 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                     },
                     icon: Icon(
                       Icons.search,
-                      color:
-                          _searchVisible ? AppColors.primary : Colors.black54,
+                      color: _searchVisible
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
                       size: 22,
                     ),
                   ),
@@ -136,9 +142,9 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                     hintText: 'Search by host, hall, or message…',
                     isDense: true,
                     filled: true,
-                    fillColor: Colors.grey.shade100,
+                      fillColor: colorScheme.surfaceContainerLowest,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
                       borderSide: BorderSide.none,
                     ),
                     contentPadding: const EdgeInsets.symmetric(
@@ -175,9 +181,9 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                     );
                   }
                   if (!snapshot.hasData) {
-                    return const Center(
+                    return Center(
                       child: CircularProgressIndicator(
-                        color: AppColors.primary,
+                        color: colorScheme.primary,
                       ),
                     );
                   }
@@ -195,7 +201,7 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 16,
-                            color: Colors.grey.shade600,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -247,28 +253,29 @@ class _ConversationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final time = summary.lastMessageAt != null
         ? DateFormat.MMMd().add_jm().format(summary.lastMessageAt!.toLocal())
         : '';
     return Material(
-      color: Colors.grey.shade50,
-      borderRadius: BorderRadius.circular(14),
+      color: colorScheme.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor: AppColors.surfaceMuted,
+                backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.75),
                 child: Text(
                   summary.hostName.isNotEmpty
                       ? summary.hostName[0].toUpperCase()
                       : 'H',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
+                    color: colorScheme.onPrimaryContainer,
                   ),
                 ),
               ),
@@ -280,9 +287,10 @@ class _ConversationTile extends StatelessWidget {
                     VerifiedNameText(
                       name: summary.hostName,
                       verificationLevel: summary.hostVerificationLevel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
+                        color: colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -290,7 +298,7 @@ class _ConversationTile extends StatelessWidget {
                       summary.hallName,
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.grey.shade600,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -301,7 +309,7 @@ class _ConversationTile extends StatelessWidget {
                         summary.lastMessage,
                         style: TextStyle(
                           fontSize: 14,
-                          color: Colors.grey.shade700,
+                          color: colorScheme.onSurfaceVariant,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -313,7 +321,7 @@ class _ConversationTile extends StatelessWidget {
               if (time.isNotEmpty)
                 Text(
                   time,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                  style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
                 ),
             ],
           ),

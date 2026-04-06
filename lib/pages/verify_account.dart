@@ -7,10 +7,10 @@
 // ===========================================================================
 
 import 'dart:async';
+import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/services/auth.dart';
 import 'package:eventbookingapp/services/masking_service.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -40,8 +40,6 @@ class VerifyAccountPage extends StatefulWidget {
 }
 
 class _VerifyAccountPageState extends State<VerifyAccountPage> {
-  static const Color _accent = AppColors.primary;
-
   // ── State ──
   // null = chooser, 'email' = email flow, 'phone' = phone flow
   String? _selectedMethod;
@@ -55,6 +53,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   // Phone verification
   String? _verificationId;
   bool _codeSent = false;
+  String? _phoneToVerify;
+  late final TextEditingController _phoneController;
   final List<TextEditingController> _otpControllers =
       List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _otpFocusNodes = List.generate(6, (_) => FocusNode());
@@ -62,6 +62,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   @override
   void initState() {
     super.initState();
+    _phoneController = TextEditingController(text: widget.phone);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -84,6 +85,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       if (method == 'email') {
         _sendEmailVerification();
       } else if (method == 'phone') {
+        _phoneToVerify = widget.phone.isNotEmpty ? widget.phone : null;
+        if (widget.phone.isNotEmpty) {
+          _phoneController.text = widget.phone;
+        }
         _sendPhoneVerification();
       }
     });
@@ -92,6 +97,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   @override
   void dispose() {
     _emailCheckTimer?.cancel();
+    _phoneController.dispose();
     for (var c in _otpControllers) {
       c.dispose();
     }
@@ -172,13 +178,34 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       _errorMessage = null;
     });
 
+    final String inputPhone = widget.phone.isNotEmpty
+        ? widget.phone
+        : _phoneController.text.trim();
+    final String normalizedPhone =
+        inputPhone.replaceAll(RegExp(r'[^+0-9]'), '');
+
+    if (!InputValidationService().isValidPhone(inputPhone)) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = 'Please enter a valid phone number including the country code.';
+        });
+      }
+      return;
+    }
+
+    _phoneToVerify = normalizedPhone;
+
     try {
       await AuthMethods().verifyPhoneNumber(
-        phoneNumber: widget.phone,
+        phoneNumber: normalizedPhone,
         verificationCompleted: (PhoneAuthCredential credential) async {
           // Auto-verification (Android only)
-          bool success =
-              await AuthMethods().linkPhoneCredential(credential.verificationId ?? '', credential.smsCode ?? '');
+          bool success = await AuthMethods().linkPhoneCredential(
+            credential.verificationId ?? '',
+            credential.smsCode ?? '',
+            phoneNumber: _phoneToVerify,
+          );
           if (success && mounted) {
             _navigateToHome();
           }
@@ -227,8 +254,11 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     });
 
     try {
-      bool success =
-          await AuthMethods().linkPhoneCredential(_verificationId!, otp);
+      bool success = await AuthMethods().linkPhoneCredential(
+        _verificationId!,
+        otp,
+        phoneNumber: _phoneToVerify,
+      );
       if (success && mounted) {
         _navigateToHome();
       } else if (mounted) {
@@ -274,16 +304,17 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black),
+          icon: Icon(Icons.arrow_back_ios_new, color: colorScheme.onSurface),
           onPressed: () {
             if (_selectedMethod != null) {
-              // Go back to method chooser, not out of the page
               _emailCheckTimer?.cancel();
               setState(() {
                 _selectedMethod = null;
@@ -291,8 +322,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
                 _codeSent = false;
                 _verificationId = null;
                 _errorMessage = null;
-                for (var c in _otpControllers) {
-                  c.clear();
+                for (var controller in _otpControllers) {
+                  controller.clear();
                 }
               });
             } else {
@@ -300,108 +331,123 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             }
           },
         ),
-        title: const Text('Verify Account',
-            style: TextStyle(
-                color: Colors.black,
-                fontWeight: FontWeight.bold,
-                fontSize: 20)),
+        title: Text(
+          'Verify Account',
+          style: TextStyle(
+            color: colorScheme.onSurface,
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+          ),
+        ),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            // Icon
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: _accent.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                _selectedMethod == null
-                    ? Icons.verified_user_outlined
-                    : _selectedMethod == 'email'
-                        ? Icons.email_outlined
-                        : Icons.phone_android_rounded,
-                size: 48,
-                color: _accent,
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Title
-            Text(
-              _selectedMethod == null
-                  ? 'Choose Verification Method'
-                  : _selectedMethod == 'email'
-                      ? 'Verify Your Email'
-                      : 'Verify Your Phone',
-              style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87),
-            ),
-            const SizedBox(height: 8),
-
-            // Subtitle
-            Text(
-              _selectedMethod == null
-                  ? 'How would you like to verify your account?'
-                  : _selectedMethod == 'email'
-                      ? 'We\'ll send a verification link to\n${MaskingService.maskEmail(widget.email)}'
-                      : _codeSent
-                          ? 'Enter the 6-digit code sent to\n${MaskingService.maskPhone(widget.phone)}'
-                          : 'We\'ll send a verification code to\n${MaskingService.maskPhone(widget.phone)}',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: Colors.grey.shade600),
-            ),
-            const SizedBox(height: 32),
-
-            // Error message
-            if (_errorMessage != null) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.red.shade200),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer.withValues(alpha: 0.8),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _selectedMethod == null
+                        ? Icons.verified_user_outlined
+                        : _selectedMethod == 'email'
+                            ? Icons.email_outlined
+                            : Icons.phone_android_rounded,
+                    size: 48,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Icon(Icons.error_outline, color: Colors.red.shade600, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(_errorMessage!,
-                          style: TextStyle(
-                              color: Colors.red.shade700, fontSize: 13)),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
-
-            // Content based on state
-            if (_selectedMethod == null) _buildMethodChooser(),
-            if (_selectedMethod == 'email') _buildEmailVerification(),
-            if (_selectedMethod == 'phone') _buildPhoneVerification(),
-
-            // Skip button
-            if (widget.showSkip) ...[
-              const SizedBox(height: 24),
-              TextButton(
-                onPressed: _navigateToHome,
-                child: Text(
-                  'Skip for now',
+                const SizedBox(height: 24),
+                Text(
+                  _selectedMethod == null
+                      ? 'Choose Verification Method'
+                      : _selectedMethod == 'email'
+                          ? 'Verify Your Email'
+                          : 'Verify Your Phone',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                      color: Colors.grey.shade500,
-                      fontSize: 14,
-                      decoration: TextDecoration.underline),
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
-              ),
-            ],
-          ],
+                const SizedBox(height: 8),
+                Text(
+                  _selectedMethod == null
+                      ? 'How would you like to verify your account?'
+                      : _selectedMethod == 'email'
+                          ? 'We\'ll send a verification link to\n${MaskingService.maskEmail(widget.email)}'
+                          : _codeSent
+                        ? 'Enter the 6-digit code sent to\n${MaskingService.maskPhone(_phoneToVerify ?? widget.phone)}'
+                        : widget.phone.isNotEmpty
+                          ? 'We\'ll send a verification code to\n${MaskingService.maskPhone(widget.phone)}'
+                          : 'Enter your phone number to receive a verification code.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 32),
+                if (_errorMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: colorScheme.error.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          color: colorScheme.error,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: TextStyle(
+                              color: colorScheme.onErrorContainer,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                if (_selectedMethod == null) _buildMethodChooser(),
+                if (_selectedMethod == 'email') _buildEmailVerification(),
+                if (_selectedMethod == 'phone') _buildPhoneVerification(),
+                if (widget.showSkip) ...[
+                  const SizedBox(height: 24),
+                  TextButton(
+                    onPressed: _navigateToHome,
+                    child: Text(
+                      'Skip for now',
+                      style: TextStyle(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 14,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -412,25 +458,26 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   // ════════════════════════════════════════════════════════════════════════════
 
   Widget _buildMethodChooser() {
+    final colorScheme = Theme.of(context).colorScheme;
     final canShowEmail = widget.allowEmailMethod && widget.email.isNotEmpty;
-    final canShowPhone = widget.allowPhoneMethod && widget.phone.isNotEmpty;
+    final canShowPhone = widget.allowPhoneMethod;
 
     if (!canShowEmail && !canShowPhone) {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.green.shade50,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.green.shade200),
+          color: colorScheme.tertiaryContainer.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colorScheme.outlineVariant),
         ),
         child: Row(
           children: [
-            Icon(Icons.verified_user, color: Colors.green.shade700),
+            Icon(Icons.verified_user, color: colorScheme.onTertiaryContainer),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Your available methods are already verified.',
-                style: TextStyle(color: Colors.green.shade800),
+                style: TextStyle(color: colorScheme.onTertiaryContainer),
               ),
             ),
           ],
@@ -455,7 +502,9 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
           _buildMethodCard(
             icon: Icons.phone_android_rounded,
             title: 'Verify via Phone',
-            subtitle: MaskingService.maskPhone(widget.phone),
+            subtitle: widget.phone.isNotEmpty
+                ? MaskingService.maskPhone(widget.phone)
+                : 'Enter and verify your phone number',
             onTap: () {
               setState(() => _selectedMethod = 'phone');
               _sendPhoneVerification();
@@ -471,14 +520,15 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.shade200),
+          color: colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: colorScheme.outlineVariant),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.04),
@@ -492,10 +542,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: _accent.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
+                color: colorScheme.primaryContainer.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: _accent, size: 28),
+              child: Icon(icon, color: colorScheme.onPrimaryContainer, size: 28),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -503,19 +553,19 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Colors.black87)),
+                          color: colorScheme.onSurface)),
                   const SizedBox(height: 4),
                   Text(subtitle,
                       style: TextStyle(
-                          fontSize: 13, color: Colors.grey.shade500)),
+                          fontSize: 13, color: colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
             Icon(Icons.arrow_forward_ios_rounded,
-                size: 16, color: Colors.grey.shade400),
+                size: 16, color: colorScheme.onSurfaceVariant),
           ],
         ),
       ),
@@ -523,30 +573,30 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   }
 
   Widget _buildEmailVerification() {
+    final colorScheme = Theme.of(context).colorScheme;
     if (_isLoading && !_emailSent) {
-      return const Center(child: CircularProgressIndicator(color: _accent));
+      return Center(child: CircularProgressIndicator(color: colorScheme.primary));
     }
 
     return Column(
       children: [
-        // Success indicator
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.green.shade50,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.green.shade200),
+            color: colorScheme.secondaryContainer.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colorScheme.outlineVariant),
           ),
           child: Row(
             children: [
               Icon(Icons.check_circle_outline,
-                  color: Colors.green.shade600, size: 22),
+                  color: colorScheme.onSecondaryContainer, size: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'Verification email sent! Check your inbox.',
                   style: TextStyle(
-                      color: Colors.green.shade700, fontSize: 14),
+                      color: colorScheme.onSecondaryContainer, fontSize: 14),
                 ),
               ),
             ],
@@ -561,9 +611,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
           child: ElevatedButton(
             onPressed: _isLoading ? null : _checkEmailManually,
             style: ElevatedButton.styleFrom(
-              backgroundColor: _accent,
+              backgroundColor: colorScheme.primary,
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                  borderRadius: BorderRadius.circular(16)),
             ),
             child: _isLoading
                 ? const SizedBox(
@@ -584,8 +635,9 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
         // Resend
         TextButton(
           onPressed: _isLoading ? null : _sendEmailVerification,
-          child: const Text('Resend verification email',
-              style: TextStyle(color: _accent, fontWeight: FontWeight.w500)),
+          child: Text('Resend verification email',
+            style: TextStyle(
+              color: colorScheme.primary, fontWeight: FontWeight.w500)),
         ),
 
         // Change method
@@ -599,19 +651,74 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             });
           },
           child: Text('Use a different method',
-              style: TextStyle(color: Colors.grey.shade600)),
+              style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ),
       ],
     );
   }
 
   Widget _buildPhoneVerification() {
+    final colorScheme = Theme.of(context).colorScheme;
     if (_isLoading && !_codeSent) {
-      return const Center(child: CircularProgressIndicator(color: _accent));
+      return Center(child: CircularProgressIndicator(color: colorScheme.primary));
     }
 
     if (!_codeSent) {
-      return const SizedBox.shrink();
+      return Column(
+        children: [
+          TextField(
+            controller: _phoneController,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: 'Phone number',
+              hintText: '+60 123 456 789',
+              filled: true,
+              fillColor: colorScheme.surfaceContainerLowest,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: colorScheme.outlineVariant),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: colorScheme.primary, width: 2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _isLoading ? null : _sendPhoneVerification,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colorScheme.primary,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Text(
+                      'Send verification code',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      );
     }
 
     return Column(
@@ -630,22 +737,22 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
                 textAlign: TextAlign.center,
                 keyboardType: TextInputType.number,
                 maxLength: 1,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
-                    color: Colors.black87),
+                    color: colorScheme.onSurface),
                 decoration: InputDecoration(
                   counterText: '',
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: _accent, width: 2),
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: colorScheme.primary, width: 2),
                   ),
                   filled: true,
-                  fillColor: Colors.grey.shade50,
+                  fillColor: colorScheme.surfaceContainerLowest,
                 ),
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (value) {
@@ -676,9 +783,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
           child: ElevatedButton(
             onPressed: _isLoading ? null : _verifyOtp,
             style: ElevatedButton.styleFrom(
-              backgroundColor: _accent,
+              backgroundColor: colorScheme.primary,
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                  borderRadius: BorderRadius.circular(16)),
             ),
             child: _isLoading
                 ? const SizedBox(
@@ -699,8 +807,9 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
         // Resend
         TextButton(
           onPressed: _isLoading ? null : _sendPhoneVerification,
-          child: const Text('Resend code',
-              style: TextStyle(color: _accent, fontWeight: FontWeight.w500)),
+          child: Text('Resend code',
+            style: TextStyle(
+              color: colorScheme.primary, fontWeight: FontWeight.w500)),
         ),
 
         // Change method
@@ -717,7 +826,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             });
           },
           child: Text('Use a different method',
-              style: TextStyle(color: Colors.grey.shade600)),
+              style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ),
       ],
     );

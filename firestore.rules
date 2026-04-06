@@ -131,17 +131,33 @@ service cloud.firestore {
       //
       // Exception: hostStatus may be set to 'pending' during initial
       // application submission (host_service.createApplication).
-      allow update: if isSignedIn() && request.auth.uid == userId
-        && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['role', 'isHost', 'hostApprovedAt', 'hostApplicationId', 'automatedVerification'])
-        && (
-          // hostStatus not touched at all — normal profile edits
+      //
+      // Role switching is allowed only for the user's own document:
+      // - approved hosts may switch role between host and user
+      // - regular users may only switch role to user
+      allow update: if isSignedIn() && request.auth.uid == userId && (
+        (
           !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['hostStatus'])
-          ||
-          // …or only being set to 'pending' (application submission)
-          request.resource.data.hostStatus == 'pending'
-        );
+              .hasAny(['role', 'isHost', 'hostApprovedAt', 'hostApplicationId', 'automatedVerification'])
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['hostStatus'])
+            || request.resource.data.hostStatus == 'pending'
+          )
+        ) ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['role'])
+          && request.resource.data.role == 'user'
+        ) ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['role'])
+          && request.resource.data.role == 'host'
+          && resource.data.isHost == true
+          && resource.data.hostStatus == 'approved'
+        )
+      );
 
       allow create: if isSignedIn() && request.auth.uid == userId;
 

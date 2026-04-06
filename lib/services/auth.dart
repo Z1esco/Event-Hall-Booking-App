@@ -675,7 +675,8 @@ class AuthMethods {
 
   /// Link a phone credential to the current user account
   Future<bool> linkPhoneCredential(
-      String verificationId, String smsCode) async {
+      String verificationId, String smsCode,
+      {String? phoneNumber}) async {
     try {
       PhoneAuthCredential credential = PhoneAuthProvider.credential(
         verificationId: verificationId,
@@ -685,6 +686,21 @@ class AuthMethods {
       if (user != null) {
         await user.linkWithCredential(credential);
         await syncVerificationStatusToFirestore(reload: true);
+
+        final String phoneToSave = _normalizePhoneForLookup(
+          phoneNumber ?? user.phoneNumber ?? '',
+        );
+        if (phoneToSave.isNotEmpty) {
+          await SharedpreferenceHelper().savePhoneNumber(phoneToSave);
+          await FirebaseFirestore.instance.collection('users').doc(user.uid).set(
+            {
+              'Phone': EncryptionService().encrypt(phoneToSave),
+              'PhoneHash': _phoneLookupHash(phoneToSave),
+            },
+            SetOptions(merge: true),
+          );
+        }
+
         return true;
       }
       return false;

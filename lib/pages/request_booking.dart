@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
@@ -10,6 +12,7 @@ class RequestBookingPage extends StatefulWidget {
   final String hallId;
   final String hallName;
   final String hallImage;
+  final String hallDocId;
   final String hostId;
   final String location;
   final String price;
@@ -21,6 +24,7 @@ class RequestBookingPage extends StatefulWidget {
     required this.hallId,
     required this.hallName,
     required this.hallImage,
+    required this.hallDocId,
     required this.hostId,
     required this.location,
     required this.price,
@@ -43,8 +47,11 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   String? _userEmail;
   String? _userPhone;
   DateTimeRange? _selectedRange;
-  late final Set<String> _bookedDateStrings;
-  late final Set<String> _unavailableDateStrings;
+  List<String> _galleryImages = [];
+  int _currentImageIndex = 0;
+  Set<String> _bookedDateStrings = {};
+  Set<String> _unavailableDateStrings = {};
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _hallSubscription;
   String _selectedEventType = 'Wedding';
   final List<String> _eventTypes = [
     'Wedding',
@@ -62,7 +69,56 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     super.initState();
     _bookedDateStrings = widget.bookedDates.toSet();
     _unavailableDateStrings = widget.unavailableDates.toSet();
+    _galleryImages = widget.hallImage.isNotEmpty ? [widget.hallImage] : [];
     _loadUserData();
+    _listenToHallUpdates();
+  }
+
+  @override
+  void dispose() {
+    _hallSubscription?.cancel();
+    _specialRequestsController.dispose();
+    super.dispose();
+  }
+
+  List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
+    final raw = hallData['images'] ?? hallData['Images'];
+    if (raw is List) {
+      final urls = raw
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (urls.isNotEmpty) return urls;
+    }
+
+    final fallback = (hallData['Image'] ?? hallData['image'])?.toString() ?? '';
+    if (fallback.isNotEmpty) return [fallback];
+    return _galleryImages;
+  }
+
+  void _listenToHallUpdates() {
+    _hallSubscription?.cancel();
+    _hallSubscription = FirebaseFirestore.instance
+        .collection('HallList')
+        .doc(widget.hallDocId)
+        .snapshots()
+        .listen((hallDoc) {
+      if (!hallDoc.exists || !mounted) return;
+
+      final hallData = hallDoc.data() ?? <String, dynamic>{};
+      final gallery = _extractGalleryImages(hallData);
+      final bookedDates = List<String>.from(hallData['bookedDates'] ?? []);
+      final unavailableDates =
+          List<String>.from(hallData['unavailableDates'] ?? []);
+
+      setState(() {
+        _galleryImages = gallery.isNotEmpty ? gallery : _galleryImages;
+        _bookedDateStrings = bookedDates.toSet();
+        _unavailableDateStrings = unavailableDates.toSet();
+      });
+    }, onError: (e) {
+      debugPrint('Error listening for hall updates: $e');
+    });
   }
 
   Future<void> _loadUserData() async {
@@ -98,15 +154,17 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Request Booking'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: colorScheme.surface,
+        foregroundColor: colorScheme.onSurface,
+        iconTheme: IconThemeData(color: colorScheme.onSurface),
+        surfaceTintColor: Colors.transparent,
       ),
       body: _userId == null
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator(color: colorScheme.primary))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Form(
@@ -141,24 +199,73 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   }
 
   Widget _buildHallInfo() {
+    final colorScheme = Theme.of(context).colorScheme;
     return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      color: colorScheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
-            child: Image.network(
-              widget.hallImage,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: SizedBox(
               height: 150,
               width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => Container(
-                height: 150,
-                width: double.infinity,
-                color: Colors.grey.shade200,
-                child: Icon(Icons.broken_image, size: 50, color: Colors.grey.shade400),
-              ),
+              child: _galleryImages.isEmpty
+                  ? Container(
+                      color: colorScheme.surfaceContainerLow,
+                      child: Icon(Icons.broken_image,
+                          size: 50, color: colorScheme.onSurfaceVariant),
+                    )
+                  : Stack(
+                      children: [
+                        PageView.builder(
+                          itemCount: _galleryImages.length,
+                          onPageChanged: (index) {
+                            if (mounted) {
+                              setState(() => _currentImageIndex = index);
+                            }
+                          },
+                          itemBuilder: (context, index) {
+                            return Image.network(
+                              _galleryImages[index],
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) => Container(
+                                color: colorScheme.surfaceContainerLow,
+                                child: Icon(Icons.broken_image,
+                                    size: 50,
+                                    color: colorScheme.onSurfaceVariant),
+                              ),
+                            );
+                          },
+                        ),
+                        if (_galleryImages.length > 1)
+                          Positioned(
+                            bottom: 10,
+                            right: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${_currentImageIndex + 1}/${_galleryImages.length}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
             ),
           ),
           Padding(
@@ -168,28 +275,29 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
               children: [
                 Text(
                   widget.hallName,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Row(
                   children: [
                     Icon(Icons.location_on,
-                        size: 16, color: Colors.grey.shade600),
+                        size: 16, color: colorScheme.primary),
                     const SizedBox(width: 4),
                     Text(widget.location,
-                        style: TextStyle(color: Colors.grey.shade600)),
+                        style: TextStyle(color: colorScheme.onSurfaceVariant)),
                   ],
                 ),
                 const SizedBox(height: 5),
                 Text(
                   'RM ${widget.price}/day',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: colorScheme.primary,
                   ),
                 ),
               ],
@@ -206,9 +314,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey.shade300),
-          borderRadius: BorderRadius.circular(12),
-          color: Colors.grey.shade50,
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(18),
+          color: Theme.of(context).colorScheme.surfaceContainerLowest,
         ),
         child: Row(
           children: [
@@ -225,8 +333,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                 style: TextStyle(
                   fontSize: 16,
                   color: _selectedRange == null
-                      ? Colors.grey.shade600
-                      : Colors.black,
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ),
@@ -285,9 +393,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       decoration: InputDecoration(
         labelText: 'Event Type',
         prefixIcon: const Icon(Icons.event, color: AppColors.primary),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
         filled: true,
-        fillColor: Colors.grey.shade50,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
       ),
       items: _eventTypes
           .map((type) => DropdownMenuItem(value: type, child: Text(type)))
@@ -300,9 +408,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade300),
-        borderRadius: BorderRadius.circular(12),
-        color: Colors.grey.shade50,
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(18),
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,9 +457,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         labelText: 'Special Requests (Optional)',
         hintText: 'Any special requirements...',
         prefixIcon: const Icon(Icons.note, color: AppColors.primary),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
         filled: true,
-        fillColor: Colors.grey.shade50,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
       ),
       maxLines: 3,
     );
@@ -367,8 +475,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
+        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,7 +486,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
               padding: const EdgeInsets.only(bottom: 8.0),
               child: Text(
                 'RM ${pricePerDay.toStringAsFixed(2)} × $days day${days == 1 ? '' : 's'}',
-                style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+                style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
           Row(
@@ -413,8 +521,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         onPressed: _isSubmitting ? null : _submitRequest,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
+          elevation: 0,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         ),
         child: _isSubmitting
             ? const CircularProgressIndicator(color: Colors.white)
@@ -501,9 +610,4 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     }
   }
 
-  @override
-  void dispose() {
-    _specialRequestsController.dispose();
-    super.dispose();
-  }
 }

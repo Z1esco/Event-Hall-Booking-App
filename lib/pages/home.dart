@@ -172,6 +172,22 @@ class _HomeState extends State<Home> {
     }
   }
 
+  List<String> _extractHallImages(Map<String, dynamic> data) {
+    final raw = data['images'] ?? data['Images'];
+    if (raw is List) {
+      final list = raw
+          .whereType<dynamic>()
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (list.isNotEmpty) return list;
+    }
+
+    final fallback = (data['Image'] ?? data['image'])?.toString() ?? '';
+    if (fallback.isNotEmpty) return [fallback];
+    return const [];
+  }
+
   Widget _allHallsWidget() {
     if (_isLoadingHalls && _allHallsData.isEmpty) {
       return const Center(
@@ -227,7 +243,8 @@ class _HomeState extends State<Home> {
         itemCount: displayHalls.length,
         itemBuilder: (context, index) {
           Map<String, dynamic> ds = displayHalls[index];
-          String imageUrl = ds["Image"] as String? ?? "";
+          final imageUrls = _extractHallImages(ds);
+          final imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
 
           String displayDateText = "";
           bool canShowDate = false;
@@ -290,47 +307,65 @@ class _HomeState extends State<Home> {
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(10),
-                              child: (imageUrl.isNotEmpty)
-                                  ? Image.network(
-                                      imageUrl,
-                                      height: 180,
-                                      width: double.infinity,
-                                      fit: BoxFit.cover,
-                                      loadingBuilder: (BuildContext context,
-                                          Widget child,
-                                          ImageChunkEvent? loadingProgress) {
-                                        if (loadingProgress == null) {
-                                          return child;
-                                        }
-                                        return Container(
-                                            height: 180,
-                                            width: double.infinity,
-                                            color: Colors.grey[200],
-                                            child: const Center(
-                                                child:
-                                                    CircularProgressIndicator(
-                                                        strokeWidth: 2.0)));
-                                      },
-                                      errorBuilder:
-                                          (context, error, stackTrace) {
-                                        return Container(
-                                            height: 180,
-                                            width: double.infinity,
-                                            color: Colors.grey[300],
-                                            child: const Center(
-                                                child: Icon(Icons.broken_image,
-                                                    size: 50,
-                                                    color: Colors.grey)));
-                                      },
-                                    )
-                                  : Container(
-                                      height: 180,
-                                      width: double.infinity,
-                                      color: Colors.grey[200],
-                                      child: const Center(
-                                          child: Icon(Icons.image,
-                                              size: 50, color: Colors.grey)),
+                              child: GestureDetector(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => DetailPage(
+                                        detail: ds["Detail"] ?? "No details",
+                                        image: imageUrl,
+                                        name: ds["Name"] ?? "Unnamed Hall",
+                                        price: ds["Price"]?.toString() ?? "N/A",
+                                        date: dateForDetailPage,
+                                        location: ds["Location"] ?? "Unknown location",
+                                        hallDocId: ds["id"]?.toString() ?? "",
+                                      ),
                                     ),
+                                  );
+                                },
+                                child: (imageUrl.isNotEmpty)
+                                    ? Image.network(
+                                        imageUrl,
+                                        height: 180,
+                                        width: double.infinity,
+                                        fit: BoxFit.cover,
+                                        loadingBuilder: (BuildContext context,
+                                            Widget child,
+                                            ImageChunkEvent? loadingProgress) {
+                                          if (loadingProgress == null) {
+                                            return child;
+                                          }
+                                          return Container(
+                                              height: 180,
+                                              width: double.infinity,
+                                              color: Colors.grey[200],
+                                              child: const Center(
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                          strokeWidth: 2.0)));
+                                        },
+                                        errorBuilder:
+                                            (context, error, stackTrace) {
+                                          return Container(
+                                              height: 180,
+                                              width: double.infinity,
+                                              color: Colors.grey[300],
+                                              child: const Center(
+                                                  child: Icon(Icons.broken_image,
+                                                      size: 50,
+                                                      color: Colors.grey)));
+                                        },
+                                      )
+                                    : Container(
+                                        height: 180,
+                                        width: double.infinity,
+                                        color: Colors.grey[200],
+                                        child: const Center(
+                                            child: Icon(Icons.image,
+                                                size: 50, color: Colors.grey)),
+                                      ),
+                              ),
                             ),
                             if (canShowDate && displayDateText.isNotEmpty)
                               Positioned(
@@ -414,6 +449,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
+    final colorScheme = Theme.of(context).colorScheme;
 
     bool isAppStillLoading = _isLoadingLocation ||
         _isLoadingUserDetails ||
@@ -440,9 +476,9 @@ class _HomeState extends State<Home> {
         decoration: const BoxDecoration(
             gradient: LinearGradient(
                 colors: [
-                  AppColors.gradientTop,
-                  AppColors.surfaceMuted,
-                  AppColors.surface,
+                  Color(0xFFFBFAF8),
+                  Color(0xFFF3F0EC),
+                  Color(0xFFEDE9E4),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight)),
@@ -461,16 +497,16 @@ class _HomeState extends State<Home> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.location_on_outlined,
-                                color: Colors.black87),
+                            Icon(Icons.location_on_outlined,
+                              color: colorScheme.primary),
                             const SizedBox(width: 5.0),
                             Flexible(
                               child: Text(
                                 _isLoadingLocation
                                     ? "Locating..."
                                     : (_currentCity ?? "N/A"),
-                                style: const TextStyle(
-                                    color: Colors.black87,
+                              style: TextStyle(
+                                color: colorScheme.onSurface,
                                     fontSize: 18.0,
                                     fontWeight: FontWeight.w500),
                                 overflow: TextOverflow.ellipsis,
@@ -485,8 +521,8 @@ class _HomeState extends State<Home> {
               const SizedBox(height: 25.0),
               Text(
                 "Hello, ${_isLoadingUserDetails ? "" : (_currentUser?.displayName?.split(' ').first ?? _displayNameFromSharedPref?.split(' ').first ?? "Guest")}",
-                style: const TextStyle(
-                    color: Colors.black,
+                style: TextStyle(
+                    color: colorScheme.onSurface,
                     fontSize: 32.0,
                     fontWeight: FontWeight.bold),
               ),
@@ -496,44 +532,44 @@ class _HomeState extends State<Home> {
               TextField(
                 controller: _searchController,
                 cursorColor: AppColors.primary,
-                style: const TextStyle(
-                  color: AppColors.primary,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 15,
                 ),
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: colorScheme.surfaceContainerLowest,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 18,
                     vertical: 14,
                   ),
                   prefixIcon: Icon(
                     Icons.search_rounded,
-                    color: AppColors.textSecondary,
+                    color: colorScheme.primary,
                     size: 22,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(24),
                     borderSide: BorderSide(
-                      color: AppColors.border.withValues(alpha: 0.65),
+                      color: colorScheme.outlineVariant,
                     ),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(24),
                     borderSide: BorderSide(
-                      color: AppColors.border.withValues(alpha: 0.5),
+                      color: colorScheme.outlineVariant,
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(24),
                     borderSide: const BorderSide(
                       color: AppColors.primary,
-                      width: 1.2,
+                      width: 2,
                     ),
                   ),
                   hintText: "Search halls, locations, categories...",
                   hintStyle: TextStyle(
-                    color: AppColors.textSecondary.withValues(alpha: 0.75),
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 15,
                   ),
                 ),
@@ -634,11 +670,15 @@ class _HomeState extends State<Home> {
         },
         child: Material(
           clipBehavior: Clip.antiAlias,
-          elevation: 2.0,
-          borderRadius: BorderRadius.circular(12),
-          color: Colors.white,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -677,7 +717,8 @@ class _HomeState extends State<Home> {
     String name = data["Name"] ?? "Unnamed Hall";
     String price = data["Price"]?.toString() ?? "N/A";
     String location = data["Location"] ?? "Unknown";
-    String imageUrl = data["Image"] as String? ?? "";
+    final imageUrls = _extractHallImages(data);
+    final imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
     String detail = data["Detail"] ?? "No details";
 
     String dateForDetailPage = "";
@@ -707,50 +748,72 @@ class _HomeState extends State<Home> {
                       )));
         },
         child: Material(
-          elevation: 2.0,
-          borderRadius: BorderRadius.circular(12.0),
-          color: Colors.white,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(20.0),
+          ),
           child: Container(
-            padding: const EdgeInsets.all(10.0),
+            padding: const EdgeInsets.all(12.0),
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8.0),
-                  child: (imageUrl.isNotEmpty)
-                      ? Image.network(
-                          imageUrl,
-                          height: 75,
-                          width: 75,
-                          fit: BoxFit.cover,
-                          loadingBuilder: (BuildContext context, Widget child,
-                              ImageChunkEvent? loadingProgress) {
-                            if (loadingProgress == null) return child;
-                            return Container(
-                                height: 75,
-                                width: 75,
-                                color: Colors.grey[200],
-                                child: const Center(
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2.0)));
-                          },
-                          errorBuilder: (context, error, stackTrace) {
-                            return Container(
-                                height: 75,
-                                width: 75,
-                                color: Colors.grey[300],
-                                child: const Center(
-                                    child: Icon(Icons.broken_image,
-                                        size: 24, color: Colors.grey)));
-                          },
-                        )
-                      : Container(
-                          height: 75,
-                          width: 75,
-                          color: Colors.grey[200],
-                          child: const Center(
-                              child: Icon(Icons.image,
-                                  size: 24, color: Colors.grey)),
+                  borderRadius: BorderRadius.circular(14.0),
+                  child: GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => DetailPage(
+                            detail: detail,
+                            image: imageUrl,
+                            name: name,
+                            price: price,
+                            date: dateForDetailPage,
+                            location: location,
+                            hallDocId: data["id"]?.toString() ?? "",
+                          ),
                         ),
+                      );
+                    },
+                    child: (imageUrl.isNotEmpty)
+                        ? Image.network(
+                            imageUrl,
+                            height: 75,
+                            width: 75,
+                            fit: BoxFit.cover,
+                            loadingBuilder: (BuildContext context, Widget child,
+                                ImageChunkEvent? loadingProgress) {
+                              if (loadingProgress == null) return child;
+                              return Container(
+                                  height: 75,
+                                  width: 75,
+                                  color: Colors.grey[200],
+                                  child: const Center(
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2.0)));
+                            },
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                  height: 75,
+                                  width: 75,
+                                  color: Colors.grey[300],
+                                  child: const Center(
+                                      child: Icon(Icons.broken_image,
+                                          size: 24, color: Colors.grey)));
+                            },
+                          )
+                        : Container(
+                            height: 75,
+                            width: 75,
+                            color: Colors.grey[200],
+                            child: const Center(
+                                child: Icon(Icons.image,
+                                    size: 24, color: Colors.grey)),
+                          ),
+                  ),
                 ),
                 const SizedBox(width: 15.0),
                 Expanded(
@@ -762,7 +825,7 @@ class _HomeState extends State<Home> {
                         name,
                         style: const TextStyle(
                             color: Colors.black87,
-                            fontSize: 18.0,
+                            fontSize: 17.0,
                             fontWeight: FontWeight.bold),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,

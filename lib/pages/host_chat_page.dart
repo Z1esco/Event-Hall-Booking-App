@@ -1,6 +1,5 @@
 import 'package:eventbookingapp/models/host_conversation.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -118,29 +117,31 @@ class _HostChatPageState extends State<HostChatPage> {
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: AppColors.surfaceMuted,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         elevation: 0,
-        foregroundColor: AppColors.primary,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: colorScheme.onSurface,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               widget.threadTitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
               ),
             ),
             Text(
               widget.threadSubtitle,
               style: TextStyle(
                 fontSize: 13,
-                color: Colors.grey.shade600,
+                color: colorScheme.onSurfaceVariant,
                 fontWeight: FontWeight.w400,
               ),
             ),
@@ -166,7 +167,7 @@ class _HostChatPageState extends State<HostChatPage> {
                         archived
                             ? Icons.unarchive_outlined
                             : Icons.archive_outlined,
-                        color: Colors.black54,
+                        color: colorScheme.onSurfaceVariant,
                         size: 22,
                       ),
               );
@@ -192,8 +193,8 @@ class _HostChatPageState extends State<HostChatPage> {
                   );
                 }
                 if (!snapshot.hasData) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
+                  return Center(
+                    child: CircularProgressIndicator(color: colorScheme.primary),
                   );
                 }
                 final messages = snapshot.data!;
@@ -205,7 +206,7 @@ class _HostChatPageState extends State<HostChatPage> {
                         'No messages yet.\nAsk about availability, capacity, or anything else.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.grey.shade700,
+                          color: colorScheme.onSurfaceVariant,
                           height: 1.4,
                         ),
                       ),
@@ -237,13 +238,16 @@ class _HostChatPageState extends State<HostChatPage> {
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: mine ? AppColors.primary : Colors.white,
+                          color: mine ? colorScheme.primary : colorScheme.surfaceContainerLowest,
                           borderRadius: BorderRadius.only(
                             topLeft: const Radius.circular(16),
                             topRight: const Radius.circular(16),
                             bottomLeft: Radius.circular(mine ? 16 : 4),
                             bottomRight: Radius.circular(mine ? 4 : 16),
                           ),
+                          border: mine
+                              ? null
+                              : Border.all(color: colorScheme.outlineVariant),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.06),
@@ -258,7 +262,7 @@ class _HostChatPageState extends State<HostChatPage> {
                             Text(
                               m.text,
                               style: TextStyle(
-                                color: mine ? Colors.white : Colors.black87,
+                                color: mine ? colorScheme.onPrimary : colorScheme.onSurface,
                                 fontSize: 15,
                                 height: 1.35,
                               ),
@@ -270,8 +274,8 @@ class _HostChatPageState extends State<HostChatPage> {
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: mine
-                                      ? Colors.white70
-                                      : Colors.grey.shade600,
+                                      ? colorScheme.onPrimary.withValues(alpha: 0.78)
+                                      : colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ],
@@ -292,7 +296,8 @@ class _HostChatPageState extends State<HostChatPage> {
               8 + MediaQuery.of(context).padding.bottom,
             ),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: colorScheme.surfaceContainerLowest,
+              border: Border(top: BorderSide(color: colorScheme.outlineVariant)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.06),
@@ -313,7 +318,7 @@ class _HostChatPageState extends State<HostChatPage> {
                     decoration: InputDecoration(
                       hintText: 'Message your host…',
                       filled: true,
-                      fillColor: AppColors.surfaceMuted,
+                      fillColor: colorScheme.surfaceContainerLow,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
                         borderSide: BorderSide.none,
@@ -329,8 +334,8 @@ class _HostChatPageState extends State<HostChatPage> {
                 const SizedBox(width: 8),
                 IconButton(
                   style: IconButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
                   ),
                   onPressed: _sending ? null : _send,
                   icon: _sending

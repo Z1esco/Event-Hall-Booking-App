@@ -18,6 +18,97 @@ class _CategoriesEventState extends State<CategoriesEvent> {
   // Initialize with a typed, empty stream for better null safety and StreamBuilder happiness
   Stream<QuerySnapshot<Map<String, dynamic>>> _hallStream = Stream.empty();
 
+  List<String> _extractHallImages(Map<String, dynamic> data) {
+    final raw = data['images'] ?? data['Images'];
+    if (raw is List) {
+      final list = raw
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (list.isNotEmpty) return list;
+    }
+
+    final fallback = (data['Image'] ?? data['image'])?.toString() ?? '';
+    if (fallback.isNotEmpty) return [fallback];
+    return const [];
+  }
+
+  Future<void> _openImageGallery(
+    List<String> imageUrls, {
+    int initialIndex = 0,
+  }) async {
+    if (imageUrls.isEmpty) return;
+
+    int currentIndex = initialIndex.clamp(0, imageUrls.length - 1);
+    final controller = PageController(initialPage: currentIndex);
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Dialog(
+              insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
+              backgroundColor: Colors.black,
+              child: AspectRatio(
+                aspectRatio: 0.8,
+                child: Stack(
+                  children: [
+                    PageView.builder(
+                      controller: controller,
+                      itemCount: imageUrls.length,
+                      onPageChanged: (index) {
+                        setModalState(() => currentIndex = index);
+                      },
+                      itemBuilder: (_, index) {
+                        return InteractiveViewer(
+                          child: Image.network(
+                            imageUrls[index],
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(Icons.broken_image,
+                                  color: Colors.white70, size: 48),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: IconButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(Icons.close, color: Colors.white),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 14,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${currentIndex + 1}/${imageUrls.length}',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -68,8 +159,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
     final String dateString = data['Date'] as String? ??
         ''; // Assuming 'Date' is for availability or an event
     final String detail = data['Detail'] as String? ?? 'No Details';
-    final String? imageUrl =
-        data['Image'] as String?; // Or 'ImageUrl' if you renamed
+    final imageUrls = _extractHallImages(data);
+    final String imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
 
     String formattedDate = 'Date N/A';
     bool hasPassed =
@@ -106,8 +197,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
               // And that the field names like 'Image' are correct
               date: dateString, // Pass the original string or formattedDate
               detail: detail,
-              image: imageUrl ??
-                  "images/event.jpg", // Pass actual image URL or a placeholder
+                image: imageUrl,
               location: location,
               name: name,
               price: price,
@@ -119,14 +209,14 @@ class _CategoriesEventState extends State<CategoriesEvent> {
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
+          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
           boxShadow: [
             BoxShadow(
-              color: Colors.grey.withValues(alpha: 0.15),
-              spreadRadius: 1,
-              blurRadius: 6,
-              offset: const Offset(0, 3),
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -137,46 +227,48 @@ class _CategoriesEventState extends State<CategoriesEvent> {
               children: [
                 ClipRRect(
                   borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(15),
-                    topRight: Radius.circular(15),
+                    topLeft: Radius.circular(24),
+                    topRight: Radius.circular(24),
                   ),
-                  child: (imageUrl != null && imageUrl.isNotEmpty)
-                      ? Image.network(
-                          imageUrl,
-                          height: 200,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Image.asset(
-                            "images/event.jpg", // Local placeholder
+                  child: GestureDetector(
+                    onTap: () => _openImageGallery(imageUrls),
+                    child: (imageUrl.isNotEmpty)
+                        ? Image.network(
+                            imageUrl,
+                            height: 200,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Image.asset(
+                              "images/event.jpg",
+                              height: 200,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                            loadingBuilder: (context, child, loadingProgress) {
+                              if (loadingProgress == null) return child;
+                              return SizedBox(
+                                height: 200,
+                                width: double.infinity,
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    value: loadingProgress.expectedTotalBytes !=
+                                            null
+                                        ? loadingProgress.cumulativeBytesLoaded /
+                                            loadingProgress.expectedTotalBytes!
+                                        : null,
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                        : Image.asset(
+                            "images/event.jpg",
                             height: 200,
                             width: double.infinity,
                             fit: BoxFit.cover,
                           ),
-                          loadingBuilder: (context, child, loadingProgress) {
-                            if (loadingProgress == null) return child;
-                            return SizedBox(
-                              height: 200,
-                              width: double.infinity,
-                              child: Center(
-                                child: CircularProgressIndicator(
-                                  value: loadingProgress.expectedTotalBytes !=
-                                          null
-                                      ? loadingProgress.cumulativeBytesLoaded /
-                                          loadingProgress.expectedTotalBytes!
-                                      : null,
-                                ),
-                              ),
-                            );
-                          },
-                        )
-                      : Image.asset(
-                          // Fallback if imageUrl is null or empty
-                          "images/event.jpg", // Local placeholder
-                          height: 200,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
+                  ),
                 ),
                 // Only show date overlay if date is relevant and available
                 if (dateString.isNotEmpty)
@@ -187,13 +279,13 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8.0, vertical: 4.0),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(8),
+                        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         formattedDate,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onPrimaryContainer,
                           fontSize: 16.0,
                           fontWeight: FontWeight.bold,
                         ),
@@ -209,8 +301,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                 children: [
                   Text(
                     name,
-                    style: const TextStyle(
-                      color: Colors.black87,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 22.0,
                       fontWeight: FontWeight.bold,
                     ),
@@ -221,13 +313,13 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                   Row(
                     children: [
                       const Icon(Icons.location_on_outlined,
-                          color: Colors.blueAccent, size: 18),
+                          color: AppColors.primary, size: 18),
                       const SizedBox(width: 5.0),
                       Expanded(
                         child: Text(
                           location,
                           style: TextStyle(
-                            color: Colors.grey[700],
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 16.0,
                           ),
                           maxLines: 1,
@@ -239,8 +331,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                   const SizedBox(height: 8.0),
                   Text(
                     "RM $price",
-                    style: const TextStyle(
-                      color: AppColors.primary,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
                       fontSize: 20.0,
                       fontWeight: FontWeight.bold,
                     ),
@@ -260,18 +352,22 @@ class _CategoriesEventState extends State<CategoriesEvent> {
       builder: (context,
           AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return Center(
+              child: CircularProgressIndicator(
+                  color: Theme.of(context).colorScheme.primary));
         }
         if (snapshot.hasError) {
           return Center(child: Text("Error: ${snapshot.error}"));
         }
         if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
               padding: EdgeInsets.all(16.0),
               child: Text(
                 "No halls found in this category.",
-                style: TextStyle(fontSize: 18.0, color: Colors.grey),
+                style: TextStyle(
+                    fontSize: 18.0,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -295,14 +391,15 @@ class _CategoriesEventState extends State<CategoriesEvent> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              AppColors.gradientTop,
-              AppColors.surfaceMuted,
-              AppColors.surface,
+              Color(0xFFF7F7F4),
+              Color(0xFFF1EEE7),
+              Color(0xFFEAE7DE),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -320,6 +417,10 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                     IconButton(
                       // Use IconButton for better semantics and touch area
                       icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                      style: IconButton.styleFrom(
+                        backgroundColor: colorScheme.surfaceContainerLowest,
+                        foregroundColor: colorScheme.onSurface,
+                      ),
                       onPressed: () {
                         Navigator.pop(context);
                       },
@@ -329,10 +430,9 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                         widget
                             .eventcategory, // Consider renaming to widget.hallCategory
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.black87,
-                          fontSize:
-                              24.0, // Slightly reduced for balance with back button
+                        style: TextStyle(
+                          color: colorScheme.onSurface,
+                          fontSize: 24.0,
                           fontWeight: FontWeight.bold,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -352,7 +452,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                     topLeft: Radius.circular(30),
                     topRight: Radius.circular(30),
                   ),
-                  color: Colors.white,
+                  color: Color(0xFFFDFCF9),
                 ),
                 child: _buildAllHallsList(), // Use the refactored list builder
               ),

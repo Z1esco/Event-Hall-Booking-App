@@ -1,5 +1,4 @@
 import 'package:eventbookingapp/pages/apply_host.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -14,8 +13,6 @@ class ProfileHostPage extends StatefulWidget {
 }
 
 class _ProfileHostPageState extends State<ProfileHostPage> {
-  static const Color _bgColor = AppColors.surfaceMuted;
-
   Future<Map<String, dynamic>?>? _hostStatusFuture;
 
   @override
@@ -33,16 +30,18 @@ class _ProfileHostPageState extends State<ProfileHostPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         elevation: 0,
-        foregroundColor: AppColors.primary,
-        title: const Text(
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: colorScheme.onSurface,
+        title: Text(
           'Become a host',
           style: TextStyle(
-            color: Colors.black87,
+            color: colorScheme.onSurface,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),

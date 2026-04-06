@@ -855,26 +855,30 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     if (_userId == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: _accent)),
+      return Scaffold(
+        backgroundColor: colorScheme.surface,
+        body: Center(child: CircularProgressIndicator(color: colorScheme.primary)),
       );
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
+        backgroundColor: colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: colorScheme.onSurface,
         title: Text(
           _stepTitle,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: colorScheme.onSurface,
             fontWeight: FontWeight.w700,
           ),
         ),
-        backgroundColor: _accent,
-        foregroundColor: Colors.white,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: Icon(Icons.arrow_back, color: colorScheme.onSurface),
           onPressed: _goBack,
         ),
       ),
@@ -887,15 +891,15 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
               children: [
                 LinearProgressIndicator(
                   value: (_step + 1) / (_lastStep + 1),
-                  backgroundColor: Colors.grey.shade200,
-                  color: _accent,
+                  backgroundColor: colorScheme.surfaceContainerHighest,
+                  color: colorScheme.primary,
                   minHeight: 4,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'Step ${_step + 1} of ${_lastStep + 1}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -1501,6 +1505,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   }
 
   Widget _buildBottomBar() {
+    final colorScheme = Theme.of(context).colorScheme;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -1509,6 +1514,10 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
             if (_step > 0)
               OutlinedButton(
                 onPressed: _submitting ? null : () => setState(() => _step--),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colorScheme.onSurface,
+                  side: BorderSide(color: colorScheme.outlineVariant),
+                ),
                 child: const Text('Back'),
               ),
             if (_step > 0) const SizedBox(width: 12),
@@ -1516,19 +1525,20 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
               child: ElevatedButton(
                 onPressed: _submitting ? null : _goNext,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _accent,
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
                 child: _submitting
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 22,
                         width: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: colorScheme.onPrimary,
                         ),
                       )
                     : Text(
@@ -1536,7 +1546,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
                         ),
                       ),
               ),
@@ -1547,21 +1556,25 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     );
   }
 
-  Widget _section(String t) => Text(
-        t,
-        style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.bold,
-          color: _accent,
-        ),
-      );
+  Widget _section(String t) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Text(
+      t,
+      style: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.bold,
+        color: colorScheme.onSurface,
+      ),
+    );
+  }
 
   InputDecoration _inputDec(String label) {
+    final colorScheme = Theme.of(context).colorScheme;
     return InputDecoration(
       labelText: label,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
       filled: true,
-      fillColor: Colors.grey.shade50,
+      fillColor: colorScheme.surfaceContainerLowest,
     );
   }
 
@@ -1574,6 +1587,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     TextInputType? keyboard,
     bool required = true,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
@@ -1582,7 +1596,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         keyboardType: keyboard,
         decoration: _inputDec(label).copyWith(
           hintText: hint,
-          prefixIcon: Icon(icon, color: _accent),
+          prefixIcon: Icon(icon, color: colorScheme.primary),
         ),
       ),
     );

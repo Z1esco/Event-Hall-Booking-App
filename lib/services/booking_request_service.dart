@@ -126,15 +126,17 @@ class BookingRequestService {
     return _firestore
         .collection('BookingRequests')
         .where('userId', isEqualTo: userId)
-        .orderBy('requestedAt', descending: true)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
+      final requests = snapshot.docs.map((doc) {
         BookingRequest request = BookingRequest.fromMap(doc.data(), doc.id);
 
         // Decrypt for user view
         return request.copyWith();
       }).toList();
+
+      requests.sort((a, b) => b.requestedAt.compareTo(a.requestedAt));
+      return requests;
     });
   }
 
@@ -143,10 +145,9 @@ class BookingRequestService {
     return _firestore
         .collection('BookingRequests')
         .where('hostId', isEqualTo: hostId)
-        .orderBy('requestedAt', descending: true)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
+      final requests = snapshot.docs.map((doc) {
         BookingRequest request = BookingRequest.fromMap(doc.data(), doc.id);
 
         // Decrypt for host view
@@ -178,6 +179,9 @@ class BookingRequestService {
           completedAt: request.completedAt,
         );
       }).toList();
+
+      requests.sort((a, b) => b.requestedAt.compareTo(a.requestedAt));
+      return requests;
     });
   }
 

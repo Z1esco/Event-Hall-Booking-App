@@ -1,15 +1,22 @@
 import 'dart:io';
 
+import 'package:eventbookingapp/models/user_role.dart';
 import 'package:eventbookingapp/pages/profile/profile_common.dart';
 import 'package:eventbookingapp/pages/profile/profile_host.dart';
 import 'package:eventbookingapp/pages/profile/profile_login_security.dart';
 import 'package:eventbookingapp/pages/profile/profile_notifications.dart';
 import 'package:eventbookingapp/pages/profile/profile_personal_info.dart';
 import 'package:eventbookingapp/pages/profile/profile_privacy.dart';
+import 'package:eventbookingapp/host/booking_requests.dart';
+import 'package:eventbookingapp/host/host_availability_calendar.dart';
+import 'package:eventbookingapp/host/host_inbox_page.dart';
+import 'package:eventbookingapp/host/my_halls.dart';
+import 'package:eventbookingapp/pages/role_switch_transition.dart';
 import 'package:eventbookingapp/pages/signup.dart';
 import 'package:eventbookingapp/services/auth.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
@@ -31,11 +38,17 @@ class _ProfileState extends State<Profile> {
   int _verificationLevel = 0;
   File? _selectedImageFile;
   final ImagePicker _picker = ImagePicker();
+  final RoleService _roleService = RoleService();
 
   bool _isUploading = false;
   bool _isLoadingProfile = true;
+  UserRoleData? _roleData;
+  UserRole? _currentRole;
+  bool _isSwitching = false;
 
-  static const Color _bgColor = AppColors.surfaceMuted;
+  bool get _isApprovedHostAccount {
+    return _roleData?.isHost == true && _roleData?.hostStatus == 'approved';
+  }
 
   @override
   void initState() {
@@ -97,7 +110,84 @@ class _ProfileState extends State<Profile> {
       _profileName = firebaseUser.displayName;
     }
 
+    // Load user's current role
+    if (_userId != null) {
+      try {
+        final roleData = await _roleService.getUserRole(_userId!);
+        if (mounted) {
+          setState(() {
+            _roleData = roleData;
+            _currentRole = roleData?.role;
+          });
+        }
+      } catch (e) {
+        debugPrint('Error loading user role: $e');
+      }
+    }
+
     if (mounted) setState(() => _isLoadingProfile = false);
+  }
+
+  Future<void> _switchToHost() async {
+    if (_userId == null) return;
+    
+    setState(() => _isSwitching = true);
+    try {
+      await _roleService.switchToHostRole(_userId!);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Switched to host mode. Reloading...')),
+        );
+        
+        // Show the branded switch animation before reloading the app shell.
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => const RoleSwitchTransitionPage(),
+          ),
+          (Route<dynamic> route) => false,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to switch to host: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSwitching = false);
+    }
+  }
+
+  Future<void> _switchToUser() async {
+    if (_userId == null) return;
+    
+    setState(() => _isSwitching = true);
+    try {
+      await _roleService.switchToUserRole(_userId!);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Switched to user mode. Reloading...')),
+        );
+        
+        // Show the branded switch animation before reloading the app shell.
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => const RoleSwitchTransitionPage(),
+          ),
+          (Route<dynamic> route) => false,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to switch to user: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSwitching = false);
+    }
   }
 
   Future<void> _afterSubPage() async {
@@ -254,7 +344,114 @@ class _ProfileState extends State<Profile> {
     if (mounted) await _afterSubPage();
   }
 
+  Future<void> _openSettingsSheet() async {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.78,
+            minChildSize: 0.45,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (context, controller) {
+              return SingleChildScrollView(
+                controller: controller,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Settings',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.pop(sheetContext),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ProfileSectionCard(
+                        title: 'Account',
+                        icon: Icons.person_outline_rounded,
+                        children: [
+                          _buildMenuTile(
+                            'Personal information',
+                            Icons.person_outline_rounded,
+                            () async {
+                              Navigator.pop(sheetContext);
+                              await _openPersonalInfo();
+                            },
+                          ),
+                          const ProfileListDivider(),
+                          _buildMenuTile(
+                            'Login & security',
+                            Icons.shield_outlined,
+                            () async {
+                              Navigator.pop(sheetContext);
+                              await _pushSubpage(const ProfileLoginSecurityPage());
+                            },
+                          ),
+                          const ProfileListDivider(),
+                          _buildMenuTile(
+                            'Privacy & sharing',
+                            Icons.lock_outline_rounded,
+                            () async {
+                              Navigator.pop(sheetContext);
+                              await _pushSubpage(const ProfilePrivacyPage());
+                            },
+                          ),
+                          const ProfileListDivider(),
+                          _buildMenuTile(
+                            'Notifications',
+                            Icons.notifications_none_rounded,
+                            () async {
+                              Navigator.pop(sheetContext);
+                              await _pushSubpage(const ProfileNotificationsPage());
+                            },
+                          ),
+                          const ProfileListDivider(),
+                          _buildMenuTile(
+                            'Logout',
+                            Icons.logout_rounded,
+                            () async {
+                              Navigator.pop(sheetContext);
+                              await _handleLogout();
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildMenuTile(String title, IconData icon, VoidCallback onTap) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -263,7 +460,7 @@ class _ProfileState extends State<Profile> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Row(
             children: [
-              Icon(icon, size: 22, color: AppColors.primary),
+              Icon(icon, size: 22, color: colorScheme.primary),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -277,7 +474,7 @@ class _ProfileState extends State<Profile> {
               ),
               Icon(
                 Icons.chevron_right_rounded,
-                color: Colors.grey.shade400,
+                color: colorScheme.onSurfaceVariant,
                 size: 22,
               ),
             ],
@@ -288,11 +485,13 @@ class _ProfileState extends State<Profile> {
   }
 
   Widget _buildAccountMenu() {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colorScheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -333,11 +532,52 @@ class _ProfileState extends State<Profile> {
 
   /// Main profile strip: avatar, name, chevron — tap opens personal info.
   Widget _buildProfileHeader() {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isHostAccount = _currentRole == UserRole.host;
+
+    if (isHostAccount) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+        child: Column(
+          children: [
+            GestureDetector(
+              onTap: () => _showImagePickerOptions(context),
+              child: CircleAvatar(
+                radius: 54,
+                backgroundColor: colorScheme.surfaceContainerHigh,
+                backgroundImage: _selectedImageFile != null
+                    ? FileImage(_selectedImageFile!)
+                    : (_profileImageUrl != null && _profileImageUrl!.isNotEmpty
+                        ? NetworkImage(_profileImageUrl!)
+                        : null) as ImageProvider?,
+                child: (_selectedImageFile == null &&
+                        (_profileImageUrl == null || _profileImageUrl!.isEmpty))
+                    ? Icon(Icons.person,
+                        size: 52, color: colorScheme.onSurfaceVariant)
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Host',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: colorScheme.onSurface,
+                letterSpacing: -0.2,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colorScheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -362,7 +602,7 @@ class _ProfileState extends State<Profile> {
                       children: [
                         CircleAvatar(
                           radius: 36,
-                          backgroundColor: Colors.grey.shade200,
+                          backgroundColor: colorScheme.surfaceContainerHigh,
                           backgroundImage: _selectedImageFile != null
                               ? FileImage(_selectedImageFile!)
                               : (_profileImageUrl != null &&
@@ -373,7 +613,7 @@ class _ProfileState extends State<Profile> {
                                   (_profileImageUrl == null ||
                                       _profileImageUrl!.isEmpty))
                               ? Icon(Icons.person,
-                                  size: 40, color: Colors.grey.shade400)
+                                  size: 40, color: colorScheme.onSurfaceVariant)
                               : null,
                         ),
                         Positioned(
@@ -382,12 +622,12 @@ class _ProfileState extends State<Profile> {
                           child: Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: AppColors.primary,
+                              color: colorScheme.primary,
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
+                              border: Border.all(color: colorScheme.surface, width: 2),
                             ),
-                            child: const Icon(Icons.edit,
-                                size: 14, color: Colors.white),
+                            child: Icon(Icons.edit,
+                                size: 14, color: colorScheme.onPrimary),
                           ),
                         ),
                       ],
@@ -403,10 +643,10 @@ class _ProfileState extends State<Profile> {
                             Expanded(
                               child: Text(
                                 _profileName ?? 'Guest',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.black87,
+                                  color: colorScheme.onSurface,
                                   letterSpacing: -0.4,
                                 ),
                                 maxLines: 1,
@@ -425,10 +665,10 @@ class _ProfileState extends State<Profile> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Guest',
+                          _isApprovedHostAccount ? 'Host' : 'User',
                           style: TextStyle(
                             fontSize: 14,
-                            color: Colors.grey.shade600,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -437,7 +677,7 @@ class _ProfileState extends State<Profile> {
                   Icon(
                     Icons.chevron_right_rounded,
                     size: 22,
-                    color: Colors.grey.shade400,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
@@ -458,16 +698,17 @@ class _ProfileState extends State<Profile> {
   }
 
   Widget _buildProfileStat(String value, String label) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: Colors.black87,
+              color: colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 2),
@@ -475,7 +716,7 @@ class _ProfileState extends State<Profile> {
             label,
             style: TextStyle(
               fontSize: 12.5,
-              color: Colors.grey.shade600,
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -506,33 +747,85 @@ class _ProfileState extends State<Profile> {
     );
   }
 
+  Widget _buildHostQuickActions() {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Host account',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildMenuTile(
+            'My halls',
+            Icons.home_work_outlined,
+            () => _pushSubpage(const MyHalls()),
+          ),
+          const ProfileListDivider(),
+          _buildMenuTile(
+            'Booking requests',
+            Icons.request_page_outlined,
+            () => _pushSubpage(const HostBookingRequests()),
+          ),
+          const ProfileListDivider(),
+          _buildMenuTile(
+            'Availability calendar',
+            Icons.calendar_today_rounded,
+            () => _pushSubpage(const HostAvailabilityCalendar()),
+          ),
+          const ProfileListDivider(),
+          _buildMenuTile(
+            'Messages',
+            Icons.chat_bubble_outline_rounded,
+            () => _pushSubpage(const HostInboxPage()),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildComingSoonCard({
     required String title,
     required IconData icon,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: AppColors.primary, size: 18),
+              Icon(icon, color: colorScheme.primary, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: Colors.black87,
+                    color: colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -542,13 +835,13 @@ class _ProfileState extends State<Profile> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
+              color: colorScheme.primaryContainer.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(999),
             ),
-            child: const Text(
+            child: Text(
               'Coming soon',
               style: TextStyle(
-                color: AppColors.primary,
+                color: colorScheme.onPrimaryContainer,
                 fontWeight: FontWeight.w700,
                 fontSize: 12,
               ),
@@ -560,11 +853,17 @@ class _ProfileState extends State<Profile> {
   }
 
   Widget _buildBecomeHostCard() {
+    if (_currentRole == UserRole.host || _isApprovedHostAccount) {
+      return const SizedBox.shrink();
+    }
+
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colorScheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -582,12 +881,12 @@ class _ProfileState extends State<Profile> {
               width: 60,
               height: 60,
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(16),
+                color: colorScheme.primaryContainer.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(18),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.storefront_outlined,
-                color: AppColors.primary,
+                color: colorScheme.onPrimaryContainer,
                 size: 32,
               ),
             ),
@@ -609,7 +908,7 @@ class _ProfileState extends State<Profile> {
                     'It’s easy to start hosting halls and earn extra income.',
                     style: TextStyle(
                       fontSize: 13,
-                      color: Colors.grey.shade600,
+                      color: colorScheme.onSurfaceVariant,
                       height: 1.3,
                     ),
                   ),
@@ -620,8 +919,9 @@ class _ProfileState extends State<Profile> {
             ElevatedButton(
               onPressed: () => _pushSubpage(const ProfileHostPage()),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
+                backgroundColor: colorScheme.primary,
+                foregroundColor: colorScheme.onPrimary,
+                elevation: 0,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 shape: RoundedRectangleBorder(
@@ -642,32 +942,104 @@ class _ProfileState extends State<Profile> {
     );
   }
 
+  Widget _buildRoleSwitcher() {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    final isHost = _currentRole == UserRole.host;
+    final showSwitchToHost = _isApprovedHostAccount && !isHost;
+
+    if (!isHost && !showSwitchToHost) {
+      return const SizedBox.shrink();
+    }
+
+    final buttonLabel = isHost ? 'Switch to User' : 'Switch to Host';
+    final buttonIcon = isHost ? Icons.person : Icons.storefront;
+    final onPressed = isHost ? _switchToUser : _switchToHost;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme.primary.withValues(alpha: 0.12),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _isSwitching ? null : onPressed,
+          borderRadius: BorderRadius.circular(999),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  buttonIcon,
+                  color: colorScheme.primary,
+                  size: 16,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  buttonLabel,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     if (_isLoadingProfile) {
-      return const Scaffold(
-        backgroundColor: _bgColor,
+      return Scaffold(
+        backgroundColor: colorScheme.surface,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: colorScheme.primary),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: colorScheme.surface,
       body: Stack(
         children: [
           CustomScrollView(
             slivers: [
               SliverAppBar(
-                backgroundColor: Colors.white,
+                backgroundColor: colorScheme.surface,
                 elevation: 0,
                 pinned: true,
                 automaticallyImplyLeading: false,
-                title: const Text(
+                surfaceTintColor: Colors.transparent,
+                actions: [
+                  if (_currentRole == UserRole.host)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: IconButton(
+                        onPressed: _openSettingsSheet,
+                        icon: const Icon(Icons.settings_outlined),
+                        tooltip: 'Settings',
+                      ),
+                    ),
+                ],
+                title: Text(
                   'Account',
                   style: TextStyle(
-                    color: Colors.black,
+                    color: colorScheme.onSurface,
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
@@ -680,11 +1052,27 @@ class _ProfileState extends State<Profile> {
                   children: [
                     _buildProfileHeader(),
                     const SizedBox(height: 12),
-                    _buildComingSoonCards(),
-                    const SizedBox(height: 12),
-                    _buildBecomeHostCard(),
-                    const SizedBox(height: 12),
-                    _buildAccountMenu(),
+                    if (_currentRole == UserRole.host)
+                      _buildHostQuickActions()
+                    else
+                      _buildComingSoonCards(),
+                    if (_currentRole != UserRole.host) ...[
+                      const SizedBox(height: 12),
+                      _buildBecomeHostCard(),
+                      _buildAccountMenu(),
+                    ] else ...[
+                      const SizedBox(height: 12),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          'Use the settings icon to manage your profile, login, and privacy.',
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -704,10 +1092,10 @@ class _ProfileState extends State<Profile> {
                             ),
                           ),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.black87,
-                            side: BorderSide(color: Colors.grey.shade300),
+                            foregroundColor: colorScheme.onSurface,
+                            side: BorderSide(color: colorScheme.outlineVariant),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(16),
                             ),
                           ),
                         ),
@@ -721,13 +1109,21 @@ class _ProfileState extends State<Profile> {
           ),
           if (_isUploading)
             Container(
-              color: Colors.black.withValues(alpha: 0.4),
+              color: Colors.black.withValues(alpha: 0.35),
               child: const Center(
                 child: CircularProgressIndicator(
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                 ),
               ),
             ),
+          Positioned(
+            bottom: 28,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: _buildRoleSwitcher(),
+            ),
+          ),
         ],
       ),
     );

@@ -207,4 +207,39 @@ class RoleService {
           .toList();
     });
   }
+
+  /// Switch user's active role to host (for users who have been approved as hosts)
+  Future<void> switchToHostRole(String userId) async {
+    try {
+      final roleData = await getUserRole(userId);
+      if (roleData == null ||
+          roleData.isHost != true ||
+          roleData.hostStatus != 'approved') {
+        throw Exception('User is not approved as a host');
+      }
+      
+      await _firestore.collection('users').doc(userId).update({
+        'role': UserRole.host.name,
+      });
+      
+      debugPrint('[RoleService] Switched to host mode for $userId');
+    } catch (e) {
+      debugPrint('[RoleService] Error switching to host: $e');
+      rethrow;
+    }
+  }
+
+  /// Switch host's active role back to user
+  Future<void> switchToUserRole(String userId) async {
+    try {
+      await _firestore.collection('users').doc(userId).update({
+        'role': UserRole.user.name,
+      });
+      
+      debugPrint('[RoleService] Switched to user mode for $userId');
+    } catch (e) {
+      debugPrint('[RoleService] Error switching to user: $e');
+      rethrow;
+    }
+  }
 }
