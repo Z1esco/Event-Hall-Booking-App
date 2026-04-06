@@ -37,10 +37,11 @@ Future<void> main() async {
   // Firebase App Check is required if Storage enforcement is enabled.
   await FirebaseAppCheck.instance.activate(
     // Use strong attestation in release and debug provider only for local dev.
-    // ignore: deprecated_member_use
-    androidProvider:
-        kReleaseMode ? AndroidProvider.playIntegrity : AndroidProvider.debug,
-    appleProvider: AppleProvider.appAttestWithDeviceCheckFallback,
+    providerAndroid:
+      kReleaseMode
+            ? const AndroidPlayIntegrityProvider()
+            : const AndroidDebugProvider(),
+    providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
   );
 
   if (!kReleaseMode) {
