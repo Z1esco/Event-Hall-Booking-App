@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/services/auth.dart';
+import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -17,11 +18,21 @@ import 'package:flutter/services.dart';
 class VerifyAccountPage extends StatefulWidget {
   final String email;
   final String phone;
+  final bool allowEmailMethod;
+  final bool allowPhoneMethod;
+  final String? initialMethod;
+  final bool returnAfterSuccess;
+  final bool showSkip;
 
   const VerifyAccountPage({
     Key? key,
     required this.email,
     required this.phone,
+    this.allowEmailMethod = true,
+    this.allowPhoneMethod = true,
+    this.initialMethod,
+    this.returnAfterSuccess = false,
+    this.showSkip = true,
   }) : super(key: key);
 
   @override
@@ -47,6 +58,36 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   final List<TextEditingController> _otpControllers =
       List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _otpFocusNodes = List.generate(6, (_) => FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      String? method = widget.initialMethod;
+      if (method == null) {
+        if (widget.allowEmailMethod && !widget.allowPhoneMethod) {
+          method = 'email';
+        } else if (!widget.allowEmailMethod && widget.allowPhoneMethod) {
+          method = 'phone';
+        }
+      }
+
+      if (method == null) return;
+
+      setState(() {
+        _selectedMethod = method;
+      });
+
+      if (method == 'email') {
+        _sendEmailVerification();
+      } else if (method == 'phone') {
+        _sendPhoneVerification();
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -211,6 +252,11 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   // ════════════════════════════════════════════════════════════════════════════
 
   void _navigateToHome() {
+    if (widget.returnAfterSuccess) {
+      Navigator.pop(context, true);
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
       content: Text('Account verified successfully!'),
       backgroundColor: Colors.green,
@@ -303,10 +349,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
               _selectedMethod == null
                   ? 'How would you like to verify your account?'
                   : _selectedMethod == 'email'
-                      ? 'We\'ll send a verification link to\n${widget.email}'
+                      ? 'We\'ll send a verification link to\n${MaskingService.maskEmail(widget.email)}'
                       : _codeSent
-                          ? 'Enter the 6-digit code sent to\n${widget.phone}'
-                          : 'We\'ll send a verification code to\n${widget.phone}',
+                          ? 'Enter the 6-digit code sent to\n${MaskingService.maskPhone(widget.phone)}'
+                          : 'We\'ll send a verification code to\n${MaskingService.maskPhone(widget.phone)}',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 15, color: Colors.grey.shade600),
             ),
@@ -342,17 +388,19 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             if (_selectedMethod == 'phone') _buildPhoneVerification(),
 
             // Skip button
-            const SizedBox(height: 24),
-            TextButton(
-              onPressed: _navigateToHome,
-              child: Text(
-                'Skip for now',
-                style: TextStyle(
-                    color: Colors.grey.shade500,
-                    fontSize: 14,
-                    decoration: TextDecoration.underline),
+            if (widget.showSkip) ...[
+              const SizedBox(height: 24),
+              TextButton(
+                onPressed: _navigateToHome,
+                child: Text(
+                  'Skip for now',
+                  style: TextStyle(
+                      color: Colors.grey.shade500,
+                      fontSize: 14,
+                      decoration: TextDecoration.underline),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -364,23 +412,50 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   // ════════════════════════════════════════════════════════════════════════════
 
   Widget _buildMethodChooser() {
+    final canShowEmail = widget.allowEmailMethod && widget.email.isNotEmpty;
+    final canShowPhone = widget.allowPhoneMethod && widget.phone.isNotEmpty;
+
+    if (!canShowEmail && !canShowPhone) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.green.shade50,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.green.shade200),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.verified_user, color: Colors.green.shade700),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Your available methods are already verified.',
+                style: TextStyle(color: Colors.green.shade800),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Column(
       children: [
-        _buildMethodCard(
-          icon: Icons.email_outlined,
-          title: 'Verify via Email',
-          subtitle: widget.email,
-          onTap: () {
-            setState(() => _selectedMethod = 'email');
-            _sendEmailVerification();
-          },
-        ),
-        const SizedBox(height: 16),
-        if (widget.phone.isNotEmpty)
+        if (canShowEmail)
+          _buildMethodCard(
+            icon: Icons.email_outlined,
+            title: 'Verify via Email',
+            subtitle: MaskingService.maskEmail(widget.email),
+            onTap: () {
+              setState(() => _selectedMethod = 'email');
+              _sendEmailVerification();
+            },
+          ),
+        if (canShowEmail && canShowPhone) const SizedBox(height: 16),
+        if (canShowPhone)
           _buildMethodCard(
             icon: Icons.phone_android_rounded,
             title: 'Verify via Phone',
-            subtitle: widget.phone,
+            subtitle: MaskingService.maskPhone(widget.phone),
             onTap: () {
               setState(() => _selectedMethod = 'phone');
               _sendPhoneVerification();

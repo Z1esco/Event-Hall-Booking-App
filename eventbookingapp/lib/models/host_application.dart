@@ -5,17 +5,20 @@ import 'package:eventbookingapp/models/hall_listing_draft.dart';
 class ApplicationDocument {
   final String type; // businessLicense, identificationPhoto, selfie, taxCertificate
   final String url;
+  final String? urlSha256;
   final DateTime uploadedAt;
 
   ApplicationDocument({
     required this.type,
     required this.url,
+    this.urlSha256,
     required this.uploadedAt,
   });
 
   Map<String, dynamic> toMap() => {
         'type': type,
         'url': url,
+        if (urlSha256 != null && urlSha256!.isNotEmpty) 'urlSha256': urlSha256,
         'uploadedAt': Timestamp.fromDate(uploadedAt),
       };
 
@@ -23,6 +26,7 @@ class ApplicationDocument {
     return ApplicationDocument(
       type: map['type'] ?? '',
       url: map['url'] ?? '',
+      urlSha256: map['urlSha256'] as String?,
       uploadedAt: (map['uploadedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
@@ -33,6 +37,7 @@ class HostApplication {
   final String? applicationId;
   final String userId;
   final String userName;
+  final int userVerificationLevel;
   final String userEmail; // Encrypted
   final String phoneNumber; // Encrypted
   final String businessName;
@@ -55,6 +60,7 @@ class HostApplication {
     this.applicationId,
     required this.userId,
     required this.userName,
+    this.userVerificationLevel = 0,
     required this.userEmail,
     required this.phoneNumber,
     required this.businessName,
@@ -77,6 +83,7 @@ class HostApplication {
     return {
       'userId': userId,
       'userName': userName,
+      'userVerificationLevel': userVerificationLevel,
       'userEmail': userEmail,
       'phoneNumber': phoneNumber,
       'businessName': businessName,
@@ -102,6 +109,7 @@ class HostApplication {
       applicationId: applicationId,
       userId: map['userId'] ?? '',
       userName: map['userName'] ?? '',
+      userVerificationLevel: ((map['userVerificationLevel'] as num?) ?? 0).toInt(),
       userEmail: map['userEmail'] ?? '',
       phoneNumber: map['phoneNumber'] ?? '',
       businessName: map['businessName'] ?? '',
@@ -137,6 +145,7 @@ class HostApplication {
       applicationId: applicationId,
       userId: userId,
       userName: userName,
+      userVerificationLevel: userVerificationLevel,
       userEmail: userEmail,
       phoneNumber: phoneNumber,
       businessName: businessName,

@@ -11,6 +11,8 @@ class HostConversationSummary {
     required this.guestName,
     required this.lastMessage,
     required this.lastMessageAt,
+    this.hostVerificationLevel = 0,
+    this.guestVerificationLevel = 0,
     this.guestArchived = false,
     this.hostArchived = false,
   });
@@ -22,6 +24,8 @@ class HostConversationSummary {
   final String hostName;
   /// Denormalized for host inbox list.
   final String guestName;
+  final int hostVerificationLevel;
+  final int guestVerificationLevel;
   final String lastMessage;
   final DateTime? lastMessageAt;
   /// Hidden from guest inbox until unarchived.
@@ -43,6 +47,9 @@ class HostConversationSummary {
       hostId: m['hostId']?.toString() ?? '',
       hostName: m['hostName']?.toString() ?? 'Host',
       guestName: m['guestName']?.toString() ?? 'Guest',
+        hostVerificationLevel: ((m['hostVerificationLevel'] as num?) ?? 0).toInt(),
+        guestVerificationLevel:
+          ((m['guestVerificationLevel'] as num?) ?? 0).toInt(),
       lastMessage: m['lastMessage']?.toString() ?? '',
       lastMessageAt: at,
       guestArchived: m['guestArchived'] == true,

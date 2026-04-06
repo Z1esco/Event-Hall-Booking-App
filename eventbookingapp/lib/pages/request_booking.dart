@@ -35,7 +35,6 @@ class RequestBookingPage extends StatefulWidget {
 class _RequestBookingPageState extends State<RequestBookingPage> {
   final _formKey = GlobalKey<FormState>();
   final BookingRequestService _bookingService = BookingRequestService();
-  final TextEditingController _guestsController = TextEditingController();
   final TextEditingController _specialRequestsController =
       TextEditingController();
 
@@ -55,6 +54,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     'Concert',
     'Other'
   ];
+  int _numberOfGuests = 10;
   bool _isSubmitting = false;
 
   @override
@@ -102,6 +102,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       appBar: AppBar(
         title: const Text('Request Booking'),
         backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: _userId == null
           ? const Center(child: CircularProgressIndicator())
@@ -295,26 +297,48 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   }
 
   Widget _buildGuestsField() {
-    return TextFormField(
-      controller: _guestsController,
-      decoration: InputDecoration(
-        labelText: 'Number of Guests',
-        hintText: 'e.g., 100',
-        prefixIcon: const Icon(Icons.people, color: AppColors.primary),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        filled: true,
-        fillColor: Colors.grey.shade50,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(12),
+        color: Colors.grey.shade50,
       ),
-      keyboardType: TextInputType.number,
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return 'Required';
-        }
-        if (int.tryParse(value) == null) {
-          return 'Enter a valid number';
-        }
-        return null;
-      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.people, color: AppColors.primary),
+              const SizedBox(width: 8),
+              const Text(
+                'Number of Guests',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                '$_numberOfGuests',
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: _numberOfGuests.toDouble(),
+            min: 10,
+            max: 1000,
+            divisions: 99,
+            label: '$_numberOfGuests guests',
+            activeColor: AppColors.primary,
+            onChanged: (value) {
+              setState(() => _numberOfGuests = value.round());
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -446,7 +470,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         userPhone: _userPhone ?? '',
         requestedDate: startStr,
         requestedEndDate: startStr == endStr ? null : endStr,
-        numberOfGuests: int.parse(_guestsController.text),
+        numberOfGuests: _numberOfGuests,
         eventType: _selectedEventType,
         specialRequests: _specialRequestsController.text.trim().isNotEmpty
             ? _specialRequestsController.text.trim()
@@ -479,7 +503,6 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
 
   @override
   void dispose() {
-    _guestsController.dispose();
     _specialRequestsController.dispose();
     super.dispose();
   }

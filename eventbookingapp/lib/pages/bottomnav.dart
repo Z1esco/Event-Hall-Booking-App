@@ -34,6 +34,18 @@ class _BottomNavState extends State<BottomNav> {
     super.initState();
   }
 
+  Future<void> _refreshCurrentTab() async {
+    // Recreate tab widgets so each page can re-run its init/load logic.
+    if (!mounted) return;
+    setState(() {
+      home = const Home();
+      booking = const Booking();
+      messages = const MessagesInboxPage();
+      profile = const Profile();
+      pages = [home, booking, messages, profile];
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -59,7 +71,19 @@ class _BottomNavState extends State<BottomNav> {
                 color: Colors.white, size: 28.0),
             Icon(Icons.person_outline, color: Colors.white, size: 30.0),
           ]),
-      body: pages[currentTabIndex],
+      body: RefreshIndicator(
+        onRefresh: _refreshCurrentTab,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: [
+            SizedBox(
+              height: MediaQuery.of(context).size.height,
+              child: pages[currentTabIndex],
+            ),
+          ],
+        ),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: uid == null
           ? null

@@ -13,6 +13,51 @@ class HostService {
   final EncryptionService _encryption = EncryptionService();
   final InputValidationService _validator = InputValidationService();
 
+  bool _isSensitiveDocumentType(String type) {
+    return type == 'businessLicense' ||
+        type == 'identificationPhoto' ||
+        type == 'identificationPdf' ||
+        type == 'selfie';
+  }
+
+  List<ApplicationDocument> _protectDocuments(List<ApplicationDocument> docs) {
+    return docs.map((doc) {
+      if (!_isSensitiveDocumentType(doc.type)) return doc;
+      return ApplicationDocument(
+        type: doc.type,
+        url: _encryption.encrypt(doc.url),
+        urlSha256: _encryption.hash(doc.url),
+        uploadedAt: doc.uploadedAt,
+      );
+    }).toList();
+  }
+
+  List<ApplicationDocument> _revealDocuments(List<ApplicationDocument> docs) {
+    return docs.map((doc) {
+      if (!_isSensitiveDocumentType(doc.type)) return doc;
+      final decrypted = _encryption.decrypt(doc.url);
+      return ApplicationDocument(
+        type: doc.type,
+        // Backward-compatible: keep old plaintext URLs readable.
+        url: decrypted.isNotEmpty ? decrypted : doc.url,
+        urlSha256: doc.urlSha256,
+        uploadedAt: doc.uploadedAt,
+      );
+    }).toList();
+  }
+
+  Future<int> _getUserVerificationLevel(String userId) async {
+    try {
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final raw = userDoc.data()?['verificationLevel'];
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      return 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   HallListingDraft? _sanitizeHallListing(HallListingDraft? hl) {
     if (hl == null) return null;
     return HallListingDraft(
@@ -81,10 +126,13 @@ class HostService {
 
       final HallListingDraft? safeHall =
           _sanitizeHallListing(application.hallListing);
+      final int userVerificationLevel =
+          await _getUserVerificationLevel(application.userId);
 
       HostApplication encryptedApp = HostApplication(
         userId: application.userId,
         userName: _validator.sanitizeText(application.userName, maxLength: 100),
+        userVerificationLevel: userVerificationLevel,
         userEmail: encryptedEmail,
         phoneNumber: encryptedPhone,
         businessName: sanitizedBusinessName,
@@ -94,7 +142,7 @@ class HostService {
         city: sanitizedCity,
         description: sanitizedDescription,
         hallListing: safeHall,
-        documents: application.documents,
+        documents: _protectDocuments(application.documents),
         appliedAt: application.appliedAt,
       );
 
@@ -136,6 +184,7 @@ class HostService {
         applicationId: app.applicationId,
         userId: app.userId,
         userName: app.userName,
+        userVerificationLevel: app.userVerificationLevel,
         userEmail: _encryption.decrypt(app.userEmail),
         phoneNumber: _encryption.decrypt(app.phoneNumber),
         businessName: app.businessName,
@@ -147,7 +196,7 @@ class HostService {
         city: app.city,
         description: app.description,
         hallListing: app.hallListing,
-        documents: app.documents,
+        documents: _revealDocuments(app.documents),
         status: app.status,
         appliedAt: app.appliedAt,
         reviewedAt: app.reviewedAt,
@@ -177,6 +226,7 @@ class HostService {
           applicationId: app.applicationId,
           userId: app.userId,
           userName: app.userName,
+          userVerificationLevel: app.userVerificationLevel,
           userEmail: _encryption.decrypt(app.userEmail),
           phoneNumber: _encryption.decrypt(app.phoneNumber),
           businessName: app.businessName,
@@ -188,7 +238,7 @@ class HostService {
           city: app.city,
           description: app.description,
           hallListing: app.hallListing,
-          documents: app.documents,
+            documents: _revealDocuments(app.documents),
           status: app.status,
           appliedAt: app.appliedAt,
           reviewedAt: app.reviewedAt,
@@ -318,6 +368,7 @@ class HostService {
           applicationId: app.applicationId,
           userId: app.userId,
           userName: app.userName,
+          userVerificationLevel: app.userVerificationLevel,
           userEmail: _encryption.decrypt(app.userEmail),
           phoneNumber: _encryption.decrypt(app.phoneNumber),
           businessName: app.businessName,
@@ -329,7 +380,7 @@ class HostService {
           city: app.city,
           description: app.description,
           hallListing: app.hallListing,
-          documents: app.documents,
+            documents: _revealDocuments(app.documents),
           status: app.status,
           appliedAt: app.appliedAt,
           reviewedAt: app.reviewedAt,

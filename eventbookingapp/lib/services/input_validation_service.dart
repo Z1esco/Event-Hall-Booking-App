@@ -120,7 +120,7 @@ class InputValidationService {
 
     try {
       final Uri uri = Uri.parse(url);
-      return uri.hasScheme && (uri.scheme == 'http' || uri.scheme == 'https');
+      return uri.hasScheme && uri.scheme == 'https';
     } catch (e) {
       return false;
     }

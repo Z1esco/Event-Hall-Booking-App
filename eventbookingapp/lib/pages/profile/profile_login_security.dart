@@ -1,7 +1,11 @@
 import 'package:eventbookingapp/services/auth.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
+import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/verification_service.dart';
+import 'package:eventbookingapp/pages/verify_account.dart';
 import 'package:eventbookingapp/pages/signup.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -20,6 +24,150 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
   static const Color _destructiveRed = Color(0xFFDE350B);
 
   bool _busy = false;
+  bool _emailVerified = false;
+  bool _phoneVerified = false;
+  String _email = '';
+  String _phone = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMfaState();
+  }
+
+  int get _verifiedMethodCount =>
+      (_emailVerified ? 1 : 0) + (_phoneVerified ? 1 : 0);
+
+  String get _mfaStatusLabel {
+    if (_verifiedMethodCount >= 2) return 'Enabled';
+    if (_verifiedMethodCount == 1) return 'Partially enabled';
+    return 'Not enabled';
+  }
+
+  Future<void> _loadMfaState() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    await user.reload();
+    final refreshed = FirebaseAuth.instance.currentUser;
+
+    bool firestoreEmailVerified = false;
+    bool firestorePhoneVerified = false;
+    int firestoreLevel = 0;
+
+    try {
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      final data = userDoc.data();
+      firestoreLevel = VerificationService.levelFromMap(data);
+      firestoreEmailVerified = data?['emailVerified'] == true;
+      firestorePhoneVerified = data?['phoneVerified'] == true;
+    } catch (_) {}
+
+    final bool authEmailVerified = refreshed?.emailVerified ?? false;
+    final bool authPhoneVerified = refreshed?.phoneNumber != null;
+
+    final bool effectiveEmailVerified =
+        authEmailVerified || firestoreEmailVerified || firestoreLevel >= 1;
+    final bool effectivePhoneVerified =
+        authPhoneVerified || firestorePhoneVerified || firestoreLevel >= 2;
+
+    if (!mounted) return;
+    setState(() {
+      _emailVerified = effectiveEmailVerified;
+      _phoneVerified = effectivePhoneVerified;
+      _email = refreshed?.email ?? '';
+    });
+
+    final storedPhone = await SharedpreferenceHelper().getPhoneNumber();
+    if (mounted) {
+      setState(() {
+        _phone = storedPhone ?? '';
+      });
+    }
+  }
+
+  Future<void> _openVerificationFlow({
+    required bool allowEmail,
+    required bool allowPhone,
+    String? initialMethod,
+  }) async {
+    final bool? updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => VerifyAccountPage(
+          email: _email,
+          phone: _phone,
+          allowEmailMethod: allowEmail,
+          allowPhoneMethod: allowPhone,
+          initialMethod: initialMethod,
+          returnAfterSuccess: true,
+          showSkip: false,
+        ),
+      ),
+    );
+
+    if (updated == true && mounted) {
+      await _loadMfaState();
+    }
+  }
+
+  Future<void> _handleMfaTap() async {
+    if (_verifiedMethodCount >= 2) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Multi-factor authentication is enabled.')),
+      );
+      return;
+    }
+
+    final bool hasPhoneInput = _phone.trim().isNotEmpty;
+
+    if (_verifiedMethodCount == 0) {
+      if (!hasPhoneInput) {
+        await _openVerificationFlow(
+          allowEmail: true,
+          allowPhone: false,
+          initialMethod: 'email',
+        );
+      } else {
+        await _openVerificationFlow(
+          allowEmail: true,
+          allowPhone: true,
+        );
+      }
+      return;
+    }
+
+    if (!_emailVerified) {
+      await _openVerificationFlow(
+        allowEmail: true,
+        allowPhone: false,
+        initialMethod: 'email',
+      );
+      return;
+    }
+
+    if (!_phoneVerified) {
+      if (!hasPhoneInput) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Add your phone number in Personal information first.'),
+          ),
+        );
+        return;
+      }
+
+      await _openVerificationFlow(
+        allowEmail: false,
+        allowPhone: true,
+        initialMethod: 'phone',
+      );
+    }
+  }
 
   Widget _buildPasswordField(TextEditingController c, String label) {
     return TextField(
@@ -200,16 +348,8 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
                 const ProfileListDivider(),
                 ProfileSettingRow(
                   label: 'Multi-factor authentication',
-                  value: 'Not enabled',
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Multi-factor authentication coming soon.',
-                        ),
-                      ),
-                    );
-                  },
+                  value: _mfaStatusLabel,
+                  onTap: _handleMfaTap,
                 ),
                 const ProfileListDivider(),
                 ProfileDestructiveRow(

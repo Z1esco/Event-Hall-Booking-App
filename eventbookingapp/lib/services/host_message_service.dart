@@ -11,6 +11,19 @@ class HostMessageService {
 
   static const String _collection = 'HostConversations';
 
+  Future<int> _getUserVerificationLevel(String userId) async {
+    try {
+      final doc = await _db.collection('users').doc(userId).get();
+      final data = doc.data();
+      final raw = data?['verificationLevel'];
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      return 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   String conversationId(String guestId, String hostId, String hallId) {
     return '${guestId}__${hostId}__$hallId';
   }
@@ -33,15 +46,24 @@ class HostMessageService {
 
     final id = conversationId(guestId, hostId, hallId);
     final ref = _db.collection(_collection).doc(id);
+    final levels = await Future.wait<int>([
+      _getUserVerificationLevel(guestId),
+      _getUserVerificationLevel(hostId),
+    ]);
+    final int guestVerificationLevel = levels[0];
+    final int hostVerificationLevel = levels[1];
+
     final snap = await ref.get();
     if (!snap.exists) {
       await ref.set({
         'guestId': guestId,
         'guestName': guestName,
+        'guestVerificationLevel': guestVerificationLevel,
         'hostId': hostId,
         'hallId': hallId,
         'hallName': hallName,
         'hostName': hostName,
+        'hostVerificationLevel': hostVerificationLevel,
         'lastMessage': '',
         'lastMessageAt': FieldValue.serverTimestamp(),
         'createdAt': FieldValue.serverTimestamp(),
@@ -52,6 +74,8 @@ class HostMessageService {
           'hallName': hallName,
           'hostName': hostName,
           'guestName': guestName,
+          'guestVerificationLevel': guestVerificationLevel,
+          'hostVerificationLevel': hostVerificationLevel,
         },
         SetOptions(merge: true),
       );

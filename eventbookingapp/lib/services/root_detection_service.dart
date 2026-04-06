@@ -212,4 +212,19 @@ class RootDetectionService {
 
     return isRooted;
   }
+
+  /// Block access by closing the app on compromised devices.
+  Future<void> blockAccessAndCloseApp() async {
+    debugPrint('[RootDetection] Blocking app access on compromised device');
+
+    if (Platform.isAndroid) {
+      await SystemNavigator.pop();
+      return;
+    }
+
+    if (Platform.isIOS) {
+      // ignore: avoid_exit
+      exit(0);
+    }
+  }
 }

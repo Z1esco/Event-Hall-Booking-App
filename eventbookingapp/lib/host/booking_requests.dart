@@ -9,6 +9,7 @@ import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/widgets/verification_badge.dart';
 
 class HostBookingRequests extends StatefulWidget {
   const HostBookingRequests({Key? key}) : super(key: key);
@@ -164,7 +165,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
               ],
             ),
             const Divider(height: 20),
-            _buildInfoRow(Icons.person, 'Guest', request.userName),
+            _buildGuestRow(request),
             const SizedBox(height: 8),
             _buildInfoRow(Icons.event, 'Date', request.requestedDateDisplay),
             const SizedBox(height: 8),
@@ -241,6 +242,30 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
         Expanded(
           child: Text(
             value,
+            style: const TextStyle(fontSize: 14),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGuestRow(BookingRequest request) {
+    return Row(
+      children: [
+        Icon(Icons.person, size: 18, color: Colors.grey.shade600),
+        const SizedBox(width: 8),
+        Text(
+          'Guest: ',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey.shade700,
+          ),
+        ),
+        Expanded(
+          child: VerifiedNameText(
+            name: request.userName,
+            verificationLevel: request.userVerificationLevel,
             style: const TextStyle(fontSize: 14),
           ),
         ),
