@@ -20,7 +20,6 @@ class ProfileLoginSecurityPage extends StatefulWidget {
 }
 
 class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
-  static const Color _bgColor = AppColors.surfaceMuted;
   static const Color _destructiveRed = Color(0xFFDE350B);
 
   bool _busy = false;
@@ -123,21 +122,11 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
       return;
     }
 
-    final bool hasPhoneInput = _phone.trim().isNotEmpty;
-
     if (_verifiedMethodCount == 0) {
-      if (!hasPhoneInput) {
-        await _openVerificationFlow(
-          allowEmail: true,
-          allowPhone: false,
-          initialMethod: 'email',
-        );
-      } else {
-        await _openVerificationFlow(
-          allowEmail: true,
-          allowPhone: true,
-        );
-      }
+      await _openVerificationFlow(
+        allowEmail: true,
+        allowPhone: true,
+      );
       return;
     }
 
@@ -151,16 +140,6 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     }
 
     if (!_phoneVerified) {
-      if (!hasPhoneInput) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Add your phone number in Personal information first.'),
-          ),
-        );
-        return;
-      }
-
       await _openVerificationFlow(
         allowEmail: false,
         allowPhone: true,
@@ -305,7 +284,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to delete account: $e. Please re-authenticate if prompted.',
+              'Unable to delete your account right now. Please sign in again and try once more.',
             ),
           ),
         );
@@ -317,18 +296,20 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Stack(
       children: [
         Scaffold(
-          backgroundColor: _bgColor,
+          backgroundColor: colorScheme.surface,
           appBar: AppBar(
-            backgroundColor: Colors.white,
+            backgroundColor: colorScheme.surface,
             elevation: 0,
-            foregroundColor: AppColors.primary,
-            title: const Text(
+            surfaceTintColor: Colors.transparent,
+            foregroundColor: colorScheme.onSurface,
+            title: Text(
               'Login & security',
               style: TextStyle(
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 fontWeight: FontWeight.w700,
                 fontSize: 18,
               ),
@@ -362,7 +343,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
         ),
         if (_busy)
           Container(
-            color: Colors.black.withValues(alpha: 0.4),
+            color: Colors.black.withValues(alpha: 0.35),
             child: const Center(
               child: CircularProgressIndicator(
                 valueColor: AlwaysStoppedAnimation<Color>(Colors.white),

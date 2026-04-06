@@ -3,6 +3,7 @@ import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/pages/verify_account.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -19,8 +20,6 @@ class ProfilePersonalInfoPage extends StatefulWidget {
 }
 
 class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
-  static const Color _bgColor = AppColors.surfaceMuted;
-
   String? _profileName;
   String? _profileEmail;
   String? _username;
@@ -239,27 +238,55 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
     );
   }
 
+  Future<void> _verifyPhoneNumber() async {
+    final bool? updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => VerifyAccountPage(
+          email: _profileEmail ?? '',
+          phone: '',
+          allowEmailMethod: false,
+          allowPhoneMethod: true,
+          initialMethod: 'phone',
+          returnAfterSuccess: true,
+          showSkip: false,
+        ),
+      ),
+    );
+
+    if (updated == true) {
+      if (!mounted) return;
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Phone number verified and updated.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Scaffold(
-        backgroundColor: _bgColor,
+      return Scaffold(
+        backgroundColor: colorScheme.surface,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: colorScheme.primary),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         elevation: 0,
-        foregroundColor: AppColors.primary,
-        title: const Text(
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: colorScheme.onSurface,
+        title: Text(
           'Personal information',
           style: TextStyle(
-            color: Colors.black87,
+            color: colorScheme.onSurface,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),
@@ -311,8 +338,10 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
               label: 'Phone number',
               value: _phoneNumber?.isNotEmpty == true
                   ? MaskingService.maskPhone(_phoneNumber!)
-                  : 'Add phone number',
-              onTap: _showEditPhoneDialog,
+                  : 'Verify phone number',
+              onTap: _phoneNumber?.isNotEmpty == true
+                  ? _showEditPhoneDialog
+                  : _verifyPhoneNumber,
             ),
           ],
         ),

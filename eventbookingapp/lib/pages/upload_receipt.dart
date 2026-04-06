@@ -4,7 +4,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/receipt_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 
 class UploadReceiptPage extends StatefulWidget {
   final BookingRequest request;
@@ -53,13 +52,16 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Upload Payment Receipt'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: colorScheme.surface,
+        foregroundColor: colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
       ),
       body: _userId == null
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator(color: colorScheme.primary))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Form(
@@ -129,9 +131,15 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
   }
 
   Widget _buildBookingInfo() {
+    final colorScheme = Theme.of(context).colorScheme;
     return Card(
-      color: AppColors.primary.withValues(alpha: 0.1),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      elevation: 0,
+      color: colorScheme.primaryContainer.withValues(alpha: 0.65),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -139,17 +147,24 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
           children: [
             Text(
               widget.request.hallName,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onPrimaryContainer,
+              ),
             ),
             const SizedBox(height: 8),
-            Text('Date: ${widget.request.requestedDateDisplay}'),
+            Text(
+              'Date: ${widget.request.requestedDateDisplay}',
+              style: TextStyle(color: colorScheme.onPrimaryContainer),
+            ),
             const SizedBox(height: 4),
             Text(
               'Amount: \$${widget.request.totalAmount.toStringAsFixed(2)}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.primary,
+                color: colorScheme.onPrimaryContainer,
               ),
             ),
           ],
@@ -159,29 +174,31 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
   }
 
   Widget _buildImagePicker() {
+    final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
       onTap: _pickImage,
       child: Container(
         height: 200,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: Colors.grey.shade300, width: 2),
+          color: colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: colorScheme.outlineVariant, width: 1.5),
         ),
         child: _receiptImage != null
             ? ClipRRect(
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(24),
                 child: Image.file(_receiptImage!, fit: BoxFit.cover),
               )
             : Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.camera_alt, size: 60, color: Colors.grey.shade400),
+                  Icon(Icons.camera_alt,
+                      size: 60, color: colorScheme.onSurfaceVariant),
                   const SizedBox(height: 10),
                   Text(
                     'Tap to upload receipt image',
-                    style: TextStyle(color: Colors.grey.shade600),
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -210,15 +227,16 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
     String? Function(String?)? validator,
     bool obscureText = false,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     return TextFormField(
       controller: controller,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        prefixIcon: Icon(icon, color: AppColors.primary),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        prefixIcon: Icon(icon, color: colorScheme.primary),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
         filled: true,
-        fillColor: Colors.grey.shade50,
+        fillColor: colorScheme.surfaceContainerLowest,
       ),
       obscureText: obscureText,
       validator: validator,
@@ -226,14 +244,15 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
   }
 
   Widget _buildPaymentMethodDropdown() {
+    final colorScheme = Theme.of(context).colorScheme;
     return DropdownButtonFormField<String>(
       initialValue: _paymentMethod,
       decoration: InputDecoration(
         labelText: 'Payment Method',
-        prefixIcon: const Icon(Icons.payment, color: AppColors.primary),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        prefixIcon: Icon(Icons.payment, color: colorScheme.primary),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
         filled: true,
-        fillColor: Colors.grey.shade50,
+        fillColor: colorScheme.surfaceContainerLowest,
       ),
       items: _paymentMethods
           .map((method) => DropdownMenuItem(value: method, child: Text(method)))
@@ -243,22 +262,23 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
   }
 
   Widget _buildSecurityNote() {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.green.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.green.shade200),
+        color: colorScheme.tertiaryContainer.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Row(
         children: [
-          Icon(Icons.security, color: Colors.green.shade700),
+          Icon(Icons.security, color: colorScheme.onTertiaryContainer),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               'Your sensitive information (account number, transaction ID, sender name) will be encrypted before storage.',
               style: TextStyle(
-                color: Colors.green.shade700,
+                color: colorScheme.onTertiaryContainer,
                 fontSize: 13,
               ),
             ),
@@ -269,15 +289,17 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
   }
 
   Widget _buildSubmitButton() {
+    final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
       width: double.infinity,
       height: 55,
       child: ElevatedButton(
         onPressed: _isUploading ? null : _uploadReceipt,
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: colorScheme.primary,
+          elevation: 0,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         ),
         child: _isUploading
             ? const CircularProgressIndicator(color: Colors.white)

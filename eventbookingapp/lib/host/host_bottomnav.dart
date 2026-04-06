@@ -4,6 +4,7 @@ import 'package:eventbookingapp/host/host_dashboard.dart';
 import 'package:eventbookingapp/host/my_halls.dart';
 import 'package:eventbookingapp/host/booking_requests.dart';
 import 'package:eventbookingapp/host/host_inbox_page.dart';
+import 'package:eventbookingapp/host/host_availability_calendar.dart';
 import 'package:eventbookingapp/pages/profile.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
@@ -20,6 +21,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
   late MyHalls myHalls;
   late HostBookingRequests bookingRequests;
   late HostInboxPage hostInbox;
+  late HostAvailabilityCalendar calendar;
   late Profile profile;
 
   @override
@@ -29,28 +31,33 @@ class _HostBottomNavState extends State<HostBottomNav> {
     myHalls = const MyHalls();
     bookingRequests = const HostBookingRequests();
     hostInbox = const HostInboxPage();
-    profile = const Profile();
+    calendar = const HostAvailabilityCalendar();
+    profile = Profile(key: UniqueKey());
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       bottomNavigationBar: CurvedNavigationBar(
-        height: 65,
+        height: 74,
         backgroundColor: Colors.white,
         color: AppColors.primary,
         animationDuration: const Duration(milliseconds: 500),
         onTap: (int index) {
           setState(() {
             currentTabIndex = index;
+            if (index == 5) {
+              profile = Profile(key: UniqueKey());
+            }
           });
         },
         items: const [
-          Icon(Icons.dashboard_outlined, color: Colors.white),
-          Icon(Icons.home_work_outlined, color: Colors.white),
-          Icon(Icons.request_page_outlined, color: Colors.white),
-          Icon(Icons.chat_bubble_outline_rounded, color: Colors.white),
-          Icon(Icons.person_outline, color: Colors.white),
+          Icon(Icons.trending_up_rounded, color: Colors.white, size: 30),
+          Icon(Icons.home_work_outlined, color: Colors.white, size: 30),
+          Icon(Icons.request_page_outlined, color: Colors.white, size: 30),
+          Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 30),
+          Icon(Icons.calendar_today_rounded, color: Colors.white, size: 30),
+          Icon(Icons.person_outline, color: Colors.white, size: 30),
         ],
       ),
       body: IndexedStack(
@@ -60,6 +67,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
           myHalls,
           bookingRequests,
           hostInbox,
+          calendar,
           profile,
         ],
       ),

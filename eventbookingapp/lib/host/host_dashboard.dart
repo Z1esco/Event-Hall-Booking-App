@@ -62,118 +62,150 @@ class _HostDashboardState extends State<HostDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Host Dashboard'),
-        backgroundColor: AppColors.primary,
-        elevation: 0,
-      ),
-      body: _hostId == null
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadStats,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Overview',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
+      backgroundColor: colorScheme.surface,
+      body: SafeArea(
+        child: _hostId == null
+            ? Center(
+                child: CircularProgressIndicator(color: colorScheme.primary),
+              )
+            : RefreshIndicator(
+                onRefresh: _loadStats,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Host',
+                            style: TextStyle(
+                              color: colorScheme.onSurface,
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            iconSize: 22,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 40,
+                              minHeight: 40,
+                            ),
+                            tooltip: 'Refresh',
+                            onPressed: _loadStats,
+                            icon: Icon(
+                              Icons.refresh,
+                              color: colorScheme.onSurfaceVariant,
+                              size: 22,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildStatCard(
-                            'Total Halls',
-                            _totalHalls.toString(),
-                            Icons.home_work,
-                            Colors.blue,
-                          ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Overview',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
                         ),
-                        const SizedBox(width: 15),
-                        Expanded(
-                          child: _buildStatCard(
-                            'Pending',
-                            _pendingRequests.toString(),
-                            Icons.pending_actions,
-                            Colors.orange,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 15),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildStatCard(
-                            'Active Bookings',
-                            _activeBookings.toString(),
-                            Icons.event_available,
-                            Colors.green,
-                          ),
-                        ),
-                        const SizedBox(width: 15),
-                        Expanded(
-                          child: _buildStatCard(
-                            'This Month',
-                            '0',
-                            Icons.calendar_month,
-                            Colors.purple,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 30),
-                    const Text(
-                      'Quick Actions',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
                       ),
-                    ),
-                    const SizedBox(height: 15),
-                    _buildActionButton(
-                      'Create New Hall',
-                      'List a new venue',
-                      Icons.add_business,
-                      () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const CreateHall(),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildStatCard(
+                              'Total Halls',
+                              _totalHalls.toString(),
+                              Icons.home_work,
+                              Colors.blue,
+                            ),
                           ),
-                        ).then((_) => _loadStats());
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    _buildActionButton(
-                      'View Booking Requests',
-                      '$_pendingRequests pending approval',
-                      Icons.request_page,
-                      () {
-                        // Switch to requests tab
-                      },
-                    ),
-                    const SizedBox(height: 30),
-                    const Text(
-                      'Recent Activity',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                          const SizedBox(width: 15),
+                          Expanded(
+                            child: _buildStatCard(
+                              'Pending',
+                              _pendingRequests.toString(),
+                              Icons.pending_actions,
+                              Colors.orange,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 15),
-                    _buildRecentActivity(),
-                  ],
+                      const SizedBox(height: 15),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildStatCard(
+                              'Active Bookings',
+                              _activeBookings.toString(),
+                              Icons.event_available,
+                              Colors.green,
+                            ),
+                          ),
+                          const SizedBox(width: 15),
+                          Expanded(
+                            child: _buildStatCard(
+                              'This Month',
+                              '0',
+                              Icons.calendar_month,
+                              Colors.purple,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 30),
+                      const Text(
+                        'Quick Actions',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 15),
+                      _buildActionButton(
+                        'Create New Hall',
+                        'List a new venue',
+                        Icons.add_business,
+                        () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const CreateHall(),
+                            ),
+                          ).then((_) => _loadStats());
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      _buildActionButton(
+                        'View Booking Requests',
+                        '$_pendingRequests pending approval',
+                        Icons.request_page,
+                        () {
+                          // Switch to requests tab
+                        },
+                      ),
+                      const SizedBox(height: 30),
+                      const Text(
+                        'Recent Activity',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 15),
+                      _buildRecentActivity(),
+                    ],
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 
@@ -275,15 +307,23 @@ class _HostDashboardState extends State<HostDashboard> {
       stream: _firestore
           .collection('BookingRequests')
           .where('hostId', isEqualTo: _hostId)
-          .orderBy('requestedAt', descending: true)
-          .limit(5)
           .snapshots(),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (snapshot.data!.docs.isEmpty) {
+        final docs = [...snapshot.data!.docs];
+        docs.sort((a, b) {
+          final aTs = (a.data() as Map<String, dynamic>)['requestedAt'] as Timestamp?;
+          final bTs = (b.data() as Map<String, dynamic>)['requestedAt'] as Timestamp?;
+          final aDate = aTs?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
+          final bDate = bTs?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
+          return bDate.compareTo(aDate);
+        });
+        final recent = docs.take(5).toList();
+
+        if (recent.isEmpty) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(30),
@@ -299,7 +339,7 @@ class _HostDashboardState extends State<HostDashboard> {
         }
 
         return Column(
-          children: snapshot.data!.docs.map((doc) {
+          children: recent.map((doc) {
             Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
             return _buildActivityItem(
               data['hallName'] ?? 'Unknown Hall',

@@ -40,6 +40,8 @@ class _DetailPageState extends State<DetailPage> {
   String? _hostId;
   String? _hostName;
   bool _loadingHost = true;
+  List<String> _galleryImages = [];
+  int _currentImageIndex = 0;
 
   @override
   void initState() {
@@ -49,8 +51,24 @@ class _DetailPageState extends State<DetailPage> {
     } catch (e) {
       _totalAmount = 0;
     }
+    _galleryImages = widget.image.isNotEmpty ? [widget.image] : [];
     _loadUserData();
     _loadHallHost();
+  }
+
+  List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
+    final raw = hallData['images'] ?? hallData['Images'];
+    if (raw is List) {
+      final urls = raw
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (urls.isNotEmpty) return urls;
+    }
+
+    final fallback = (hallData['Image'] ?? hallData['image'])?.toString() ?? '';
+    if (fallback.isNotEmpty) return [fallback];
+    return _galleryImages;
   }
 
   Future<void> _loadUserData() async {
@@ -71,6 +89,7 @@ class _DetailPageState extends State<DetailPage> {
         return;
       }
       final hallData = hallDoc.data() as Map<String, dynamic>;
+      final gallery = _extractGalleryImages(hallData);
       final oid = hallData['ownerId']?.toString() ?? '';
       _hostId = oid;
       if (oid.isEmpty) {
@@ -92,6 +111,7 @@ class _DetailPageState extends State<DetailPage> {
       }
       if (mounted) {
         setState(() {
+          _galleryImages = gallery;
           _hostName = name;
           _loadingHost = false;
         });
@@ -253,7 +273,9 @@ class _DetailPageState extends State<DetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
+      backgroundColor: colorScheme.surface,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -268,46 +290,81 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   Widget _buildImageHeader(BuildContext context) {
+    final images = _galleryImages;
+
     return Stack(
       children: [
-        Hero(
-          tag: widget.image,
-          child: Image.network(
-            widget.image,
-            height: MediaQuery.of(context).size.height / 2,
-            width: MediaQuery.of(context).size.width,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              // FIX: Replaced Image.asset with a safe Container/Icon to prevent crash
-              return Container(
-                height: MediaQuery.of(context).size.height / 2,
-                width: MediaQuery.of(context).size.width,
-                color: Colors.grey[300],
-                child: const Center(
-                  child: Icon(Icons.broken_image, size: 60, color: Colors.grey),
-                ),
-              );
-            },
-            loadingBuilder: (BuildContext context, Widget child,
-                ImageChunkEvent? loadingProgress) {
-              if (loadingProgress == null) return child;
-              return Container(
-                height: MediaQuery.of(context).size.height / 2,
-                width: MediaQuery.of(context).size.width,
-                color: Colors.grey[200],
-                child: Center(
-                  child: CircularProgressIndicator(
-                    value: loadingProgress.expectedTotalBytes != null
-                        ? loadingProgress.cumulativeBytesLoaded /
-                            loadingProgress.expectedTotalBytes!
-                        : null,
+        SizedBox(
+          height: MediaQuery.of(context).size.height / 2,
+          width: MediaQuery.of(context).size.width,
+          child: images.isEmpty
+              ? Container(
+                  color: Colors.grey[300],
+                  child: const Center(
+                    child: Icon(Icons.broken_image, size: 60, color: Colors.grey),
                   ),
+                )
+              : PageView.builder(
+                  itemCount: images.length,
+                  onPageChanged: (index) {
+                    if (mounted) {
+                      setState(() {
+                        _currentImageIndex = index;
+                      });
+                    }
+                  },
+                  itemBuilder: (context, index) {
+                    return Image.network(
+                      images[index],
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Container(
+                          color: Colors.grey[300],
+                          child: const Center(
+                            child: Icon(Icons.broken_image,
+                                size: 60, color: Colors.grey),
+                          ),
+                        );
+                      },
+                      loadingBuilder: (BuildContext context, Widget child,
+                          ImageChunkEvent? loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return Container(
+                          color: Colors.grey[200],
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              value: loadingProgress.expectedTotalBytes != null
+                                  ? loadingProgress.cumulativeBytesLoaded /
+                                      loadingProgress.expectedTotalBytes!
+                                  : null,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
         _buildGradientOverlay(context),
+        if (images.length > 1)
+          Positioned(
+            bottom: 18,
+            right: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.4),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '${_currentImageIndex + 1}/${images.length}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
         _buildHeaderContent(context),
       ],
     );
@@ -346,7 +403,7 @@ class _DetailPageState extends State<DetailPage> {
               icon: const Icon(Icons.arrow_back_ios_new_rounded,
                   color: Colors.white, size: 24),
               style: IconButton.styleFrom(
-                backgroundColor: Colors.black.withValues(alpha: 0.3),
+                backgroundColor: Colors.black.withValues(alpha: 0.28),
                 padding: const EdgeInsets.all(10),
               ),
               onPressed: () {
@@ -417,6 +474,22 @@ class _DetailPageState extends State<DetailPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6.0),
+                Row(
+                  children: [
+                    const Icon(Icons.payments_outlined,
+                        color: Colors.white70, size: 18.0),
+                    const SizedBox(width: 8.0),
+                    Text(
+                      'RM ${widget.price}/day',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16.0,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           )
@@ -426,102 +499,114 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   Widget _buildDetailsSection(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.all(20.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            "About ${widget.name}",
-            style: TextStyle(
-                color: Colors.grey[800],
-                fontSize: 22.0,
-                fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12.0),
-          Builder(
-            builder: (context) {
-              final sections = _extractDetailSections(widget.detail);
-              if (sections.isEmpty) {
-                // Fallback if the backend doesn't include guest/toilet/prayer in the description.
-                return Text(
-                  widget.detail,
-                  style: TextStyle(
-                    color: Colors.grey[700],
-                    fontSize: 16.0,
-                    height: 1.5,
-                  ),
-                );
-              }
-
-              final remainingText = _remainingDetailText(widget.detail);
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ...sections.entries.map((e) {
-                    switch (e.key) {
-                      case 'Guest Number':
-                        return _buildInfoSection(
-                          icon: Icons.people_outlined,
-                          title: e.key,
-                          value: e.value,
-                        );
-                      case 'Toilet Number':
-                        return _buildInfoSection(
-                          icon: Icons.bathroom_outlined,
-                          title: e.key,
-                          value: e.value,
-                        );
-                      case 'Prayer Hall Number':
-                        return _buildInfoSection(
-                          icon: Icons.mosque_outlined,
-                          title: e.key,
-                          value: e.value,
-                        );
-                      default:
-                        return _buildInfoSection(
-                          icon: Icons.info_outline_rounded,
-                          title: e.key,
-                          value: e.value,
-                        );
-                    }
-                  }),
-                  if (remainingText.isNotEmpty) ...[
-                    const SizedBox(height: 14.0),
-                    Text(
-                      remainingText,
+      child: Card(
+        elevation: 0,
+        color: colorScheme.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "About ${widget.name}",
+                style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontSize: 22.0,
+                    fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12.0),
+              Builder(
+                builder: (context) {
+                  final sections = _extractDetailSections(widget.detail);
+                  if (sections.isEmpty) {
+                    return Text(
+                      widget.detail,
                       style: TextStyle(
-                        color: Colors.grey[700],
-                        fontSize: 15.5,
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 16.0,
                         height: 1.5,
                       ),
-                    ),
-                  ],
-                ],
-              );
-            },
+                    );
+                  }
+
+                  final remainingText = _remainingDetailText(widget.detail);
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ...sections.entries.map((e) {
+                        switch (e.key) {
+                          case 'Guest Number':
+                            return _buildInfoSection(
+                              icon: Icons.people_outlined,
+                              title: e.key,
+                              value: e.value,
+                            );
+                          case 'Toilet Number':
+                            return _buildInfoSection(
+                              icon: Icons.bathroom_outlined,
+                              title: e.key,
+                              value: e.value,
+                            );
+                          case 'Prayer Hall Number':
+                            return _buildInfoSection(
+                              icon: Icons.mosque_outlined,
+                              title: e.key,
+                              value: e.value,
+                            );
+                          default:
+                            return _buildInfoSection(
+                              icon: Icons.info_outline_rounded,
+                              title: e.key,
+                              value: e.value,
+                            );
+                        }
+                      }),
+                      if (remainingText.isNotEmpty) ...[
+                        const SizedBox(height: 14.0),
+                        Text(
+                          remainingText,
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 15.5,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: 20.0),
-        ],
+        ),
       ),
     );
   }
 
   Widget _buildBookingBottomBar(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.of(context).padding.bottom;
     return Container(
       padding: EdgeInsets.fromLTRB(20.0, 15.0, 20.0, bottomInset + 15.0),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: colorScheme.surfaceContainerLowest,
           boxShadow: [
             BoxShadow(
-                color: Colors.grey.withValues(alpha: 0.2),
+                color: Colors.black.withValues(alpha: 0.08),
                 spreadRadius: 0,
                 blurRadius: 10)
           ],
           border:
-              Border(top: BorderSide(color: Colors.grey.shade200, width: 1.0))),
+              Border(top: BorderSide(color: colorScheme.outlineVariant, width: 1.0))),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -534,12 +619,12 @@ class _DetailPageState extends State<DetailPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text("Total Amount",
+                  Text("Price per day",
                       style: TextStyle(
-                          color: Colors.grey.shade600, fontSize: 14.0)),
+                        color: colorScheme.onSurfaceVariant, fontSize: 14.0)),
                   const SizedBox(height: 4.0),
                   Text(
-                    "RM ${_totalAmount.toString()}",
+                    "RM ${_totalAmount.toString()}/day",
                     style: const TextStyle(
                         color: AppColors.primary,
                         fontSize: 26.0,
@@ -591,6 +676,7 @@ class _DetailPageState extends State<DetailPage> {
                           hallId: hallId,
                           hallName: widget.name,
                           hallImage: widget.image,
+                          hallDocId: widget.hallDocId,
                           hostId: hostId,
                           location: widget.location,
                           price: widget.price,
@@ -608,13 +694,13 @@ class _DetailPageState extends State<DetailPage> {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
+                  elevation: 0,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 22,
                     vertical: 15,
                   ),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  elevation: 2,
+                      borderRadius: BorderRadius.circular(16)),
                 ),
                 child: const Text(
                   "Request Booking",

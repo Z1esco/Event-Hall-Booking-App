@@ -32,10 +32,13 @@ class _MyRequestsState extends State<MyRequests>
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Booking Requests'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: colorScheme.surface,
+        foregroundColor: colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -45,13 +48,13 @@ class _MyRequestsState extends State<MyRequests>
             Tab(text: 'Rejected'),
             Tab(text: 'Completed'),
           ],
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
+          indicatorColor: AppColors.primary,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: colorScheme.onSurfaceVariant,
         ),
       ),
       body: _userId == null
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator(color: colorScheme.primary))
           : TabBarView(
               controller: _tabController,
               children: [
@@ -96,32 +99,47 @@ class _MyRequestsState extends State<MyRequests>
 
   Widget _buildEmptyState(String message) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.inbox_outlined, size: 80, color: Colors.grey.shade300),
-          const SizedBox(height: 15),
-          Text(message,
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade600)),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.inbox_outlined,
+                size: 80, color: Theme.of(context).colorScheme.outlineVariant),
+            const SizedBox(height: 15),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildRequestCard(BookingRequest request) {
-    Color statusColor = _getStatusColor(request.status);
-    IconData statusIcon = _getStatusIcon(request.status);
+    final colorScheme = Theme.of(context).colorScheme;
+    final statusColor = _getStatusColor(request.status);
+    final statusIcon = _getStatusIcon(request.status);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 15),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      elevation: 2,
+      elevation: 0,
+      color: colorScheme.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Hall Image
           ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             child: Image.network(
               request.hallImage,
               height: 150,
@@ -129,8 +147,9 @@ class _MyRequestsState extends State<MyRequests>
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) => Container(
                 height: 150,
-                color: Colors.grey.shade200,
-                child: Icon(Icons.image, size: 60, color: Colors.grey.shade400),
+                color: colorScheme.surfaceContainerLow,
+                child: Icon(Icons.image,
+                    size: 60, color: colorScheme.onSurfaceVariant),
               ),
             ),
           ),
@@ -144,9 +163,10 @@ class _MyRequestsState extends State<MyRequests>
                     Expanded(
                       child: Text(
                         request.hallName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -154,8 +174,8 @@ class _MyRequestsState extends State<MyRequests>
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -175,7 +195,7 @@ class _MyRequestsState extends State<MyRequests>
                     ),
                   ],
                 ),
-                const Divider(height: 20),
+                Divider(height: 20, color: colorScheme.outlineVariant),
                 _buildInfoRow(Icons.event, 'Date', request.requestedDateDisplay),
                 _buildInfoRow(
                     Icons.people, 'Guests', '${request.numberOfGuests}'),
@@ -201,9 +221,10 @@ class _MyRequestsState extends State<MyRequests>
                           style: TextStyle(color: Colors.white)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
+                        elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(16),
                         ),
                       ),
                     ),
@@ -216,7 +237,7 @@ class _MyRequestsState extends State<MyRequests>
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Colors.orange.shade50,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: Colors.orange.shade200),
                     ),
                     child: Row(
@@ -243,7 +264,7 @@ class _MyRequestsState extends State<MyRequests>
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,6 +292,9 @@ class _MyRequestsState extends State<MyRequests>
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.red,
                       side: const BorderSide(color: Colors.red),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                     child: const Text('Cancel Request'),
                   ),
@@ -284,22 +308,27 @@ class _MyRequestsState extends State<MyRequests>
   }
 
   Widget _buildInfoRow(IconData icon, String label, String value) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: Colors.grey.shade600),
+          Icon(icon, size: 18, color: colorScheme.primary),
           const SizedBox(width: 8),
           Text(
             '$label: ',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Colors.grey.shade700,
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           Expanded(
-            child: Text(value, style: const TextStyle(fontSize: 14)),
+            child: Text(value,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: colorScheme.onSurface,
+                )),
           ),
         ],
       ),

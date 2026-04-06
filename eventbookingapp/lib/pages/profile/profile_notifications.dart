@@ -1,5 +1,4 @@
 import 'package:eventbookingapp/services/shared_pref.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'profile_common.dart';
@@ -13,8 +12,6 @@ class ProfileNotificationsPage extends StatefulWidget {
 }
 
 class _ProfileNotificationsPageState extends State<ProfileNotificationsPage> {
-  static const Color _bgColor = AppColors.surfaceMuted;
-
   bool _push = true;
   bool _email = true;
   bool _sms = false;
@@ -51,25 +48,27 @@ class _ProfileNotificationsPageState extends State<ProfileNotificationsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Scaffold(
-        backgroundColor: _bgColor,
+      return Scaffold(
+        backgroundColor: colorScheme.surface,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: colorScheme.primary),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         elevation: 0,
-        foregroundColor: AppColors.primary,
-        title: const Text(
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: colorScheme.onSurface,
+        title: Text(
           'Notifications',
           style: TextStyle(
-            color: Colors.black87,
+            color: colorScheme.onSurface,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),

@@ -1,506 +1,169 @@
-# eventbookingapp — Flutter Client
+# Halla
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.41.6-blue.svg)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.0.2-blue.svg)](https://dart.dev)
+[![Firebase](https://img.shields.io/badge/Firebase-Integrated-orange.svg)](https://firebase.google.com/)
+[![License](https://img.shields.io/badge/License-Private-lightgrey.svg)](#)
 
-Flutter application for the Halla event hall booking platform. This document provides technical details and development guidelines for the Flutter client.
+Halla is a cross-platform event hall booking platform built with Flutter and Firebase. It supports customers, hosts, and administrators in a single codebase with secure authentication, booking workflows, messaging, host verification, and release-ready mobile builds.
 
-## Table of Contents
+## Highlights
 
-- [About](#about)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-- [Development](#development)
-- [Architecture](#architecture)
-- [Key Features](#key-features)
-- [Debugging](#debugging)
-- [Common Issues](#common-issues)
-- [Contributing](#contributing)
+- Cross-platform Flutter client for Android, iOS, Web, Windows, macOS, and Linux
+- Firebase-backed authentication, Firestore data storage, and Cloud Functions
+- Host onboarding and verification workflow with document upload and approval flow
+- Booking request lifecycle with approvals, rejections, and status tracking
+- Secure local storage and encryption for sensitive profile data
+- Root and jailbreak detection for stronger device integrity checks
+- Responsive UI for hall discovery, profile management, and in-app messaging
 
-## About
+## Why Halla
 
-The **eventbookingapp** is a Flutter application providing cross-platform access to the Halla event hall booking platform. It supports iOS, Android, Web, Linux, macOS, and Windows with native integrations for location services, payments, and device security.
+Halla is designed to keep the full hall booking flow in one place: discover venues, submit booking requests, verify hosts, manage approvals, and communicate in-app without bouncing between tools.
 
-## Project Structure
+## Key Capabilities
 
+- Hall discovery and booking requests
+- Host onboarding, verification, and approval
+- Customer, host, and admin role-based navigation
+- Secure local storage and encrypted sensitive data
+- Firebase-backed realtime sync and cloud logic
+
+## Preview
+
+Add screenshots here to give the repository a stronger first impression.
+
+```text
+[Screenshot 1]
+[Screenshot 2]
+[Screenshot 3]
 ```
-lib/
-├── main.dart                              # Application entry point
-│                                          # Initializes Firebase, Stripe, security
-├── firebase_options.dart                  # Firebase configuration (auto-generated)
-│
-├── admin/                                 # Administrator role pages
-│   ├── admin_login.dart                   # Admin authentication
-│   ├── admin_dashboard.dart               # Admin homepage
-│   ├── admin_bottomnav.dart               # Bottom navigation
-│   ├── home_admin.dart                    # Dashboard content
-│   ├── upload_hall.dart                   # Add new halls
-│   ├── hall_manage.dart                   # Edit/delete halls
-│   ├── manage_users.dart                  # User management
-│   ├── review_applications.dart           # Host application review
-│   └── system_logs.dart                   # System activity logging
-│
-├── host/                                  # Host (venue owner) role pages
-│   ├── create_hall.dart                   # Hall creation/editing form
-│   ├── my_halls.dart                      # Host's hall listing
-│   ├── booking_requests.dart              # Incoming booking requests
-│   ├── host_dashboard.dart                # Host homepage
-│   ├── host_bottomnav.dart                # Bottom navigation
-│   ├── host_inbox_page.dart               # Host messaging interface
-│   └── host_message_service.dart          # Message handling
-│
-├── pages/                                 # Customer role pages
-│   ├── role_based_entry.dart              # Entry point routing
-│   ├── home.dart                          # Hall discovery/browsing
-│   ├── detail_page.dart                   # Hall details view
-│   ├── booking.dart                       # Booking flow
-│   ├── email_login.dart                   # Email authentication
-│   ├── email_verification.dart            # Account verification
-│   ├── signup.dart                        # User registration
-│   ├── register.dart                      # Registration page
-│   ├── apply_host.dart                    # Host application form
-│   ├── request_booking.dart               # Booking request form
-│   ├── my_requests.dart                   # Customer booking requests
-│   ├── messages_inbox_page.dart           # Customer messaging
-│   ├── categories_event.dart              # Event category browsing
-│   ├── upload_receipt.dart                # Payment receipt upload
-│   ├── profile.dart                       # User profile page
-│   ├── profile/
-│   │   ├── profile_common.dart            # Common profile section
-│   │   ├── profile_host.dart              # Host-specific profile
-│   │   ├── profile_personal_info.dart     # User info settings
-│   │   ├── profile_login_security.dart    # Password & security
-│   │   ├── profile_notifications.dart     # Notification settings
-│   │   └── profile_privacy.dart           # Privacy settings
-│   ├── bottomnav.dart                     # Customer navigation
-│   └── verify_account.dart                # Email verification flow
-│
-├── models/                                # Data models (Dart classes)
-│   ├── user_role.dart                     # User role enumeration
-│   ├── booking_request.dart               # Booking request model
-│   ├── host_application.dart              # Host application model
-│   ├── host_conversation.dart             # Message model
-│   └── payment_receipt.dart               # Receipt model
-│
-├── services/                              # Business logic & backend integration
-│   ├── auth.dart                          # Firebase authentication logic
-│   ├── database.dart                      # Firestore operations
-│   ├── data.dart                          # Global data management
-│   ├── encryption_service.dart            # AES-256 encryption
-│   ├── root_detection_service.dart        # Security: root/jailbreak detection
-│   ├── host_verification_service.dart     # Host verification workflow
-│   ├── host_ml_verification_service.dart  # ML-based verification (face, text)
-│   ├── host_service.dart                  # Host operations
-│   ├── booking_request_service.dart       # Booking request handling
-│   ├── receipt_service.dart               # Receipt processing
-│   ├── role_service.dart                  # Role management
-│   ├── input_validation_service.dart      # Form validation
-│   ├── host_message_service.dart          # Messaging
-│   └── shared_pref.dart                   # Local preferences storage
-│
-├── theme/                                 # UI styling & theming
-│   ├── app_theme.dart                     # Theme definition (Material)
-│   ├── app_colors.dart                    # Color palette constants
-│   └── app_fonts.dart                     # Font definitions
-│
-├── font/                                  # Custom fonts
-│   └── Inter-4.1/                         # Inter font family
-│
-└── icon/                                  # App icons
-    └── Halla/                             # Icon assets
+
+## Screens and Roles
+
+- Customer: browse halls, submit booking requests, manage profile, and chat
+- Host: create halls, review booking requests, manage inbox, and track listings
+- Admin: review host applications, manage halls, and oversee platform activity
+
+## Tech Stack
+
+- Flutter
+- Dart
+- Firebase Authentication
+- Cloud Firestore
+- Firebase Storage
+- Cloud Functions
+- Firebase App Check
+- Flutter Secure Storage
+- ML Kit text and face detection
+- Geolocator and geocoding
+
+## Repository Layout
+
+```text
+eventbookingapp/
+├── lib/
+│   ├── admin/          # Admin screens and review tools
+│   ├── host/           # Host dashboard, inbox, and hall management
+│   ├── pages/          # Customer screens and shared flows
+│   ├── models/         # App data models
+│   ├── services/       # Firebase, encryption, validation, and role logic
+│   ├── theme/          # Theme and styling helpers
+│   ├── font/           # Custom fonts
+│   └── icon/           # App icon assets
+├── android/            # Android project files and signing config
+├── ios/                # iOS project files
+├── web/                # Web entry and assets
+├── windows/            # Windows desktop runner
+├── macos/              # macOS desktop runner
+├── linux/              # Linux desktop runner
+├── functions/          # Firebase Cloud Functions
+├── firestore.rules     # Firestore security rules
+├── storage.rules       # Storage security rules
+└── pubspec.yaml        # Flutter dependencies and assets
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-- Flutter 3.41.6+
-- Dart 3.0.2+
-- Android SDK 36.0.0+ (for Android development)
-- Xcode (for iOS development)
+- Flutter 3.41.6 or later
+- Dart 3.0.2 or later
+- Firebase project access
+- Android Studio for Android builds
+- Xcode for iOS builds
 
-### Installation Steps
+### Setup
 
-1. **Install Flutter dependencies**
-   ```bash
-   flutter pub get
-   ```
-
-2. **Configure Firebase**
-   ```bash
-   # Option 1: Use existing configuration
-   # firebase_options.dart and google-services.json are pre-configured
-
-   # Option 2: Set up new Firebase project
-   flutterfire configure
-   ```
-
-3. **Install required native dependencies**
-   ```bash
-   # iOS dependencies
-   cd ios
-   pod install
-   cd ..
-
-   # Android: Automatic with gradle
-   ```
-
-4. **Run the application**
-   ```bash
-   # Device detection
-   flutter devices
-
-   # Run on connected device
-   flutter run
-
-   # Run on specific device
-   flutter run -d <device-id>
-
-   # Run with verbose logging
-   flutter run -v
-   ```
-
-## Development
-
-### Code Quality
-
-**Run static analysis:**
-```bash
-flutter analyze
-```
-
-Expected output: "No issues found!"
-
-**Run tests:**
-```bash
-flutter test
-```
-
-### Hot Reload / Hot Restart
-
-During development:
+1. Install dependencies.
 
 ```bash
-# Hot Reload (keeps app state, updates code)
-Press 'r' in terminal
-
-# Hot Restart (complete restart, clears state)
-Press 'R' in terminal
-
-# Stop app
-Press 'q' in terminal
+flutter pub get
 ```
 
-### Debugging
+2. Verify Firebase configuration.
 
-**Enable debug logging:**
+- [lib/firebase_options.dart](lib/firebase_options.dart) contains generated Firebase options
+- [android/app/google-services.json](android/app/google-services.json) is already configured
+
+3. If you need a fresh Firebase config, run:
+
 ```bash
-flutter run -v
+flutterfire configure
 ```
 
-**Debug specific widget:**
-```dart
-debugPrint('Debug message: $variable');
-```
+4. Install iOS pods when building on macOS:
 
-**UI debugging:**
-```bash
-# In terminal during flutter run:
-Press 'w' for widget tree
-Press 'p' for performance overlay
-Press 'L' for selection mode
-```
-
-### Build Variants
-
-**Debug Build (Development)**
-```bash
-# APK for Android
-flutter build apk --debug
-
-# IPA for iOS
-flutter build ios --debug
-```
-
-**Release Build (Production)**
-```bash
-# APK for Android
-flutter build apk --release
-
-# App Bundle for Google Play Store
-flutter build appbundle --release
-
-# IPA for iOS App Store
-flutter build ios --release
-
-# Web build
-flutter build web --release
-```
-
-## Architecture
-
-### MVC/MVVM Pattern
-
-```
-Model (models/)
-  ↓
-Service (services/) → Firebase Backend
-  ↓
-View (pages/, admin/, host/) → UI Display
-  ↓
-User Interaction
-```
-
-### State Management
-
-The application uses Provider pattern for state management:
-
-```dart
-// Access service from widget
-final authService = Provider.of<AuthService>(context, listen: false);
-
-// Rebuild when data changes
-Consumer<DataService>(
-  builder: (context, dataService, _) {
-    return Text(dataService.userName);
-  },
-)
-```
-
-### Firebase Integration
-
-**Authentication Flow:**
-```
-Email/Password or Google Sign-In
-    ↓
-Firebase Authentication
-    ↓
-Role Detection (Firestore)
-    ↓
-Role-based Navigation (Role-Based Entry Widget)
-    ↓
-Admin/Host/Customer Dashboard
-```
-
-**Data Persistence:**
-```
-Firestore Database
-    ↓
-Real-time listeners
-    ↓
-Local cache via Provider
-    ↓
-UI rebuilds on data change
-```
-
-## Key Features
-
-### Authentication & Authorization
-- Email/password authentication
-- Google OAuth integration
-- Email verification
-- Account security checks
-- Role-based access control
-
-### Hall Discovery
-- Browse by category and location
-- Map-based visualization
-- Real-time availability
-- Booking system
-
-### Payments
-- Stripe integration
-- Receipt upload & validation
-- Multiple payment methods
-
-### Messaging
-- Real-time messaging (Firestore)
-- Conversation management
-- Notification support
-
-### Host Verification
-- Application submission
-- Admin review workflow
-- ML-based face/ID verification
-- Approval/rejection flow
-
-### Security
-- Root/Jailbreak detection
-- AES-256 encryption for sensitive data
-- Firebase security rules
-- App Check verification
-
-## Debugging
-
-### Common Debug Scenarios
-
-**Firebase Connection Issues**
-```bash
-# Check Firebase configuration
-flutter run -v
-
-# Look for: "[Firebase] No project configured" or connection errors
-
-# Fix: Ensure google-services.json and GoogleService-Info.plist are in place
-# Regenerate with: flutterfire configure
-```
-
-**Authentication Not Working**
-```bash
-# Verify Firebase Auth is enabled in console
-# Check: Email/Password provider is enabled
-# Check: Google Sign-In configuration is correct
-# Logs: Check Firebase console for auth errors
-```
-
-**Network/API Errors**
-```bash
-# Enable logging in main.dart
-debugPrint('[API] Request to: $endpoint');
-
-# Check Firestore security rules
-# Check network connectivity
-```
-
-**Widget Layout Issues**
-```bash
-# Enable Flutter DevTools
-flutter pub global activate devtools
-devtools
-
-# In browser, use widget tree inspector
-# Look for layout overflow indicators (yellow/red stripes)
-```
-
-### Logging
-
-Key logging points in codebase:
-```dart
-// In services/auth.dart
-debugPrint('[Auth] Login attempt: $email');
-
-// In services/database.dart
-debugPrint('[DB] Fetching halls...');
-
-// In services/encryption_service.dart
-debugPrint('[Encryption] Data encrypted/decrypted');
-```
-
-## Common Issues
-
-### Issue: Flutter not found
-**Solution:**
-```bash
-# Add Flutter to PATH
-export PATH="$PATH:`flutter/bin`"
-
-# Verify installation
-flutter doctor
-```
-
-### Issue: Android SDK not found
-**Solution:**
-```bash
-# Set ANDROID_SDK_ROOT
-export ANDROID_SDK_ROOT=/path/to/android/sdk
-
-# Accept Android licences
-flutter doctor --android-licenses
-```
-
-### Issue: Pod install fails (iOS)
-**Solution:**
 ```bash
 cd ios
-rm Podfile.lock
-pod install --repo-update
+pod install
 cd ..
 ```
 
-### Issue: Hot reload not working
-**Solution:**
-```bash
-# Try hot restart
-Press 'R' in terminal
+## Run
 
-# If still not working, do full rebuild
-flutter clean
-flutter pub get
+```bash
+flutter devices
 flutter run
+flutter run -d <device-id>
 ```
 
-### Issue: Firebase Connection Timeout
-**Solution:**
+## Quality Checks
+
 ```bash
-# Check internet connection
-# Verify Firebase rules allow read/write
-# Check Firebase console for service status
-# Clear app cache: flutter clean
+flutter analyze
+flutter test
 ```
+
+Expected result: no analyzer issues and tests passing.
+
+## Production Builds
+
+```bash
+flutter build apk --release
+flutter build appbundle --release
+flutter build ios --release
+flutter build web --release
+```
+
+## Security Notes
+
+- Release builds require a local Android signing configuration in [android/key.properties](android/key.properties)
+- Sensitive values should never be committed to source control
+- App Check, encryption, and root detection are enabled to improve client safety
 
 ## Contributing
 
-### Before Submitting Code
+1. Create a feature branch.
+2. Make focused changes.
+3. Run `flutter analyze` and `flutter test`.
+4. Open a pull request with a short description of the change.
 
-1. **Run analysis**
-   ```bash
-   flutter analyze
-   ```
+## Support
 
-2. **Format code**
-   ```bash
-   dart format lib/
-   ```
+If you are onboarding to the project, start with:
 
-3. **Test changes**
-   ```bash
-   flutter test
-   flutter run
-   ```
-
-4. **Document changes**
-   - Update comments for complex logic
-   - Update this README if structure changes
-   - Document any new services or models
-
-### Code Standards
-
-- Use meaningful variable names
-- Add dartdoc comments for public APIs
-- Keep functions small and focused
-- Use type annotations (avoid `dynamic`)
-- Follow Dart naming conventions
-
-### Commit Messages
-
-```
-Format: <Type>: <Subject>
-
-Types: Add, Fix, Update, Refactor, Remove, Docs
-
-Examples:
-- Add: Face verification in host onboarding
-- Fix: Payment verification timeout issue
-- Update: Firestore security rules for receipts
-- Docs: Document encryption service API
-```
-
----
-
-## Support & Documentation
-
-- **Flutter Docs**: https://flutter.dev/docs
-- **Firebase Docs**: https://firebase.google.com/docs
-- **Dart Docs**: https://dart.dev/guides
-
-## Status
-
-**Current Version**: 1.0.0  
-**Last Updated**: April 2026  
-**Status**: Active Development
-
----
-
-For detailed project information and setup instructions, see the [parent README](../README.md).
- 
- 
+- [lib/main.dart](lib/main.dart)
+- [lib/pages/role_based_entry.dart](lib/pages/role_based_entry.dart)
+- [lib/services/auth.dart](lib/services/auth.dart)
+- [functions/index.js](functions/index.js)

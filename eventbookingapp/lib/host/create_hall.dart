@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter/material.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
@@ -22,16 +26,23 @@ class _CreateHallState extends State<CreateHall> {
   // Controllers
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
-  final TextEditingController _priceController = TextEditingController();
-  final TextEditingController _capacityController = TextEditingController();
+  final TextEditingController _customAmenityController = TextEditingController();
   final TextEditingController _detailController = TextEditingController();
 
   // Data
   String? _hostId;
   String? _hostName;
   String? _hostEmail;
-  File? _hallImage;
+  List<File> _hallImages = [];
   String _selectedCategory = 'Wedding';
+  double _capacity = 300;
+  double _pricePerDay = 1500;
+
+  LatLng _mapCenter = const LatLng(3.1390, 101.6869);
+  LatLng? _selectedLocation;
+  bool _isResolvingLocation = false;
+  Timer? _locationDebounce;
+
   final List<String> _categories = [
     'Wedding',
     'Birthday',
@@ -65,130 +76,299 @@ class _CreateHallState extends State<CreateHall> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _pickImages() async {
+    final List<XFile> pickedFiles = await _picker.pickMultiImage(
+      imageQuality: 82,
+      maxWidth: 1600,
+    );
+
+    if (pickedFiles.isEmpty) return;
+
+    final List<File> validImages = [];
+    for (final image in pickedFiles) {
+      final file = File(image.path);
+      final fileSize = await file.length();
+      if (fileSize <= 5 * 1024 * 1024) {
+        validImages.add(file);
+      }
+    }
+
+    if (validImages.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Selected images are too large. Max size is 5MB each.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _hallImages = [..._hallImages, ...validImages];
+      });
+    }
+  }
+
+  void _removeImageAt(int index) {
+    setState(() {
+      _hallImages.removeAt(index);
+    });
+  }
+
+  void _addCustomAmenity() {
+    final validator = InputValidationService();
+    final raw = _customAmenityController.text.trim();
+    if (raw.isEmpty) return;
+
+    final amenity = validator.sanitizeText(raw, maxLength: 40);
+    if (amenity.isEmpty) return;
+
+    setState(() {
+      if (!_availableAmen.contains(amenity)) {
+        _availableAmen.add(amenity);
+      }
+      if (!_selectedAmenities.contains(amenity)) {
+        _selectedAmenities.add(amenity);
+      }
+      _customAmenityController.clear();
+    });
+  }
+
+  void _scheduleLocationLookup(String input) {
+    _locationDebounce?.cancel();
+    if (input.trim().length < 3) return;
+    _locationDebounce = Timer(const Duration(milliseconds: 650), () {
+      _updateMapFromAddress(input.trim());
+    });
+  }
+
+  Future<void> _updateMapFromAddress(String address) async {
+    if (address.isEmpty) return;
+    if (mounted) setState(() => _isResolvingLocation = true);
+    try {
+      final results = await locationFromAddress(address);
+      if (results.isNotEmpty && mounted) {
+        final first = results.first;
+        setState(() {
+          _selectedLocation = LatLng(first.latitude, first.longitude);
+          _mapCenter = _selectedLocation!;
+        });
+      }
+    } catch (_) {
+      // Keep current map state if geocoding fails.
+    } finally {
+      if (mounted) setState(() => _isResolvingLocation = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Create New Hall'),
-        backgroundColor: AppColors.primary,
-      ),
-      body: _hostId == null
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildImagePicker(),
-                    const SizedBox(height: 25),
-                    _buildTextField(
-                      controller: _nameController,
-                      label: 'Hall Name',
-                      hint: 'Grand Ballroom',
-                      icon: Icons.business,
-                      validator: (v) => v!.isEmpty ? 'Required' : null,
+      backgroundColor: colorScheme.surface,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+              child: Row(
+                children: [
+                  IconButton(
+                    iconSize: 22,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
                     ),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _locationController,
-                      label: 'Location',
-                      hint: 'Downtown, New York',
-                      icon: Icons.location_on,
-                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: Icon(
+                      Icons.arrow_back,
+                      color: colorScheme.onSurfaceVariant,
+                      size: 22,
                     ),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _priceController,
-                      label: 'Price (per day)',
-                      hint: '5000',
-                      icon: Icons.attach_money,
-                      keyboardType: TextInputType.number,
-                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Create New Hall',
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
                     ),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _capacityController,
-                      label: 'Capacity',
-                      hint: '500',
-                      icon: Icons.people,
-                      keyboardType: TextInputType.number,
-                    ),
-                    const SizedBox(height: 15),
-                    _buildCategoryDropdown(),
-                    const SizedBox(height: 15),
-                    _buildAmenitiesSection(),
-                    const SizedBox(height: 15),
-                    _buildTextField(
-                      controller: _detailController,
-                      label: 'Description',
-                      hint: 'Describe your hall...',
-                      icon: Icons.description,
-                      maxLines: 4,
-                      validator: (v) =>
-                          v!.length < 30 ? 'Min 30 characters' : null,
-                    ),
-                    const SizedBox(height: 30),
-                    _buildSubmitButton(),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
+            Expanded(
+              child: _hostId == null
+                  ? Center(
+                      child: CircularProgressIndicator(color: colorScheme.primary),
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildImagePicker(),
+                            const SizedBox(height: 25),
+                            _buildTextField(
+                              controller: _nameController,
+                              label: 'Hall Name',
+                              hint: 'Grand Ballroom',
+                              icon: Icons.business,
+                              validator: (v) => v!.isEmpty ? 'Required' : null,
+                            ),
+                            const SizedBox(height: 15),
+                            _buildTextField(
+                              controller: _locationController,
+                              label: 'Location',
+                              hint: 'Downtown, New York',
+                              icon: Icons.location_on,
+                              onChanged: _scheduleLocationLookup,
+                              validator: (v) => v!.isEmpty ? 'Required' : null,
+                            ),
+                            const SizedBox(height: 10),
+                            _buildMapPreview(context),
+                            const SizedBox(height: 15),
+                            _buildSliderCard(
+                              context,
+                              icon: Icons.attach_money,
+                              title: 'Price per day',
+                              valueLabel: 'RM ${_pricePerDay.round()}',
+                              min: 100,
+                              max: 20000,
+                              value: _pricePerDay,
+                              divisions: 199,
+                              onChanged: (value) {
+                                setState(() => _pricePerDay = value);
+                              },
+                            ),
+                            const SizedBox(height: 15),
+                            _buildSliderCard(
+                              context,
+                              icon: Icons.people,
+                              title: 'Capacity',
+                              valueLabel: '${_capacity.round()} guests',
+                              min: 10,
+                              max: 3000,
+                              value: _capacity,
+                              divisions: 299,
+                              onChanged: (value) {
+                                setState(() => _capacity = value);
+                              },
+                            ),
+                            const SizedBox(height: 15),
+                            _buildCategoryDropdown(),
+                            const SizedBox(height: 15),
+                            _buildAmenitiesSection(),
+                            const SizedBox(height: 15),
+                            _buildTextField(
+                              controller: _detailController,
+                              label: 'Description',
+                              hint: 'Describe your hall...',
+                              icon: Icons.description,
+                              maxLines: 4,
+                              validator: (v) =>
+                                  v!.length < 30 ? 'Min 30 characters' : null,
+                            ),
+                            const SizedBox(height: 30),
+                            _buildSubmitButton(),
+                          ],
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildImagePicker() {
-    return InkWell(
-      onTap: _pickImage,
-      child: Container(
-        height: 200,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: Colors.grey.shade300, width: 2),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Hall Photos (${_hallImages.length}/3 minimum)',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
-        child: _hallImage != null
-            ? ClipRRect(
-                borderRadius: BorderRadius.circular(15),
-                child: Image.file(_hallImage!, fit: BoxFit.cover),
-              )
-            : Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.add_photo_alternate,
-                      size: 60, color: Colors.grey.shade400),
-                  const SizedBox(height: 10),
-                  Text('Tap to add hall photo',
-                      style: TextStyle(color: Colors.grey.shade600)),
-                ],
-              ),
-      ),
-    );
-  }
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 130,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _hallImages.length + 1,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              if (index == _hallImages.length) {
+                return InkWell(
+                  onTap: _pickImages,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    width: 120,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey.shade300, width: 1.6),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_photo_alternate,
+                            size: 34, color: Colors.grey.shade500),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Add photos',
+                          style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
 
-  Future<void> _pickImage() async {
-    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-    if (image != null) {
-      // Issue 13: Validate image file size (max 5MB)
-      final file = File(image.path);
-      final fileSize = await file.length();
-      if (fileSize > 5 * 1024 * 1024) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Image is too large. Maximum size is 5MB.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-        return;
-      }
-      setState(() {
-        _hallImage = file;
-      });
-    }
+              return Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.file(
+                      _hallImages[index],
+                      width: 120,
+                      height: 130,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: InkWell(
+                      onTap: () => _removeImageAt(index),
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close, color: Colors.white, size: 16),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildTextField({
@@ -199,6 +379,7 @@ class _CreateHallState extends State<CreateHall> {
     String? Function(String?)? validator,
     TextInputType? keyboardType,
     int maxLines = 1,
+    ValueChanged<String>? onChanged,
   }) {
     return TextFormField(
       controller: controller,
@@ -213,6 +394,124 @@ class _CreateHallState extends State<CreateHall> {
       keyboardType: keyboardType,
       maxLines: maxLines,
       validator: validator,
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _buildSliderCard(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String valueLabel,
+    required double min,
+    required double max,
+    required double value,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: AppColors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              Text(
+                valueLabel,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          Slider(
+            min: min,
+            max: max,
+            value: value.clamp(min, max),
+            divisions: divisions,
+            label: valueLabel,
+            activeColor: AppColors.primary,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMapPreview(BuildContext context) {
+    return Container(
+      height: 220,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          FlutterMap(
+            options: MapOptions(
+              initialCenter: _mapCenter,
+              initialZoom: 13,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.example.eventbookingapp',
+              ),
+              if (_selectedLocation != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: _selectedLocation!,
+                      width: 45,
+                      height: 45,
+                      child: const Icon(
+                        Icons.location_on,
+                        color: Colors.red,
+                        size: 36,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          if (_isResolvingLocation)
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    ),
+                    SizedBox(width: 8),
+                    Text('Finding place...', style: TextStyle(color: Colors.white, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -240,8 +539,33 @@ class _CreateHallState extends State<CreateHall> {
         const Text('Amenities',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _customAmenityController,
+                decoration: InputDecoration(
+                  hintText: 'Add your own amenity',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onSubmitted: (_) => _addCustomAmenity(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: _addCustomAmenity,
+              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 10,
+          runSpacing: 8,
           children: _availableAmen.map((amenity) {
             bool isSelected = _selectedAmenities.contains(amenity);
             return FilterChip(
@@ -289,9 +613,16 @@ class _CreateHallState extends State<CreateHall> {
 
   Future<void> _submitHall() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_hallImage == null) {
+    if (_hallImages.length < 3) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add a hall image')),
+        const SnackBar(content: Text('Please upload at least 3 hall photos')),
+      );
+      return;
+    }
+
+    if (_locationController.text.trim().length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid location')),
       );
       return;
     }
@@ -299,18 +630,28 @@ class _CreateHallState extends State<CreateHall> {
     setState(() => _isSubmitting = true);
 
     try {
-      // Upload image
-      String fileName =
-          'halls/$_hostId/${DateTime.now().millisecondsSinceEpoch}.jpg';
-      Reference ref = FirebaseStorage.instance.ref(fileName);
-      await ref.putFile(_hallImage!);
-      String imageUrl = await ref.getDownloadURL();
+      final List<String> imageUrls = [];
+      for (int i = 0; i < _hallImages.length; i++) {
+        final fileName =
+            'halls/$_hostId/${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
+        final ref = FirebaseStorage.instance.ref(fileName);
+        await ref.putFile(_hallImages[i]);
+        imageUrls.add(await ref.getDownloadURL());
+      }
 
       // Issue 12: Sanitize inputs before storing
       final validator = InputValidationService();
       String sanitizedName = validator.sanitizeText(_nameController.text, maxLength: 200);
       String sanitizedLocation = validator.sanitizeText(_locationController.text, maxLength: 200);
       String sanitizedDetail = validator.sanitizeText(_detailController.text, maxLength: 2000);
+      final selectedAmenities = _selectedAmenities
+          .map((a) => validator.sanitizeText(a, maxLength: 40))
+          .where((a) => a.isNotEmpty)
+          .toSet()
+          .toList();
+
+      final priceValue = _pricePerDay.round();
+      final capacityValue = _capacity.round();
 
       // Create hall document
       Map<String, dynamic> hallData = {
@@ -321,16 +662,21 @@ class _CreateHallState extends State<CreateHall> {
         'Name': sanitizedName,
         'location': sanitizedLocation,
         'Location': sanitizedLocation,
-        'price': _priceController.text.trim(),
-        'Price': _priceController.text.trim(),
-        'capacity': int.tryParse(_capacityController.text) ?? 0,
+        'price': '$priceValue',
+        'Price': '$priceValue',
+        'pricePerDay': priceValue,
+        'capacity': capacityValue,
         'category': _selectedCategory,
         'Category': _selectedCategory,
         'detail': sanitizedDetail,
         'Detail': sanitizedDetail,
-        'image': imageUrl,
-        'Image': imageUrl,
-        'amenities': _selectedAmenities,
+        'image': imageUrls.first,
+        'Image': imageUrls.first,
+        'images': imageUrls,
+        'Images': imageUrls,
+        'amenities': selectedAmenities,
+        if (_selectedLocation != null) 'latitude': _selectedLocation!.latitude,
+        if (_selectedLocation != null) 'longitude': _selectedLocation!.longitude,
         'bookedDates': [],
         'unavailableDates': [],
         'isActive': true,
@@ -366,9 +712,9 @@ class _CreateHallState extends State<CreateHall> {
   void dispose() {
     _nameController.dispose();
     _locationController.dispose();
-    _priceController.dispose();
-    _capacityController.dispose();
+    _customAmenityController.dispose();
     _detailController.dispose();
+    _locationDebounce?.cancel();
     super.dispose();
   }
 }

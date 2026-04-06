@@ -8,7 +8,6 @@ import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:flutter/material.dart';
-import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
 
 class HostBookingRequests extends StatefulWidget {
@@ -38,32 +37,57 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Booking Requests'),
-        backgroundColor: AppColors.primary,
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Pending'),
-            Tab(text: 'Approved'),
-            Tab(text: 'All'),
+      backgroundColor: colorScheme.surface,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+              child: Row(
+                children: [
+                  Text(
+                    'Booking Requests',
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TabBar(
+              controller: _tabController,
+              tabs: const [
+                Tab(text: 'Pending'),
+                Tab(text: 'Approved'),
+                Tab(text: 'All'),
+              ],
+              indicatorColor: colorScheme.primary,
+              labelColor: colorScheme.primary,
+              unselectedLabelColor: colorScheme.onSurfaceVariant,
+            ),
+            Expanded(
+              child: _hostId == null
+                  ? Center(
+                      child: CircularProgressIndicator(color: colorScheme.primary),
+                    )
+                  : TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildRequestsList('pending'),
+                        _buildRequestsList('approved'),
+                        _buildRequestsList('all'),
+                      ],
+                    ),
+            ),
           ],
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
         ),
       ),
-      body: _hostId == null
-          ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildRequestsList('pending'),
-                _buildRequestsList('approved'),
-                _buildRequestsList('all'),
-              ],
-            ),
     );
   }
 
