@@ -1,8 +1,10 @@
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'profile_common.dart';
@@ -21,23 +23,15 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
 
   String? _profileName;
   String? _profileEmail;
+  String? _username;
   String? _userId;
   String? _phoneNumber;
   bool _loading = true;
 
-  late TextEditingController _nameController;
-
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController();
     _load();
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -50,6 +44,25 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
     _profileEmail = await SharedpreferenceHelper().getUserEmail();
     _profileName = await SharedpreferenceHelper().getUserName();
     _phoneNumber = await SharedpreferenceHelper().getPhoneNumber();
+
+    try {
+      final userDoc = await DatabaseMethods().getUserInfo(_userId!);
+      if (userDoc != null && userDoc.exists) {
+        final data = userDoc.data() as Map<String, dynamic>?;
+        if (data != null) {
+          final usernameRaw = data['Username']?.toString().trim();
+          if (usernameRaw != null && usernameRaw.isNotEmpty) {
+            _username = usernameRaw;
+          }
+
+          if ((_profileEmail == null || _profileEmail!.isEmpty) &&
+              data['Email'] != null) {
+            _profileEmail =
+                EncryptionService().decrypt(data['Email'] as String);
+          }
+        }
+      }
+    } catch (_) {}
 
     if (_profileEmail == null || _profileEmail!.isEmpty) {
       try {
@@ -70,48 +83,21 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
         user.displayName != null) {
       _profileName = user.displayName;
     }
-    if (_profileName != null) {
-      _nameController.text = _profileName!;
-    }
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _updateProfileName() async {
-    if (_userId == null || _nameController.text.trim().isEmpty) return;
-    if (_nameController.text.trim() == _profileName) return;
-
-    final newName = _nameController.text.trim();
-    try {
-      await DatabaseMethods().updateUserProfile(_userId!, {'Name': newName});
-      await SharedpreferenceHelper().saveUserName(newName);
-      await FirebaseAuth.instance.currentUser?.updateDisplayName(newName);
-      if (mounted) {
-        setState(() => _profileName = newName);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Name updated successfully!')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update name: $e')),
-        );
-      }
-    }
-  }
-
-  void _showEditNameDialog() {
-    final controller = TextEditingController(text: _profileName ?? '');
+  void _showEditUsernameDialog() {
+    final controller = TextEditingController(text: _username ?? '');
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Edit Legal Name'),
+        title: const Text('Edit Username'),
         content: TextField(
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(
-            hintText: 'Enter your full name',
+            hintText: 'Enter username (3-20, letters/numbers/_)',
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -126,10 +112,64 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
             child: Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
           ),
           FilledButton(
-            onPressed: () {
-              _nameController.text = controller.text;
-              _updateProfileName();
-              Navigator.pop(ctx);
+            onPressed: () async {
+              final String newUsername = controller.text.trim();
+              final usernameRegex = RegExp(r'^[a-zA-Z0-9_]{3,20}$');
+
+              if (!usernameRegex.hasMatch(newUsername)) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                          'Username must be 3-20 chars and only letters, numbers, underscores.'),
+                    ),
+                  );
+                }
+                return;
+              }
+
+              if (_userId == null) return;
+
+              final String lowered = newUsername.toLowerCase();
+
+              try {
+                final query = await FirebaseFirestore.instance
+                    .collection('users')
+                    .where('UsernameLowercase', isEqualTo: lowered)
+                    .limit(1)
+                    .get();
+
+                if (query.docs.isNotEmpty && query.docs.first.id != _userId) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('This username is already taken.'),
+                      ),
+                    );
+                  }
+                  return;
+                }
+
+                await DatabaseMethods().updateUserProfile(_userId!, {
+                  'Username': newUsername,
+                  'UsernameLowercase': lowered,
+                });
+
+                if (mounted) {
+                  setState(() => _username = newUsername);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Username updated successfully!')),
+                  );
+                }
+
+                if (ctx.mounted) Navigator.pop(ctx);
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Failed to update username: $e')),
+                  );
+                }
+              }
             },
             style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
             child: const Text('Save'),
@@ -169,10 +209,19 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
           FilledButton(
             onPressed: () async {
               final phone = controller.text.trim();
+              final normalizedPhone =
+                  phone.replaceAll(RegExp(r'[^+0-9]'), '');
               await SharedpreferenceHelper().savePhoneNumber(phone);
               if (_userId != null) {
+                final String encryptedPhone =
+                    EncryptionService().encrypt(normalizedPhone);
+                final String phoneHash =
+                    EncryptionService().hash(normalizedPhone);
                 await DatabaseMethods()
-                    .updateUserProfile(_userId!, {'Phone': phone});
+                    .updateUserProfile(_userId!, {
+                  'Phone': encryptedPhone,
+                  'PhoneHash': phoneHash,
+                });
               }
               if (mounted) {
                 setState(() => _phoneNumber = phone);
@@ -225,12 +274,28 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
             ProfileSettingRow(
               label: 'Legal name',
               value: _profileName ?? 'Not provided',
-              onTap: _showEditNameDialog,
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Legal name cannot be changed.'),
+                  ),
+                );
+              },
+            ),
+            const ProfileListDivider(),
+            ProfileSettingRow(
+              label: 'Username',
+              value: (_username != null && _username!.isNotEmpty)
+                  ? _username!
+                  : 'Not provided',
+              onTap: _showEditUsernameDialog,
             ),
             const ProfileListDivider(),
             ProfileSettingRow(
               label: 'Email address',
-              value: _profileEmail ?? 'Not provided',
+              value: _profileEmail?.isNotEmpty == true
+                  ? MaskingService.maskEmail(_profileEmail!)
+                  : 'Not provided',
               onTap: () {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -245,21 +310,9 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
             ProfileSettingRow(
               label: 'Phone number',
               value: _phoneNumber?.isNotEmpty == true
-                  ? _phoneNumber!
+                  ? MaskingService.maskPhone(_phoneNumber!)
                   : 'Add phone number',
               onTap: _showEditPhoneDialog,
-            ),
-            const ProfileListDivider(),
-            ProfileSettingRow(
-              label: 'Government ID',
-              value: 'Not provided',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Government ID verification coming soon.'),
-                  ),
-                );
-              },
             ),
           ],
         ),

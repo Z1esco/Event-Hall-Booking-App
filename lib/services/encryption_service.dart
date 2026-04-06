@@ -13,7 +13,7 @@ class EncryptionService {
 
   final _secureStorage = const FlutterSecureStorage();
   late encrypt_pkg.Key _key;
-  late encrypt_pkg.IV _iv;
+  encrypt_pkg.IV? _legacyIv;
   bool _isInitialized = false;
 
   /// Initialize encryption keys (call once at app startup)
@@ -22,26 +22,27 @@ class EncryptionService {
     if (_isInitialized) return;
 
     try {
-      // Try to get existing key, or generate new one
+      // Try to get existing key, or generate new one.
       String? storedKey = await _secureStorage.read(key: 'encryption_key');
       String? storedIV = await _secureStorage.read(key: 'encryption_iv');
 
-      if (storedKey == null || storedIV == null) {
-        // Generate new keys
+      if (storedKey == null) {
+        // Generate a persistent device key and store in secure storage.
         _key = encrypt_pkg.Key.fromSecureRandom(32); // 256 bits
-        _iv = encrypt_pkg.IV.fromSecureRandom(16);
 
-        // Store securely in platform-specific secure storage
+        // Store securely in platform-specific secure storage.
         await _secureStorage.write(
             key: 'encryption_key', value: base64.encode(_key.bytes));
-        await _secureStorage.write(
-            key: 'encryption_iv', value: base64.encode(_iv.bytes));
 
-        debugPrint('[EncryptionService] Generated new encryption keys');
+        debugPrint('[EncryptionService] Generated new device encryption key');
       } else {
         _key = encrypt_pkg.Key(base64.decode(storedKey));
-        _iv = encrypt_pkg.IV(base64.decode(storedIV));
-        debugPrint('[EncryptionService] Loaded existing encryption keys');
+        debugPrint('[EncryptionService] Loaded existing device encryption key');
+      }
+
+      // Keep legacy IV only for decrypting pre-migration values.
+      if (storedIV != null && storedIV.isNotEmpty) {
+        _legacyIv = encrypt_pkg.IV(base64.decode(storedIV));
       }
 
       _isInitialized = true;
@@ -52,7 +53,7 @@ class EncryptionService {
   }
 
   /// Encrypt sensitive data using AES-256
-  /// Returns base64-encoded encrypted string
+  /// Returns a payload in iv:ciphertext format (both Base64).
   String encrypt(String plainText) {
     if (!_isInitialized) {
       throw StateError(
@@ -61,10 +62,11 @@ class EncryptionService {
     if (plainText.isEmpty) return '';
 
     try {
+      final iv = encrypt_pkg.IV.fromSecureRandom(16);
       final encrypter = encrypt_pkg.Encrypter(
           encrypt_pkg.AES(_key, mode: encrypt_pkg.AESMode.cbc));
-      final encrypted = encrypter.encrypt(plainText, iv: _iv);
-      return encrypted.base64;
+      final encrypted = encrypter.encrypt(plainText, iv: iv);
+      return '${base64.encode(iv.bytes)}:${encrypted.base64}';
     } catch (e) {
       debugPrint('[EncryptionService] Encryption error: $e');
       return '';
@@ -83,8 +85,20 @@ class EncryptionService {
     try {
       final encrypter = encrypt_pkg.Encrypter(
           encrypt_pkg.AES(_key, mode: encrypt_pkg.AESMode.cbc));
-      final decrypted = encrypter.decrypt64(encryptedText, iv: _iv);
-      return decrypted;
+
+      // New format: ivBase64:cipherBase64
+      final parts = encryptedText.split(':');
+      if (parts.length == 2) {
+        final iv = encrypt_pkg.IV(base64.decode(parts[0]));
+        return encrypter.decrypt64(parts[1], iv: iv);
+      }
+
+      // Backward compatibility for legacy encrypted values.
+      if (_legacyIv != null) {
+        return encrypter.decrypt64(encryptedText, iv: _legacyIv!);
+      }
+
+      return '';
     } catch (e) {
       debugPrint('[EncryptionService] Decryption error: $e');
       return '';
@@ -112,6 +126,7 @@ class EncryptionService {
       await _secureStorage.delete(key: 'encryption_key');
       await _secureStorage.delete(key: 'encryption_iv');
       _isInitialized = false;
+      _legacyIv = null;
       debugPrint('[EncryptionService] Encryption keys cleared');
     } catch (e) {
       debugPrint('[EncryptionService] Error clearing keys: $e');

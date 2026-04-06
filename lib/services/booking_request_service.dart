@@ -13,6 +13,18 @@ class BookingRequestService {
   final EncryptionService _encryption = EncryptionService();
   final InputValidationService _validator = InputValidationService();
 
+  Future<int> _getUserVerificationLevel(String userId) async {
+    try {
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final raw = userDoc.data()?['verificationLevel'];
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      return 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// yyyy-MM-dd strings from [start] through [end] inclusive (same day if [end] is null).
   static List<String> inclusiveDateStrings(String start, String? end) {
     final DateTime s = DateTime.parse(start);
@@ -55,6 +67,11 @@ class BookingRequestService {
       String sanitizedSpecialRequests = _validator
           .sanitizeText(request.specialRequests ?? '', maxLength: 1000);
 
+      final levels = await Future.wait<int>([
+        _getUserVerificationLevel(request.userId),
+        _getUserVerificationLevel(request.hostId),
+      ]);
+
       // Encrypt sensitive user data
       String encryptedEmail = _encryption.encrypt(sanitizedEmail);
       String encryptedPhone = _encryption.encrypt(sanitizedPhone);
@@ -65,8 +82,10 @@ class BookingRequestService {
         hallImage: request.hallImage,
         hostId: request.hostId,
         hostName: sanitizedHostName,
+        hostVerificationLevel: levels[1],
         userId: request.userId,
         userName: sanitizedUserName,
+        userVerificationLevel: levels[0],
         userEmail: encryptedEmail,
         userPhone: encryptedPhone,
         requestedDate: request.requestedDate,
@@ -138,8 +157,10 @@ class BookingRequestService {
           hallImage: request.hallImage,
           hostId: request.hostId,
           hostName: request.hostName,
+          hostVerificationLevel: request.hostVerificationLevel,
           userId: request.userId,
           userName: request.userName,
+          userVerificationLevel: request.userVerificationLevel,
           userEmail: _encryption.decrypt(request.userEmail),
           userPhone: _encryption.decrypt(request.userPhone),
           requestedDate: request.requestedDate,
@@ -343,8 +364,10 @@ class BookingRequestService {
         hallImage: request.hallImage,
         hostId: request.hostId,
         hostName: request.hostName,
+        hostVerificationLevel: request.hostVerificationLevel,
         userId: request.userId,
         userName: request.userName,
+        userVerificationLevel: request.userVerificationLevel,
         userEmail: _encryption.decrypt(request.userEmail),
         userPhone: _encryption.decrypt(request.userPhone),
         requestedDate: request.requestedDate,

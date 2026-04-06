@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/models/host_application.dart';
+import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:eventbookingapp/services/host_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/widgets/verification_badge.dart';
 
 class ReviewApplications extends StatefulWidget {
   const ReviewApplications({Key? key}) : super(key: key);
@@ -138,7 +140,11 @@ class _ReviewApplicationsState extends State<ReviewApplications>
           app.businessName,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        subtitle: Text(app.userName),
+        subtitle: VerifiedNameText(
+          name: app.userName,
+          verificationLevel: app.userVerificationLevel,
+          style: const TextStyle(),
+        ),
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
@@ -278,6 +284,17 @@ class _ReviewApplicationsState extends State<ReviewApplications>
   }
 
   Widget _buildInfoRow(String label, String value) {
+    final String labelLower = label.toLowerCase();
+    String displayValue = value;
+
+    if (labelLower.contains('email')) {
+      displayValue = MaskingService.maskEmail(value);
+    } else if (labelLower.contains('phone')) {
+      displayValue = MaskingService.maskPhone(value);
+    } else if (labelLower.contains('registration') || labelLower.contains('id')) {
+      displayValue = MaskingService.maskId(value);
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -293,7 +310,7 @@ class _ReviewApplicationsState extends State<ReviewApplications>
               ),
             ),
           ),
-          Expanded(child: Text(value)),
+          Expanded(child: Text(displayValue)),
         ],
       ),
     );

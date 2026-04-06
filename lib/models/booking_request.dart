@@ -8,8 +8,10 @@ class BookingRequest {
   final String hallImage;
   final String hostId;
   final String hostName;
+  final int hostVerificationLevel;
   final String userId;
   final String userName;
+  final int userVerificationLevel;
   final String userEmail; // Encrypted
   final String userPhone; // Encrypted
   final String requestedDate; // yyyy-MM-dd (start / single day)
@@ -34,8 +36,10 @@ class BookingRequest {
     required this.hallImage,
     required this.hostId,
     required this.hostName,
+    this.hostVerificationLevel = 0,
     required this.userId,
     required this.userName,
+    this.userVerificationLevel = 0,
     required this.userEmail,
     required this.userPhone,
     required this.requestedDate,
@@ -60,8 +64,10 @@ class BookingRequest {
       'hallImage': hallImage,
       'hostId': hostId,
       'hostName': hostName,
+      'hostVerificationLevel': hostVerificationLevel,
       'userId': userId,
       'userName': userName,
+      'userVerificationLevel': userVerificationLevel,
       'userEmail': userEmail,
       'userPhone': userPhone,
       'requestedDate': requestedDate,
@@ -90,8 +96,10 @@ class BookingRequest {
       hallImage: map['hallImage'] ?? '',
       hostId: map['hostId'] ?? '',
       hostName: map['hostName'] ?? '',
+      hostVerificationLevel: ((map['hostVerificationLevel'] as num?) ?? 0).toInt(),
       userId: map['userId'] ?? '',
       userName: map['userName'] ?? '',
+      userVerificationLevel: ((map['userVerificationLevel'] as num?) ?? 0).toInt(),
       userEmail: map['userEmail'] ?? '',
       userPhone: map['userPhone'] ?? '',
       requestedDate: map['requestedDate'] ?? '',
@@ -127,8 +135,10 @@ class BookingRequest {
       hallImage: hallImage,
       hostId: hostId,
       hostName: hostName,
+      hostVerificationLevel: hostVerificationLevel,
       userId: userId,
       userName: userName,
+      userVerificationLevel: userVerificationLevel,
       userEmail: userEmail,
       userPhone: userPhone,
       requestedDate: requestedDate,

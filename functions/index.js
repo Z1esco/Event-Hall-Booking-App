@@ -1,8 +1,128 @@
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
+
+// Solo-operator defaults: keep email required; phone optional for auto-approval.
+const REQUIRE_PHONE_FOR_HOST_APPROVAL = false;
+
+/**
+ * Auto-approves host applications on server when minimum checks pass.
+ * This avoids trusting the mobile client for role escalation.
+ */
+exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
+    "HostApplications/{applicationId}",
+    async (event) => {
+      const appSnap = event.data;
+      if (!appSnap) return;
+
+      const applicationId = event.params.applicationId;
+      const appData = appSnap.data() || {};
+      const uid = appData.userId;
+
+      if (!uid || typeof uid !== "string") {
+        logger.warn("autoApproveHostOnApplicationCreate: missing userId", {
+          applicationId,
+        });
+        return;
+      }
+
+      const db = admin.firestore();
+      const userRef = db.collection("users").doc(uid);
+      const appRef = db.collection("HostApplications").doc(applicationId);
+
+      let userRecord;
+      try {
+        userRecord = await admin.auth().getUser(uid);
+      } catch (e) {
+        logger.error("autoApproveHostOnApplicationCreate: getUser failed", {
+          uid,
+          applicationId,
+          error: String(e),
+        });
+        return;
+      }
+
+      if (!userRecord.emailVerified) {
+        logger.info("autoApproveHostOnApplicationCreate: skipped (email)", {
+          uid,
+          applicationId,
+        });
+        return;
+      }
+
+      if (REQUIRE_PHONE_FOR_HOST_APPROVAL && !userRecord.phoneNumber) {
+        logger.info("autoApproveHostOnApplicationCreate: skipped (phone)", {
+          uid,
+          applicationId,
+        });
+        return;
+      }
+
+      const docs = Array.isArray(appData.documents) ? appData.documents : [];
+      const hasIdPdf = docs.some((d) =>
+        d?.type === "identificationPdf" &&
+        typeof d?.url === "string" &&
+        d.url.length > 0,
+      );
+
+      const userDoc = await userRef.get();
+      const userData = userDoc.data() || {};
+      const verification = userData.automatedVerification || {};
+      const hasServerMlVerification =
+        verification.status === "passed" &&
+        verification.source === "cloud_function";
+
+      if (!hasServerMlVerification && !hasIdPdf) {
+        logger.info("autoApproveHostOnApplicationCreate: skipped (verification)", {
+          uid,
+          applicationId,
+        });
+        return;
+      }
+
+      await db.runTransaction(async (tx) => {
+        const latestApp = await tx.get(appRef);
+        if (!latestApp.exists) return;
+
+        const latestAppData = latestApp.data() || {};
+        if (latestAppData.userId !== uid) return;
+        if ((latestAppData.status || "pending") !== "pending") return;
+
+        const latestUser = await tx.get(userRef);
+        const latestUserData = latestUser.data() || {};
+        if (
+          latestUserData.isHost === true &&
+          latestUserData.hostStatus === "approved"
+        ) {
+          return;
+        }
+
+        tx.update(userRef, {
+          role: "host",
+          isHost: true,
+          hostStatus: "approved",
+          hostApplicationId: applicationId,
+          hostApprovedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        tx.update(appRef, {
+          status: "approved",
+          reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+          reviewedBy: "system",
+          reviewedByName: "Auto-approval",
+        });
+      });
+
+      logger.info("autoApproveHostOnApplicationCreate: approved", {
+        uid,
+        applicationId,
+        by: hasServerMlVerification ? "ml" : "pdf",
+      });
+    },
+);
 
 /**
  * Stores automated host verification signals after the client runs ML Kit checks.
@@ -88,7 +208,7 @@ exports.promoteToHost = onCall(
         "Verify your email before becoming a host.",
     );
   }
-  if (!userRecord.phoneNumber) {
+  if (REQUIRE_PHONE_FOR_HOST_APPROVAL && !userRecord.phoneNumber) {
     throw new HttpsError(
         "failed-precondition",
         "Verify your phone number before becoming a host.",
@@ -116,25 +236,6 @@ exports.promoteToHost = onCall(
     throw new HttpsError("already-exists", "You are already an approved host.");
   }
 
-  // ── Check automatedVerification.status on user doc ─────────────────────
-  const verification = userData.automatedVerification || {};
-  const verificationStatus = verification.status;
-  const verificationSource = verification.source;
-
-  if (verificationStatus !== "passed") {
-    throw new HttpsError(
-        "failed-precondition",
-        `Automated verification status is "${verificationStatus || "missing"}" — must be "passed".`,
-    );
-  }
-  if (verificationSource !== "cloud_function") {
-    throw new HttpsError(
-        "failed-precondition",
-        "Verification must be confirmed by the server, not a client fallback.",
-    );
-  }
-
-  // ── Check HostApplications doc exists and belongs to user ──────────────
   const appDoc = await db
       .collection("HostApplications")
       .doc(applicationId)
@@ -148,6 +249,27 @@ exports.promoteToHost = onCall(
     throw new HttpsError(
         "permission-denied",
         "Application does not belong to you.",
+    );
+  }
+
+  // ── Check automatedVerification.status on user doc ─────────────────────
+  const verification = userData.automatedVerification || {};
+  const verificationStatus = verification.status;
+  const verificationSource = verification.source;
+
+  const docs = Array.isArray(appData.documents) ? appData.documents : [];
+  const hasIdPdf = docs.some((d) =>
+    d?.type === "identificationPdf" &&
+    typeof d?.url === "string" &&
+    d.url.length > 0,
+  );
+  const hasServerMlVerification =
+    verificationStatus === "passed" && verificationSource === "cloud_function";
+
+  if (!hasServerMlVerification && !hasIdPdf) {
+    throw new HttpsError(
+        "failed-precondition",
+        "Verification not completed. Need server-verified ML or ID PDF.",
     );
   }
 

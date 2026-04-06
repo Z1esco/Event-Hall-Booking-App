@@ -2,6 +2,7 @@ import 'package:eventbookingapp/models/host_conversation.dart';
 import 'package:eventbookingapp/pages/host_chat_page.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -252,14 +253,14 @@ class _HostInboxPageState extends State<HostInboxPage> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        c.guestName,
+                                      VerifiedNameText(
+                                        name: c.guestName,
+                                        verificationLevel:
+                                            c.guestVerificationLevel,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w700,
                                           fontSize: 16,
                                         ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
                                       ),
                                       const SizedBox(height: 2),
                                       Text(

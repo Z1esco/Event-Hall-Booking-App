@@ -13,6 +13,7 @@ import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/verification_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -21,6 +22,40 @@ class AuthMethods {
   final FirebaseAuth auth = FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn();
   final InputValidationService _validator = InputValidationService();
+
+  String _normalizePhoneForLookup(String phone) {
+    return phone.trim().replaceAll(RegExp(r'[^+0-9]'), '');
+  }
+
+  String _phoneLookupHash(String phone) {
+    return EncryptionService().hash(_normalizePhoneForLookup(phone));
+  }
+
+  Future<int> syncVerificationStatusToFirestore({bool reload = false}) async {
+    User? user = auth.currentUser;
+    if (user == null) return 0;
+
+    if (reload) {
+      await user.reload();
+      user = auth.currentUser;
+      if (user == null) return 0;
+    }
+
+    final bool emailVerified = user.emailVerified;
+    final bool phoneVerified = user.phoneNumber != null;
+    final int verificationLevel = VerificationService.levelFromFlags(
+      emailVerified: emailVerified,
+      phoneVerified: phoneVerified,
+    );
+
+    await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+      'emailVerified': emailVerified,
+      'phoneVerified': phoneVerified,
+      'verificationLevel': verificationLevel,
+    }, SetOptions(merge: true));
+
+    return verificationLevel;
+  }
 
   Future<User?> getCurrentUser() async {
     return auth.currentUser;
@@ -68,9 +103,16 @@ class AuthMethods {
           "Image": imageToSave,
           "Email": encryptedEmail, // Store encrypted email in Firestore
           "Id": uidToSave,
+          'emailVerified': userDetails.emailVerified,
+          'phoneVerified': userDetails.phoneNumber != null,
+          'verificationLevel': VerificationService.levelFromFlags(
+            emailVerified: userDetails.emailVerified,
+            phoneVerified: userDetails.phoneNumber != null,
+          ),
         };
 
         await DatabaseMethods().addUserDetail(userInfoMap, uidToSave);
+        await syncVerificationStatusToFirestore();
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -152,7 +194,7 @@ class AuthMethods {
         String emailToSave = sanitizedEmail;
         String nameToSave = sanitizedName;
         String usernameToSave = sanitizedUsername;
-        String phoneToSave = phone.trim();
+        String phoneToSave = _normalizePhoneForLookup(phone);
         String imageToSave = ""; // No image for email registration
 
         await SharedpreferenceHelper().saveUserId(uidToSave);
@@ -164,17 +206,28 @@ class AuthMethods {
         // Encrypt email before saving to Firestore
         String encryptedEmail = EncryptionService().encrypt(emailToSave);
 
+        final String encryptedPhone = EncryptionService().encrypt(phoneToSave);
+        final String phoneHash = _phoneLookupHash(phoneToSave);
+
         Map<String, dynamic> userInfoMap = {
           "Name": nameToSave,
           "Username": usernameToSave,
           "UsernameLowercase": usernameToSave.toLowerCase(),
           "Image": imageToSave,
           "Email": encryptedEmail,
-          "Phone": phoneToSave,
+          "Phone": encryptedPhone,
+          "PhoneHash": phoneHash,
           "Id": uidToSave,
+          'emailVerified': user.emailVerified,
+          'phoneVerified': user.phoneNumber != null,
+          'verificationLevel': VerificationService.levelFromFlags(
+            emailVerified: user.emailVerified,
+            phoneVerified: user.phoneNumber != null,
+          ),
         };
 
         await DatabaseMethods().addUserDetail(userInfoMap, uidToSave);
+        await syncVerificationStatusToFirestore();
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -243,6 +296,7 @@ class AuthMethods {
         await SharedpreferenceHelper().saveUserEmail(emailToSave);
         await SharedpreferenceHelper().saveUserName(nameToSave);
         await SharedpreferenceHelper().saveUserImage(imageToSave);
+        await syncVerificationStatusToFirestore();
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -295,26 +349,28 @@ class AuthMethods {
       String emailToUse = trimmed;
 
       // Detect if the identifier is a phone number
-      String cleaned = trimmed.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+      String cleaned = _normalizePhoneForLookup(trimmed);
       bool isPhone = RegExp(r'^\+?[0-9]{10,15}$').hasMatch(cleaned);
 
       if (_validator.isValidEmail(trimmed)) {
         // Already an email — use directly
         emailToUse = trimmed;
       } else if (isPhone) {
-        // Phone number — look up user by Phone field in Firestore
+        // Phone number — look up user by hashed phone for privacy-preserving lookup.
+        final String phoneHash = _phoneLookupHash(cleaned);
+
         final query = await FirebaseFirestore.instance
             .collection('users')
-            .where('Phone', isEqualTo: cleaned)
+          .where('PhoneHash', isEqualTo: phoneHash)
             .limit(1)
             .get();
 
-        // Also try with the raw input in case it was stored differently
+        // Legacy fallback for pre-migration records that stored phone plaintext.
         final QuerySnapshot<Map<String, dynamic>> fallbackQuery;
-        if (query.docs.isEmpty && cleaned != trimmed) {
+        if (query.docs.isEmpty) {
           fallbackQuery = await FirebaseFirestore.instance
               .collection('users')
-              .where('Phone', isEqualTo: trimmed)
+            .where('Phone', isEqualTo: cleaned)
               .limit(1)
               .get();
         } else {
@@ -396,6 +452,7 @@ class AuthMethods {
         await SharedpreferenceHelper().saveUserEmail(emailToSave);
         await SharedpreferenceHelper().saveUserName(nameToSave);
         await SharedpreferenceHelper().saveUserImage(imageToSave);
+        await syncVerificationStatusToFirestore();
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -590,7 +647,11 @@ class AuthMethods {
     if (user != null) {
       await user.reload();
       user = auth.currentUser;
-      return user?.emailVerified ?? false;
+      final bool verified = user?.emailVerified ?? false;
+      if (verified) {
+        await syncVerificationStatusToFirestore();
+      }
+      return verified;
     }
     return false;
   }
@@ -623,6 +684,7 @@ class AuthMethods {
       User? user = auth.currentUser;
       if (user != null) {
         await user.linkWithCredential(credential);
+        await syncVerificationStatusToFirestore(reload: true);
         return true;
       }
       return false;

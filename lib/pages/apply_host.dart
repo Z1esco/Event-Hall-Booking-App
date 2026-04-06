@@ -3,10 +3,12 @@
 // ===========================================================================
 
 import 'dart:io';
+import 'dart:async';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:eventbookingapp/models/hall_listing_draft.dart';
 import 'package:eventbookingapp/models/host_application.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/firebase_host_verification_service.dart'
     show FirebaseHostVerificationService, HostVerificationNotPassedException;
 import 'package:eventbookingapp/services/host_ml_verification_service.dart';
@@ -20,16 +22,23 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as p;
 
 const int kMaxPdfBytes = 5 * 1024 * 1024;
+const int kMinPhotoBytes = 50 * 1024;
+const int kMaxPhotoBytes = 10 * 1024 * 1024;
 const int kMaxHallTitleLength = 50;
 const int kMaxHallPhotos = 8;
+const int kMaxIdImages = 2;
+const int kMaxHighlightWords = 4;
+const int kMaxHighlightLength = 40;
 const double kMinPriceRm = 50;
 const double kMaxPriceRm = 15000;
+const bool kRequirePhoneVerificationForHostApply = false;
 
 class ApplyHostScreen extends StatefulWidget {
   const ApplyHostScreen({Key? key}) : super(key: key);
@@ -73,13 +82,15 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   // —— Listing copy & price (step 4) ——
   final _hallTitle = TextEditingController();
   final Set<String> _highlightsSelected = {};
+  final _customHighlight = TextEditingController();
   final _hallDescription = TextEditingController();
   double _weekdayPrice = 500;
   double _weekendPrice = 800;
 
   // —— Documents (step 5) ——
   File? _businessLicensePdf;
-  File? _idCardImage;
+  File? _idCardPdf;
+  final List<File> _idCardImages = [];
   File? _selfieImage;
 
   String? _userId;
@@ -89,6 +100,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   int _step = 0;
   static const int _lastStep = 5;
   bool _submitting = false;
+  Timer? _addressSearchDebounce;
 
   static const _hallTypes = [
     'Wedding hall',
@@ -141,6 +153,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
   @override
   void dispose() {
+    _addressSearchDebounce?.cancel();
     _mapController.dispose();
     _businessName.dispose();
     _businessType.dispose();
@@ -155,8 +168,57 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     _prayerRoomCount.dispose();
     _maxGuests.dispose();
     _hallTitle.dispose();
+    _customHighlight.dispose();
     _hallDescription.dispose();
     super.dispose();
+  }
+
+  String _normalizeHighlight(String input) {
+    final trimmed = input.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (trimmed.isEmpty) return '';
+    return trimmed[0].toUpperCase() + trimmed.substring(1);
+  }
+
+  int _wordCount(String text) {
+    if (text.trim().isEmpty) return 0;
+    return text.trim().split(RegExp(r'\s+')).length;
+  }
+
+  void _addCustomHighlight() {
+    final normalized = _normalizeHighlight(_customHighlight.text);
+    final words = _wordCount(normalized);
+
+    if (normalized.isEmpty) return;
+    if (words > kMaxHighlightWords) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          'Custom highlight can be at most $kMaxHighlightWords words.',
+        ),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
+    if (normalized.length > kMaxHighlightLength) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          'Custom highlight can be at most $kMaxHighlightLength characters.',
+        ),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
+    if (_highlightsSelected.length >= 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('You can only choose up to 2 highlights.'),
+        backgroundColor: Colors.orange,
+      ));
+      return;
+    }
+
+    setState(() {
+      _highlightsSelected.add(normalized);
+      _customHighlight.clear();
+    });
   }
 
   bool _validateStep(int s) {
@@ -246,10 +308,20 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
           ));
           return false;
         }
-        if (_idCardImage == null || _selfieImage == null) {
+        final hasIdImages = _idCardImages.isNotEmpty;
+        final hasIdPdf = _idCardPdf != null;
+
+        if (!hasIdImages && !hasIdPdf) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text(
-                'Add a clear photo of your ID and a selfie for automated checks.'),
+            content: Text('Upload ID proof: either ID images or one ID PDF.'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+
+        if (hasIdImages && _selfieImage == null) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Add a clear selfie for automated image checks.'),
             backgroundColor: Colors.red,
           ));
           return false;
@@ -296,6 +368,30 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     });
   }
 
+  Future<void> _moveMapToTypedAddress() async {
+    final query = _placeAddress.text.trim();
+    if (query.isEmpty) return;
+
+    try {
+      final locations = await locationFromAddress(query);
+      if (locations.isEmpty) return;
+
+      final first = locations.first;
+      final target = LatLng(first.latitude, first.longitude);
+      if (!mounted) return;
+      setState(() {
+        _pin = target;
+      });
+      _mapController.move(target, 15);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Could not find that place. Try a fuller address.'),
+        backgroundColor: Colors.orange,
+      ));
+    }
+  }
+
   Future<void> _pickHallImage(ImageSource source) async {
     if (_hallPhotos.length >= kMaxHallPhotos) return;
     final XFile? img = await _picker.pickImage(
@@ -319,7 +415,22 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       }
       return;
     }
-    setState(() => _hallPhotos.add(File(img.path)));
+
+    final file = File(img.path);
+    final size = await file.length();
+    if (size < kMinPhotoBytes || size > kMaxPhotoBytes) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            'Photo size must be between ${kMinPhotoBytes ~/ 1024} KB and ${kMaxPhotoBytes ~/ (1024 * 1024)} MB.',
+          ),
+          backgroundColor: Colors.red,
+        ));
+      }
+      return;
+    }
+
+    setState(() => _hallPhotos.add(file));
   }
 
   Future<void> _pickPdf(String which) async {
@@ -354,6 +465,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     setState(() {
       if (which == 'license') {
         _businessLicensePdf = file;
+      } else if (which == 'id_pdf') {
+        _idCardPdf = file;
       }
     });
   }
@@ -362,6 +475,16 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     required String which,
     required ImageSource source,
   }) async {
+    if (which == 'id' && _idCardImages.length >= kMaxIdImages) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('You can upload up to 2 ID images.'),
+          backgroundColor: Colors.orange,
+        ));
+      }
+      return;
+    }
+
     final XFile? img = await _picker.pickImage(
       source: source,
       imageQuality: 85,
@@ -383,11 +506,26 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       }
       return;
     }
+
+    final file = File(img.path);
+    final size = await file.length();
+    if (size < kMinPhotoBytes || size > kMaxPhotoBytes) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            'Photo size must be between ${kMinPhotoBytes ~/ 1024} KB and ${kMaxPhotoBytes ~/ (1024 * 1024)} MB.',
+          ),
+          backgroundColor: Colors.red,
+        ));
+      }
+      return;
+    }
+
     setState(() {
       if (which == 'id') {
-        _idCardImage = File(img.path);
+        _idCardImages.add(file);
       } else {
-        _selfieImage = File(img.path);
+        _selfieImage = file;
       }
     });
   }
@@ -402,8 +540,14 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       );
     }
 
-    final path =
-        'host_applications/$_userId/${namePrefix}_${DateTime.now().millisecondsSinceEpoch}$safeExt';
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final bool sensitivePrefix = namePrefix.contains('license') ||
+      namePrefix.contains('identification') ||
+      namePrefix.contains('selfie');
+    final objectName = sensitivePrefix
+      ? EncryptionService().hash('$_userId:$namePrefix:$timestamp')
+      : '${namePrefix}_$timestamp';
+    final path = 'host_applications/$_userId/$objectName$safeExt';
     debugPrint('[StorageUpload] uid=$_userId path=$path');
     final ref = FirebaseStorage.instance.ref(path);
     try {
@@ -466,6 +610,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         content: const Text(
           'Verify your email before becoming a host. Open the verification page to continue.',
         ),
+        duration: const Duration(seconds: 1),
         backgroundColor: Colors.red,
         action: SnackBarAction(
           label: 'Verify',
@@ -486,7 +631,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       return;
     }
 
-    if (!HostMlVerificationService.isSupported) {
+    if (_idCardImages.isNotEmpty && !HostMlVerificationService.isSupported) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text(
@@ -497,14 +642,16 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       return;
     }
 
-    // ── Phone verified gate ──────────────────────────────────────────────
-    if (currentUser.phoneNumber == null ||
-        currentUser.phoneNumber!.isEmpty) {
+    // Temporary safety toggle: set to true to re-enable phone verification.
+    if (kRequirePhoneVerificationForHostApply &&
+        (currentUser.phoneNumber == null ||
+            currentUser.phoneNumber!.isEmpty)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text(
           'Verify your phone number before becoming a host.',
         ),
+        duration: const Duration(seconds: 1),
         backgroundColor: Colors.red,
         action: SnackBarAction(
           label: 'Verify',
@@ -527,50 +674,54 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
     setState(() => _submitting = true);
     try {
-      final ml = await HostMlVerificationService.verify(
-        idCardImage: _idCardImage!,
-        selfieImage: _selfieImage!,
-        businessName: _businessName.text.trim(),
-        businessRegistration: _businessReg.text.trim().isEmpty
-            ? null
-            : _businessReg.text.trim(),
-      );
-      if (!ml.passed) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(ml.failureReasons.isNotEmpty
-                ? ml.failureReasons.first
-                : 'Verification checks did not pass.'),
-            backgroundColor: Colors.red,
-          ));
-        }
-        return;
-      }
+      final hasIdImages = _idCardImages.isNotEmpty;
 
-      try {
-        await FirebaseHostVerificationService().finalizeVerification(
-          selfieFaceCount: ml.selfieFaceCount,
-          idFaceCount: ml.idFaceCount,
-          ocrBusinessNameMatched: ml.businessNameMatched,
-          ocrRegistrationMatched: ml.registrationMatched,
-          requireRegistrationMatch: _businessReg.text.trim().isNotEmpty,
+      if (hasIdImages) {
+        final ml = await HostMlVerificationService.verify(
+          idCardImage: _idCardImages.first,
+          selfieImage: _selfieImage!,
+          businessName: _businessName.text.trim(),
+          businessRegistration: _businessReg.text.trim().isEmpty
+              ? null
+              : _businessReg.text.trim(),
         );
-      } on HostVerificationNotPassedException catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.red,
-          ));
+        if (!ml.passed) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(ml.failureReasons.isNotEmpty
+                  ? ml.failureReasons.first
+                  : 'Verification checks did not pass.'),
+              backgroundColor: Colors.red,
+            ));
+          }
+          return;
         }
-        return;
-      } on FirebaseFunctionsException catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(e.message ?? e.code),
-            backgroundColor: Colors.red,
-          ));
+
+        try {
+          await FirebaseHostVerificationService().finalizeVerification(
+            selfieFaceCount: ml.selfieFaceCount,
+            idFaceCount: ml.idFaceCount,
+            ocrBusinessNameMatched: ml.businessNameMatched,
+            ocrRegistrationMatched: ml.registrationMatched,
+            requireRegistrationMatch: _businessReg.text.trim().isNotEmpty,
+          );
+        } on HostVerificationNotPassedException catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(e.message),
+              backgroundColor: Colors.red,
+            ));
+          }
+          return;
+        } on FirebaseFunctionsException catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(e.message ?? e.code),
+              backgroundColor: Colors.red,
+            ));
+          }
+          return;
         }
-        return;
       }
 
       final photoUrls = <String>[];
@@ -581,10 +732,19 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
       final licenseUrl =
           await _uploadBytes(_businessLicensePdf!, 'biz_license', '.pdf');
-      final idPhotoUrl =
-          await _uploadBytes(_idCardImage!, 'identification_photo', '.jpg');
-      final selfieUrl =
-          await _uploadBytes(_selfieImage!, 'selfie_verification', '.jpg');
+      String? idPhotoUrl;
+      if (_idCardImages.isNotEmpty) {
+        idPhotoUrl =
+            await _uploadBytes(_idCardImages.first, 'identification_photo', '.jpg');
+      }
+      String? idPdfUrl;
+      if (_idCardPdf != null) {
+        idPdfUrl = await _uploadBytes(_idCardPdf!, 'identification_pdf', '.pdf');
+      }
+      String? selfieUrl;
+      if (_selfieImage != null) {
+        selfieUrl = await _uploadBytes(_selfieImage!, 'selfie_verification', '.jpg');
+      }
 
       final documents = [
         ApplicationDocument(
@@ -592,16 +752,24 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
           url: licenseUrl,
           uploadedAt: DateTime.now(),
         ),
-        ApplicationDocument(
-          type: 'identificationPhoto',
-          url: idPhotoUrl,
-          uploadedAt: DateTime.now(),
-        ),
-        ApplicationDocument(
-          type: 'selfie',
-          url: selfieUrl,
-          uploadedAt: DateTime.now(),
-        ),
+        if (idPhotoUrl != null)
+          ApplicationDocument(
+            type: 'identificationPhoto',
+            url: idPhotoUrl,
+            uploadedAt: DateTime.now(),
+          ),
+        if (idPdfUrl != null)
+          ApplicationDocument(
+            type: 'identificationPdf',
+            url: idPdfUrl,
+            uploadedAt: DateTime.now(),
+          ),
+        if (selfieUrl != null)
+          ApplicationDocument(
+            type: 'selfie',
+            url: selfieUrl,
+            uploadedAt: DateTime.now(),
+          ),
       ];
 
       final hallListing = HallListingDraft(
@@ -644,12 +812,22 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       );
 
       final applicationId = await _hostService.createApplication(application);
-      await _roleService.assignHostRole(_userId!, applicationId);
+      String? postSubmitNotice;
+      try {
+        await _roleService.assignHostRole(_userId!, applicationId);
+      } catch (e) {
+        debugPrint('[ApplyHost] Auto-approval pending: $e');
+        postSubmitNotice =
+            'Application submitted and pending auto-approval. Please refresh shortly.';
+      }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Application submitted successfully!'),
-          backgroundColor: Colors.green,
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            postSubmitNotice ??
+                'Application submitted and auto-approved successfully.',
+          ),
+          backgroundColor: postSubmitNotice == null ? Colors.green : Colors.orange,
         ));
         Navigator.pop(context);
       }
@@ -840,6 +1018,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
               options: MapOptions(
                 initialCenter: _pin,
                 initialZoom: 13,
+                interactionOptions:
+                    const InteractionOptions(flags: InteractiveFlag.all),
                 onTap: (tap, point) => setState(() => _pin = point),
               ),
               children: [
@@ -871,8 +1051,28 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
             label: const Text('Use my current location'),
           ),
         ),
-        _tf(_placeAddress, 'Street / area (visible to guests)', Icons.place,
-            hint: 'Matches or describes the pin location'),
+        TextFormField(
+          controller: _placeAddress,
+          textInputAction: TextInputAction.search,
+          onChanged: (value) {
+            _addressSearchDebounce?.cancel();
+            if (value.trim().length < 4) return;
+            _addressSearchDebounce =
+                Timer(const Duration(milliseconds: 700), () {
+              _moveMapToTypedAddress();
+            });
+          },
+          onFieldSubmitted: (_) => _moveMapToTypedAddress(),
+          decoration: _inputDec('Street / area (visible to guests)').copyWith(
+            hintText: 'Type place and press search to move map pin',
+            prefixIcon: const Icon(Icons.place, color: _accent),
+            suffixIcon: IconButton(
+              onPressed: _submitting ? null : _moveMapToTypedAddress,
+              icon: const Icon(Icons.search, color: _accent),
+              tooltip: 'Find on map',
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1037,6 +1237,36 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
             );
           }).toList(),
         ),
+        const SizedBox(height: 10),
+        TextFormField(
+          controller: _customHighlight,
+          textInputAction: TextInputAction.done,
+          maxLength: kMaxHighlightLength,
+          onChanged: (value) {
+            final normalized = _normalizeHighlight(value);
+            if (normalized != value) {
+              _customHighlight.value = TextEditingValue(
+                text: normalized,
+                selection: TextSelection.collapsed(offset: normalized.length),
+              );
+            }
+          },
+          onFieldSubmitted: (_) => _addCustomHighlight(),
+          decoration: _inputDec('Add your own highlight').copyWith(
+            hintText:
+                'Example: Waterfront view (max $kMaxHighlightWords words)',
+            prefixIcon: const Icon(Icons.edit_note, color: _accent),
+            suffixIcon: IconButton(
+              onPressed: _addCustomHighlight,
+              icon: const Icon(Icons.add_circle_outline, color: _accent),
+              tooltip: 'Add highlight',
+            ),
+          ),
+        ),
+        Text(
+          'First letter is capitalized automatically. Limit: $kMaxHighlightWords words.',
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+        ),
         const SizedBox(height: 12),
         TextField(
           controller: _hallDescription,
@@ -1088,8 +1318,14 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         _section('Photo of your ID'),
         const SizedBox(height: 8),
         Text(
-          'Include the whole card and the portrait. Text must be readable.',
+          'Upload up to 2 ID images (front/back). 50 KB to 10 MB each. Optional: ID PDF (max 5 MB).',
           style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        _pdfTile(
+          title: 'ID document PDF (optional)',
+          file: _idCardPdf,
+          onTap: () => _pickPdf('id_pdf'),
         ),
         const SizedBox(height: 8),
         Row(
@@ -1121,11 +1357,48 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
             ),
           ],
         ),
-        if (_idCardImage != null) ...[
+        if (_idCardImages.isNotEmpty) ...[
           const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.file(_idCardImage!, height: 120, fit: BoxFit.cover),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: 1.6,
+            ),
+            itemCount: _idCardImages.length,
+            itemBuilder: (ctx, i) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(_idCardImages[i], fit: BoxFit.cover),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: InkWell(
+                      onTap: () => setState(() => _idCardImages.removeAt(i)),
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          color: Colors.black54,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.close,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ],
         const SizedBox(height: 20),

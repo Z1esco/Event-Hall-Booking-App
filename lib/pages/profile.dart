@@ -12,6 +12,7 @@ import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ class Profile extends StatefulWidget {
 
 class _ProfileState extends State<Profile> {
   String? _profileImageUrl, _profileName, _profileEmail, _userId;
+  int _verificationLevel = 0;
   File? _selectedImageFile;
   final ImagePicker _picker = ImagePicker();
 
@@ -86,6 +88,9 @@ class _ProfileState extends State<Profile> {
     if (_profileEmail == null || _profileEmail!.isEmpty) {
       _profileEmail = firebaseUser.email;
     }
+
+    _verificationLevel = (firebaseUser.emailVerified ? 1 : 0) +
+        (firebaseUser.phoneNumber != null ? 1 : 0);
 
     if ((_profileName == null || _profileName!.isEmpty) &&
         firebaseUser.displayName != null) {
@@ -393,14 +398,30 @@ class _ProfileState extends State<Profile> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          _profileName ?? 'Guest',
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.black87,
-                            letterSpacing: -0.4,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _profileName ?? 'Guest',
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.black87,
+                                  letterSpacing: -0.4,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (_verificationLevel > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: VerificationBadge(
+                                  level: _verificationLevel,
+                                  size: 18,
+                                ),
+                              ),
+                          ],
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -455,6 +476,82 @@ class _ProfileState extends State<Profile> {
             style: TextStyle(
               fontSize: 12.5,
               color: Colors.grey.shade600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComingSoonCards() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildComingSoonCard(
+              title: 'Past bookings',
+              icon: Icons.luggage_outlined,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _buildComingSoonCard(
+              title: 'Connections',
+              icon: Icons.people_outline_rounded,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComingSoonCard({
+    required String title,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: AppColors.primary, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: const Text(
+              'Coming soon',
+              style: TextStyle(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
             ),
           ),
         ],
@@ -582,6 +679,8 @@ class _ProfileState extends State<Profile> {
                 child: Column(
                   children: [
                     _buildProfileHeader(),
+                    const SizedBox(height: 12),
+                    _buildComingSoonCards(),
                     const SizedBox(height: 12),
                     _buildBecomeHostCard(),
                     const SizedBox(height: 12),

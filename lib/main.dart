@@ -10,6 +10,7 @@ import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/root_detection_service.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
@@ -24,26 +25,33 @@ Future<void> main() async {
   await EncryptionService().initialize();
 
   // Check for root/jailbreak (security check)
-  await RootDetectionService().checkAndWarnIfRooted();
+  final bool isRootedOrJailbroken =
+      await RootDetectionService().checkAndWarnIfRooted();
+
+  if (isRootedOrJailbroken) {
+    await RootDetectionService().blockAccessAndCloseApp();
+    return;
+  }
 
   // Launch Flutter app
   // Firebase App Check is required if Storage enforcement is enabled.
   await FirebaseAppCheck.instance.activate(
-    // For development: force debug provider so App Check token is provided
-    // and Storage uploads aren't blocked.
-    // ignore: deprecated_member_use
-    androidProvider: AndroidProvider.debug,
+    // Use strong attestation in release and debug provider only for local dev.
+    providerAndroid:
+      kReleaseMode
+            ? const AndroidPlayIntegrityProvider()
+            : const AndroidDebugProvider(),
+    providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
   );
 
-  // Force-fetch a token once so we can see in logcat if App Check is working.
-  // (Hot reload won't re-run main(), so do a full restart to validate.)
-  try {
-    await FirebaseAppCheck.instance.getToken();
-    // ignore: avoid_print
-    print('[AppCheck] Token fetched successfully');
-  } catch (e) {
-    // ignore: avoid_print
-    print('[AppCheck] Token fetch failed: $e');
+  if (!kReleaseMode) {
+    // Force-fetch a token in debug builds for quick local verification.
+    try {
+      await FirebaseAppCheck.instance.getToken();
+      debugPrint('[AppCheck] Token fetched successfully');
+    } catch (e) {
+      debugPrint('[AppCheck] Token fetch failed: $e');
+    }
   }
 
   runApp(const MyApp());

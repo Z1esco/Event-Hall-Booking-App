@@ -1,118 +1,196 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SharedpreferenceHelper {
-  static String userIdKey = "USERKEY";
-  static String userNameKey = "USERNAMEKEY";
-  static String userEmailKey = "USEREMAILKEY";
-  static String userImageKey = "USERIMAGEKEY";
+  static String userIdKey = 'USERKEY';
+  static String userNameKey = 'USERNAMEKEY';
+  static String userEmailKey = 'USEREMAILKEY';
+  static String userImageKey = 'USERIMAGEKEY';
+  static String userPhoneKey = 'USER_PHONE';
+
+  static const String _secureUserIdKey = 'secure_user_id';
+  static const String _secureUserNameKey = 'secure_user_name';
+  static const String _secureUserEmailKey = 'secure_user_email';
+  static const String _secureUserImageKey = 'secure_user_image';
+  static const String _secureUserPhoneKey = 'secure_user_phone';
+
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
 
   Future<bool> saveUserId(String getUserId) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    debugPrint(
-        "[SharedPrefs] Saving User ID: '$getUserId' with key: '$userIdKey'"); // Added debugPrint
-    return prefs.setString(userIdKey, getUserId);
+    try {
+      await _secureStorage.write(key: _secureUserIdKey, value: getUserId);
+      debugPrint('[SecureStorage] Saved user id');
+      return true;
+    } catch (e) {
+      debugPrint('[SecureStorage] Failed to save user id: $e');
+      return false;
+    }
   }
 
   Future<bool> saveUserName(String getUserName) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    debugPrint(
-        "[SharedPrefs] Saving User Name: '$getUserName' with key: '$userNameKey'"); // Added debugPrint
-    return prefs.setString(userNameKey, getUserName);
+    try {
+      await _secureStorage.write(key: _secureUserNameKey, value: getUserName);
+      debugPrint('[SecureStorage] Saved user name');
+      return true;
+    } catch (e) {
+      debugPrint('[SecureStorage] Failed to save user name: $e');
+      return false;
+    }
   }
 
   Future<bool> saveUserEmail(String getUserEmail) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    // Encrypt email before storing
-    String encryptedEmail = EncryptionService().encrypt(getUserEmail);
-    debugPrint(
-        "[SharedPrefs] Saving encrypted User Email with key: '$userEmailKey'");
-    return prefs.setString(userEmailKey, encryptedEmail);
+    try {
+      String encryptedEmail = EncryptionService().encrypt(getUserEmail);
+      await _secureStorage.write(
+        key: _secureUserEmailKey,
+        value: encryptedEmail,
+      );
+      debugPrint('[SecureStorage] Saved encrypted user email');
+      return true;
+    } catch (e) {
+      debugPrint('[SecureStorage] Failed to save user email: $e');
+      return false;
+    }
   }
 
   Future<bool> saveUserImage(String getUserImage) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    debugPrint(
-        "[SharedPrefs] Saving User Image: '$getUserImage' with key: '$userImageKey'"); // Added debugPrint
-    return prefs.setString(userImageKey, getUserImage);
+    try {
+      await _secureStorage.write(key: _secureUserImageKey, value: getUserImage);
+      debugPrint('[SecureStorage] Saved user image');
+      return true;
+    } catch (e) {
+      debugPrint('[SecureStorage] Failed to save user image: $e');
+      return false;
+    }
   }
 
   Future<String?> getUserId() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? userId = prefs.getString(userIdKey); // Added debugPrint
-    debugPrint(
-        "[SharedPrefs] Retrieved User ID: '$userId' with key: '$userIdKey'");
-    return userId;
+    return _readWithLegacyMigration(
+      secureKey: _secureUserIdKey,
+      legacyKey: userIdKey,
+    );
   }
 
   Future<String?> getUserName() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? userName = prefs.getString(userNameKey); // Added debugPrint
-    debugPrint(
-        "[SharedPrefs] Retrieved User Name: '$userName' with key: '$userNameKey'");
-    return userName;
+    return _readWithLegacyMigration(
+      secureKey: _secureUserNameKey,
+      legacyKey: userNameKey,
+    );
   }
 
   Future<String?> getUserEmail() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? encryptedEmail = prefs.getString(userEmailKey);
+    String? encryptedEmail = await _readWithLegacyMigration(
+      secureKey: _secureUserEmailKey,
+      legacyKey: userEmailKey,
+      decryptLegacyEmail: false,
+    );
+
     if (encryptedEmail == null || encryptedEmail.isEmpty) {
-      debugPrint(
-          "[SharedPrefs] No encrypted email found with key: '$userEmailKey'");
+      debugPrint('[SecureStorage] No encrypted user email found');
       return null;
     }
-    // Decrypt email before returning
+
     String decryptedEmail = EncryptionService().decrypt(encryptedEmail);
-    debugPrint(
-        "[SharedPrefs] Retrieved and decrypted User Email with key: '$userEmailKey'");
+    debugPrint('[SecureStorage] Retrieved and decrypted user email');
     return decryptedEmail;
   }
 
   Future<String?> getUserImage() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? userImage = prefs.getString(userImageKey); // Added debugPrint
-    debugPrint(
-        "[SharedPrefs] Retrieved User Image: '$userImage' with key: '$userImageKey'");
-    return userImage;
+    return _readWithLegacyMigration(
+      secureKey: _secureUserImageKey,
+      legacyKey: userImageKey,
+    );
   }
 
-  // !!! ADD THIS METHOD BELOW !!!
   Future<void> clearUserData() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    debugPrint("[SharedPrefs] Clearing user data...");
+    debugPrint('[SecureStorage] Clearing user data...');
+
+    await _secureStorage.delete(key: _secureUserIdKey);
+    await _secureStorage.delete(key: _secureUserNameKey);
+    await _secureStorage.delete(key: _secureUserEmailKey);
+    await _secureStorage.delete(key: _secureUserImageKey);
+    await _secureStorage.delete(key: _secureUserPhoneKey);
+
+    // Remove any legacy values left in SharedPreferences.
     await prefs.remove(userIdKey);
     await prefs.remove(userNameKey);
     await prefs.remove(userEmailKey);
     await prefs.remove(userImageKey);
-    // Alternatively, to clear everything:
-    // await prefs.clear();
-    debugPrint("[SharedPrefs] User data cleared.");
+    await prefs.remove(userPhoneKey);
+
+    debugPrint('[SecureStorage] User data cleared.');
   }
 
   // ── Notification & Privacy Preferences ──
 
   Future<bool> saveNotificationPref(String key, bool value) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    debugPrint("[SharedPrefs] Saving notification pref '$key': $value");
+    debugPrint("[Prefs] Saving notification pref '$key': $value");
     return prefs.setBool(key, value);
   }
 
   Future<bool> getNotificationPref(String key, {bool defaultValue = true}) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     bool? value = prefs.getBool(key);
-    debugPrint("[SharedPrefs] Retrieved notification pref '$key': ${value ?? defaultValue}");
+    debugPrint("[Prefs] Retrieved notification pref '$key': ${value ?? defaultValue}");
     return value ?? defaultValue;
   }
 
   Future<bool> savePhoneNumber(String phone) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    debugPrint("[SharedPrefs] Saving phone number");
-    return prefs.setString('USER_PHONE', phone);
+    try {
+      await _secureStorage.write(key: _secureUserPhoneKey, value: phone);
+      debugPrint('[SecureStorage] Saved phone number');
+      return true;
+    } catch (e) {
+      debugPrint('[SecureStorage] Failed to save phone number: $e');
+      return false;
+    }
   }
 
   Future<String?> getPhoneNumber() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    return prefs.getString('USER_PHONE');
+    return _readWithLegacyMigration(
+      secureKey: _secureUserPhoneKey,
+      legacyKey: userPhoneKey,
+    );
+  }
+
+  Future<String?> _readWithLegacyMigration({
+    required String secureKey,
+    required String legacyKey,
+    bool decryptLegacyEmail = false,
+  }) async {
+    try {
+      final String? secureValue = await _secureStorage.read(key: secureKey);
+      if (secureValue != null && secureValue.isNotEmpty) {
+        return secureValue;
+      }
+
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? legacyValue = prefs.getString(legacyKey);
+      if (legacyValue == null || legacyValue.isEmpty) {
+        return null;
+      }
+
+      final String valueToMigrate = decryptLegacyEmail
+          ? EncryptionService().decrypt(legacyValue)
+          : legacyValue;
+
+      await _secureStorage.write(key: secureKey, value: valueToMigrate);
+      await prefs.remove(legacyKey);
+      debugPrint('[SecureStorage] Migrated legacy value for key $legacyKey');
+
+      return valueToMigrate;
+    } catch (e) {
+      debugPrint('[SecureStorage] Read/migration error for $legacyKey: $e');
+      return null;
+    }
   }
 }

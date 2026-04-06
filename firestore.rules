@@ -143,7 +143,7 @@ service cloud.firestore {
           request.resource.data.hostStatus == 'pending'
         );
 
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
 
       // Users can delete their own account.
       allow delete: if isSignedIn() && request.auth.uid == userId;
@@ -249,7 +249,9 @@ service cloud.firestore {
     // ── System logs (admin UI) ─────────────────────────────────────────────
     match /SystemLogs/{logId} {
       allow read, update, delete: if isAdmin();
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.performedBy == request.auth.uid &&
+        request.resource.data.action is string;
     }
 
     // ── Categories ───────────────────────────────────────────────────────

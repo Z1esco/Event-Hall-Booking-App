@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:eventbookingapp/models/user_role.dart';
 
@@ -47,10 +48,32 @@ class RoleService {
   /// Firestore rules block clients from writing privilege fields directly.
   Future<void> assignHostRole(String userId, String applicationId) async {
     try {
+      final authUser = FirebaseAuth.instance.currentUser;
+      if (authUser == null) {
+        throw FirebaseFunctionsException(
+          code: 'unauthenticated',
+          message: 'Sign in required before host promotion.',
+        );
+      }
+
+      await authUser.getIdToken(true);
       final callable =
           FirebaseFunctions.instance.httpsCallable('promoteToHost');
-      final result =
-          await callable.call(<String, dynamic>{'applicationId': applicationId});
+      dynamic result;
+      try {
+        result =
+            await callable.call(<String, dynamic>{'applicationId': applicationId});
+      } on FirebaseFunctionsException catch (e) {
+        if (e.code != 'unauthenticated') rethrow;
+
+        await authUser.reload();
+        final refreshedUser = FirebaseAuth.instance.currentUser;
+        if (refreshedUser == null) rethrow;
+        await refreshedUser.getIdToken(true);
+        result =
+            await callable.call(<String, dynamic>{'applicationId': applicationId});
+      }
+
       final data = result.data;
       if (data is! Map || data['ok'] != true) {
         throw Exception(
