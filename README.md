@@ -1,11 +1,11 @@
-# HallBooker
+# Halla
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.41.6-blue.svg)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.0.2-blue.svg)](https://dart.dev)
 [![Firebase](https://img.shields.io/badge/Firebase-Integrated-orange.svg)](https://firebase.google.com/)
 [![License](https://img.shields.io/badge/License-Private-lightgrey.svg)](#)
 
-HallBooker is a cross-platform event hall booking platform built with Flutter and Firebase. It supports customers, hosts, and administrators in a single codebase with secure authentication, booking workflows, messaging, host verification, and release-ready mobile builds.
+Halla is a cross-platform event hall booking platform built with Flutter and Firebase. It supports customers, hosts, and administrators in a single codebase with secure authentication, booking workflows, messaging, host verification, and release-ready mobile builds.
 
 ## Highlights
 
@@ -16,6 +16,28 @@ HallBooker is a cross-platform event hall booking platform built with Flutter an
 - Secure local storage and encryption for sensitive profile data
 - Root and jailbreak detection for stronger device integrity checks
 - Responsive UI for hall discovery, profile management, and in-app messaging
+
+## Why Halla
+
+Halla is designed to keep the full hall booking flow in one place: discover venues, submit booking requests, verify hosts, manage approvals, and communicate in-app without bouncing between tools.
+
+## Key Capabilities
+
+- Hall discovery and booking requests
+- Host onboarding, verification, and approval
+- Customer, host, and admin role-based navigation
+- Secure local storage and encrypted sensitive data
+- Firebase-backed realtime sync and cloud logic
+
+## Preview
+
+Add screenshots here to give the repository a stronger first impression.
+
+```text
+[Screenshot 1]
+[Screenshot 2]
+[Screenshot 3]
+```
 
 ## Screens and Roles
 
