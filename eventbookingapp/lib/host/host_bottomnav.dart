@@ -6,7 +6,10 @@ import 'package:eventbookingapp/host/booking_requests.dart';
 import 'package:eventbookingapp/host/host_inbox_page.dart';
 import 'package:eventbookingapp/host/host_availability_calendar.dart';
 import 'package:eventbookingapp/pages/profile.dart';
+import 'package:eventbookingapp/pages/role_switch_transition.dart';
+import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class HostBottomNav extends StatefulWidget {
   const HostBottomNav({Key? key}) : super(key: key);
@@ -16,6 +19,7 @@ class HostBottomNav extends StatefulWidget {
 }
 
 class _HostBottomNavState extends State<HostBottomNav> {
+  final RoleService _roleService = RoleService();
   int currentTabIndex = 0;
   late HostDashboard dashboard;
   late MyHalls myHalls;
@@ -23,6 +27,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
   late HostInboxPage hostInbox;
   late HostAvailabilityCalendar calendar;
   late Profile profile;
+  bool _isSwitchingRole = false;
 
   @override
   void initState() {
@@ -35,9 +40,95 @@ class _HostBottomNavState extends State<HostBottomNav> {
     profile = Profile(key: UniqueKey());
   }
 
+  Future<void> _switchToUser() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty || _isSwitchingRole) return;
+
+    setState(() => _isSwitchingRole = true);
+    try {
+      await _roleService.switchToUserRole(uid);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const RoleSwitchTransitionPage(),
+        ),
+        (Route<dynamic> route) => false,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to switch to user: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSwitchingRole = false);
+    }
+  }
+
+  Widget _buildRoleSwitchButton() {
+    return SafeArea(
+      minimum: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF0E0E10), Color(0xFF1F1F24)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: _isSwitchingRole ? null : _switchToUser,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isSwitchingRole)
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  else
+                    const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Switch to User',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton:
+          currentTabIndex == 5 ? _buildRoleSwitchButton() : null,
       bottomNavigationBar: CurvedNavigationBar(
         height: 74,
         backgroundColor: Colors.white,

@@ -709,4 +709,5 @@ class AuthMethods {
       return false;
     }
   }
+
 }

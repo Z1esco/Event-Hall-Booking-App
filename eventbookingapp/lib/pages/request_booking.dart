@@ -64,11 +64,28 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   int _numberOfGuests = 10;
   bool _isSubmitting = false;
 
+  String _normalizeDateKey(String value) {
+    try {
+      final parsed = DateTime.parse(value);
+      final day = DateTime(parsed.year, parsed.month, parsed.day);
+      return DateFormat('yyyy-MM-dd').format(day);
+    } catch (_) {
+      return value.trim();
+    }
+  }
+
+  Set<String> _normalizeDateSet(Iterable<String> values) {
+    return values
+        .map(_normalizeDateKey)
+        .where((value) => value.isNotEmpty)
+        .toSet();
+  }
+
   @override
   void initState() {
     super.initState();
-    _bookedDateStrings = widget.bookedDates.toSet();
-    _unavailableDateStrings = widget.unavailableDates.toSet();
+    _bookedDateStrings = _normalizeDateSet(widget.bookedDates);
+    _unavailableDateStrings = _normalizeDateSet(widget.unavailableDates);
     _galleryImages = widget.hallImage.isNotEmpty ? [widget.hallImage] : [];
     _loadUserData();
     _listenToHallUpdates();
@@ -107,9 +124,12 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
 
       final hallData = hallDoc.data() ?? <String, dynamic>{};
       final gallery = _extractGalleryImages(hallData);
-      final bookedDates = List<String>.from(hallData['bookedDates'] ?? []);
-      final unavailableDates =
-          List<String>.from(hallData['unavailableDates'] ?? []);
+      final bookedDates = _normalizeDateSet(
+        List<String>.from(hallData['bookedDates'] ?? const []),
+      );
+      final unavailableDates = _normalizeDateSet(
+        List<String>.from(hallData['unavailableDates'] ?? const []),
+      );
 
       setState(() {
         _galleryImages = gallery.isNotEmpty ? gallery : _galleryImages;
@@ -183,8 +203,6 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                     _buildDateRangePicker(),
                     const SizedBox(height: 15),
                     _buildEventTypeDropdown(),
-                    const SizedBox(height: 15),
-                    _buildGuestsField(),
                     const SizedBox(height: 15),
                     _buildSpecialRequestsField(),
                     const SizedBox(height: 25),
@@ -401,52 +419,6 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
           .map((type) => DropdownMenuItem(value: type, child: Text(type)))
           .toList(),
       onChanged: (value) => setState(() => _selectedEventType = value!),
-    );
-  }
-
-  Widget _buildGuestsField() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(18),
-        color: Theme.of(context).colorScheme.surfaceContainerLowest,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.people, color: AppColors.primary),
-              const SizedBox(width: 8),
-              const Text(
-                'Number of Guests',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-              const Spacer(),
-              Text(
-                '$_numberOfGuests',
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          Slider(
-            value: _numberOfGuests.toDouble(),
-            min: 10,
-            max: 1000,
-            divisions: 99,
-            label: '$_numberOfGuests guests',
-            activeColor: AppColors.primary,
-            onChanged: (value) {
-              setState(() => _numberOfGuests = value.round());
-            },
-          ),
-        ],
-      ),
     );
   }
 

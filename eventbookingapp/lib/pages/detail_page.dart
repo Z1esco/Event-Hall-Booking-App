@@ -5,6 +5,7 @@ import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
@@ -39,9 +40,13 @@ class _DetailPageState extends State<DetailPage> {
   String? _userId;
   String? _hostId;
   String? _hostName;
+  String? _hostImageUrl;
+  int? _hallCapacity;
   bool _loadingHost = true;
   List<String> _galleryImages = [];
+  List<String> _hallAmenities = [];
   int _currentImageIndex = 0;
+  final PageController _imagePageController = PageController();
 
   @override
   void initState() {
@@ -54,6 +59,12 @@ class _DetailPageState extends State<DetailPage> {
     _galleryImages = widget.image.isNotEmpty ? [widget.image] : [];
     _loadUserData();
     _loadHallHost();
+  }
+
+  @override
+  void dispose() {
+    _imagePageController.dispose();
+    super.dispose();
   }
 
   List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
@@ -71,8 +82,17 @@ class _DetailPageState extends State<DetailPage> {
     return _galleryImages;
   }
 
+  List<String> _normalizeTextList(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .map((entry) => entry.toString().trim())
+        .where((entry) => entry.isNotEmpty)
+        .toList();
+  }
+
   Future<void> _loadUserData() async {
-    _userId = await SharedpreferenceHelper().getUserId();
+    final authUser = FirebaseAuth.instance.currentUser;
+    _userId = authUser?.uid ?? await SharedpreferenceHelper().getUserId();
     if (mounted) {
       setState(() {});
     }
@@ -90,6 +110,8 @@ class _DetailPageState extends State<DetailPage> {
       }
       final hallData = hallDoc.data() as Map<String, dynamic>;
       final gallery = _extractGalleryImages(hallData);
+      final amenities = _normalizeTextList(hallData['amenities']);
+      final capacityValue = (hallData['capacity'] as num?)?.toInt();
       final oid = hallData['ownerId']?.toString() ?? '';
       _hostId = oid;
       if (oid.isEmpty) {
@@ -108,10 +130,17 @@ class _DetailPageState extends State<DetailPage> {
             name = raw;
           }
         }
+        final rawImage = m?['Image']?.toString() ?? '';
+        if (rawImage.isNotEmpty) {
+          _hostImageUrl = rawImage;
+        }
       }
       if (mounted) {
         setState(() {
           _galleryImages = gallery;
+          _currentImageIndex = 0;
+          _hallAmenities = amenities;
+          _hallCapacity = capacityValue;
           _hostName = name;
           _loadingHost = false;
         });
@@ -122,7 +151,10 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   Future<void> _openMessageHost() async {
-    if (_userId == null || _userId!.isEmpty) {
+    final authUser = FirebaseAuth.instance.currentUser;
+    final guestId = authUser?.uid ?? _userId;
+
+    if (guestId == null || guestId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please log in to message the host.')),
       );
@@ -134,22 +166,25 @@ class _DetailPageState extends State<DetailPage> {
       );
       return;
     }
-    if (_userId == _hostId) {
+    if (guestId == _hostId) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('This is your own listing.')),
       );
       return;
     }
     final guestName = await SharedpreferenceHelper().getUserName() ?? 'Guest';
+    final guestImageUrl = await SharedpreferenceHelper().getUserImage() ?? '';
     try {
       final svc = HostMessageService();
       final id = await svc.ensureConversation(
-        guestId: _userId!,
+        guestId: guestId,
         guestName: guestName,
+        guestImageUrl: guestImageUrl,
         hostId: _hostId!,
         hallId: widget.hallDocId,
         hallName: widget.name,
         hostName: _hostName ?? 'Host',
+        hostImageUrl: _hostImageUrl ?? '',
       );
       if (!mounted) return;
       await Navigator.push<void>(
@@ -225,6 +260,28 @@ class _DetailPageState extends State<DetailPage> {
     return remaining.join('\n').trim();
   }
 
+  List<String> _extractHighlights(String detail) {
+    final safeDetail = detail
+        .replaceAll('\r', '\n')
+        .replaceAll(RegExp(r'[•·]'), '\n')
+        .trim();
+    if (safeDetail.isEmpty) return const [];
+
+    final parts = safeDetail
+        .split(RegExp(r'\n|(?<=[.!?])\s+'))
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .where((part) {
+          final lower = part.toLowerCase();
+          return !lower.contains('guest number') &&
+              !lower.contains('toilet number') &&
+              !lower.contains('prayer hall number');
+        })
+        .toList();
+
+    return parts.take(4).toList();
+  }
+
   Widget _buildInfoSection({
     required IconData icon,
     required String title,
@@ -271,6 +328,200 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
+  IconData _amenityIconFor(String label) {
+    final lower = label.toLowerCase();
+    if (lower.contains('wifi') || lower.contains('internet')) {
+      return Icons.wifi_rounded;
+    }
+    if (lower.contains('parking') || lower.contains('car park')) {
+      return Icons.local_parking_rounded;
+    }
+    if (lower.contains('air') || lower.contains('ac') || lower.contains('cool')) {
+      return Icons.air_rounded;
+    }
+    if (lower.contains('toilet') || lower.contains('wc') || lower.contains('bath')) {
+      return Icons.bathroom_outlined;
+    }
+    if (lower.contains('prayer') || lower.contains('surau') || lower.contains('mosque')) {
+      return Icons.mosque_outlined;
+    }
+    if (lower.contains('sound') || lower.contains('speaker') || lower.contains('music')) {
+      return Icons.speaker_rounded;
+    }
+    if (lower.contains('food') || lower.contains('cater')) {
+      return Icons.restaurant_menu_rounded;
+    }
+    if (lower.contains('stage')) {
+      return Icons.stadium_rounded;
+    }
+    if (lower.contains('light') || lower.contains('lighting')) {
+      return Icons.lightbulb_outline_rounded;
+    }
+    if (lower.contains('security') || lower.contains('guard')) {
+      return Icons.verified_user_rounded;
+    }
+    return Icons.check_circle_outline_rounded;
+  }
+
+  Widget _buildAmenityChip(String label, ColorScheme colorScheme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            _amenityIconFor(label),
+            size: 16,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: colorScheme.onSurface,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricCard({
+    required IconData icon,
+    required String title,
+    required String value,
+    required ColorScheme colorScheme,
+  }) {
+    final isCapacity = title == 'Capacity';
+    return Container(
+      padding: EdgeInsets.all(isCapacity ? 10 : 12),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: isCapacity ? 32 : 38,
+            height: isCapacity ? 32 : 38,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.10),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: AppColors.primary, size: isCapacity ? 18 : 20),
+          ),
+          SizedBox(height: isCapacity ? 8 : 10),
+          Text(
+            title,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: isCapacity ? 11 : 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(
+              color: colorScheme.onSurface,
+              fontSize: isCapacity ? 14 : 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCapacityPill(ColorScheme colorScheme) {
+    if (_hallCapacity == null || _hallCapacity! <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.groups_rounded, size: 16, color: AppColors.primary),
+          const SizedBox(width: 6),
+          Text(
+            'Capacity ${_hallCapacity!} guests',
+            style: TextStyle(
+              color: colorScheme.onSurface,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title, ColorScheme colorScheme) {
+    return Text(
+      title,
+      style: TextStyle(
+        color: colorScheme.onSurface,
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.2,
+      ),
+    );
+  }
+
+  Widget _buildHighlightCard(String text, ColorScheme colorScheme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            margin: const EdgeInsets.only(top: 7),
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: colorScheme.onSurfaceVariant,
+                fontSize: 15,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -305,6 +556,8 @@ class _DetailPageState extends State<DetailPage> {
                   ),
                 )
               : PageView.builder(
+                  controller: _imagePageController,
+                  physics: const PageScrollPhysics(),
                   itemCount: images.length,
                   onPageChanged: (index) {
                     if (mounted) {
@@ -314,38 +567,44 @@ class _DetailPageState extends State<DetailPage> {
                     }
                   },
                   itemBuilder: (context, index) {
-                    return Image.network(
-                      images[index],
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          color: Colors.grey[300],
-                          child: const Center(
-                            child: Icon(Icons.broken_image,
-                                size: 60, color: Colors.grey),
-                          ),
-                        );
-                      },
-                      loadingBuilder: (BuildContext context, Widget child,
-                          ImageChunkEvent? loadingProgress) {
-                        if (loadingProgress == null) return child;
-                        return Container(
-                          color: Colors.grey[200],
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              value: loadingProgress.expectedTotalBytes != null
-                                  ? loadingProgress.cumulativeBytesLoaded /
-                                      loadingProgress.expectedTotalBytes!
-                                  : null,
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _openFullscreenGallery(index),
+                      child: Image.network(
+                        images[index],
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            color: Colors.grey[300],
+                            child: const Center(
+                              child: Icon(Icons.broken_image,
+                                  size: 60, color: Colors.grey),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                        loadingBuilder: (BuildContext context, Widget child,
+                            ImageChunkEvent? loadingProgress) {
+                          if (loadingProgress == null) return child;
+                          return Container(
+                            color: Colors.grey[200],
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                value: loadingProgress.expectedTotalBytes != null
+                                    ? loadingProgress.cumulativeBytesLoaded /
+                                        loadingProgress.expectedTotalBytes!
+                                    : null,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     );
                   },
                 ),
         ),
-        _buildGradientOverlay(context),
+        IgnorePointer(
+          child: _buildGradientOverlay(context),
+        ),
         if (images.length > 1)
           Positioned(
             bottom: 18,
@@ -367,6 +626,19 @@ class _DetailPageState extends State<DetailPage> {
           ),
         _buildHeaderContent(context),
       ],
+    );
+  }
+
+  Future<void> _openFullscreenGallery(int initialIndex) async {
+    if (_galleryImages.isEmpty) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _FullscreenGalleryPage(
+          images: _galleryImages,
+          initialIndex: initialIndex,
+        ),
+      ),
     );
   }
 
@@ -398,24 +670,43 @@ class _DetailPageState extends State<DetailPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: 10.0, left: 15.0),
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: Colors.white, size: 24),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.black.withValues(alpha: 0.28),
-                padding: const EdgeInsets.all(10),
-              ),
-              onPressed: () {
-                if (Navigator.canPop(context)) {
-                  Navigator.pop(context);
-                } else {
-                  Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => const BottomNav()));
-                }
-              },
+            padding: const EdgeInsets.only(top: 10.0, left: 15.0, right: 15.0),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white, size: 24),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black.withValues(alpha: 0.28),
+                    padding: const EdgeInsets.all(10),
+                  ),
+                  onPressed: () {
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context);
+                    } else {
+                      Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                              builder: (context) => const BottomNav()));
+                    }
+                  },
+                ),
+                const Spacer(),
+                if (_galleryImages.isNotEmpty)
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.zoom_in_rounded,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                  ),
+              ],
             ),
           ),
           Container(
@@ -490,6 +781,7 @@ class _DetailPageState extends State<DetailPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6.0),
               ],
             ),
           )
@@ -500,6 +792,28 @@ class _DetailPageState extends State<DetailPage> {
 
   Widget _buildDetailsSection(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final sections = _extractDetailSections(widget.detail);
+    final remainingText = _remainingDetailText(widget.detail);
+    final highlights = _extractHighlights(widget.detail);
+
+    final metricCards = <Widget>[];
+    for (final entry in sections.entries) {
+      final icon = switch (entry.key) {
+        'Guest Number' => Icons.people_outlined,
+        'Toilet Number' => Icons.bathroom_outlined,
+        'Prayer Hall Number' => Icons.mosque_outlined,
+        _ => Icons.info_outline_rounded,
+      };
+      metricCards.add(
+        _buildMetricCard(
+          icon: icon,
+          title: entry.key,
+          value: entry.value,
+          colorScheme: colorScheme,
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.all(20.0),
       child: Card(
@@ -515,76 +829,72 @@ class _DetailPageState extends State<DetailPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                "About ${widget.name}",
-                style: TextStyle(
-                    color: colorScheme.onSurface,
-                    fontSize: 22.0,
-                    fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12.0),
-              Builder(
-                builder: (context) {
-                  final sections = _extractDetailSections(widget.detail);
-                  if (sections.isEmpty) {
-                    return Text(
-                      widget.detail,
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 16.0,
-                        height: 1.5,
-                      ),
-                    );
-                  }
-
-                  final remainingText = _remainingDetailText(widget.detail);
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ...sections.entries.map((e) {
-                        switch (e.key) {
-                          case 'Guest Number':
-                            return _buildInfoSection(
-                              icon: Icons.people_outlined,
-                              title: e.key,
-                              value: e.value,
-                            );
-                          case 'Toilet Number':
-                            return _buildInfoSection(
-                              icon: Icons.bathroom_outlined,
-                              title: e.key,
-                              value: e.value,
-                            );
-                          case 'Prayer Hall Number':
-                            return _buildInfoSection(
-                              icon: Icons.mosque_outlined,
-                              title: e.key,
-                              value: e.value,
-                            );
-                          default:
-                            return _buildInfoSection(
-                              icon: Icons.info_outline_rounded,
-                              title: e.key,
-                              value: e.value,
-                            );
-                        }
-                      }),
-                      if (remainingText.isNotEmpty) ...[
-                        const SizedBox(height: 14.0),
-                        Text(
-                          remainingText,
-                          style: TextStyle(
-                            color: colorScheme.onSurfaceVariant,
-                            fontSize: 15.5,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
-                    ],
-                  );
-                },
-              ),
+              _buildSectionTitle('Hall Overview', colorScheme),
+              const SizedBox(height: 12),
+              _buildCapacityPill(colorScheme),
+              if (_hallCapacity != null && _hallCapacity! > 0) const SizedBox(height: 12),
+              if (metricCards.isNotEmpty)
+                GridView.count(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  mainAxisExtent: 122,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: metricCards,
+                )
+              else
+                Text(
+                  'No structured highlights were added for this hall.',
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 15,
+                    height: 1.5,
+                  ),
+                ),
+              if (_hallAmenities.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                _buildSectionTitle('What it offers', colorScheme),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: _hallAmenities
+                      .map<Widget>((amenity) => _buildAmenityChip(amenity, colorScheme))
+                      .toList(),
+                ),
+              ],
+              if (highlights.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                _buildSectionTitle('Highlights', colorScheme),
+                const SizedBox(height: 10),
+                ...highlights.map<Widget>((text) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _buildHighlightCard(text, colorScheme),
+                    )),
+              ],
+              if (remainingText.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                _buildSectionTitle('Description', colorScheme),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
+                  child: Text(
+                    remainingText,
+                    style: TextStyle(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 15.5,
+                      height: 1.6,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -624,7 +934,7 @@ class _DetailPageState extends State<DetailPage> {
                         color: colorScheme.onSurfaceVariant, fontSize: 14.0)),
                   const SizedBox(height: 4.0),
                   Text(
-                    "RM ${_totalAmount.toString()}/day",
+                    "RM ${_totalAmount.toString()}",
                     style: const TextStyle(
                         color: AppColors.primary,
                         fontSize: 26.0,
@@ -731,6 +1041,112 @@ class _DetailPageState extends State<DetailPage> {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FullscreenGalleryPage extends StatefulWidget {
+  const _FullscreenGalleryPage({
+    required this.images,
+    required this.initialIndex,
+  });
+
+  final List<String> images;
+  final int initialIndex;
+
+  @override
+  State<_FullscreenGalleryPage> createState() => _FullscreenGalleryPageState();
+}
+
+class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
+  late final PageController _controller;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _controller = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _controller,
+            itemCount: widget.images.length,
+            onPageChanged: (value) {
+              if (mounted) setState(() => _currentIndex = value);
+            },
+            itemBuilder: (context, index) {
+              return InteractiveViewer(
+                minScale: 1,
+                maxScale: 3,
+                child: Center(
+                  child: Image.network(
+                    widget.images[index],
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Icon(
+                      Icons.broken_image,
+                      color: Colors.white54,
+                      size: 64,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 10, top: 10),
+                child: IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black.withValues(alpha: 0.35),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (widget.images.length > 1)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 22),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${_currentIndex + 1}/${widget.images.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

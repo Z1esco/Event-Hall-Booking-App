@@ -1,6 +1,8 @@
 import 'package:eventbookingapp/models/host_conversation.dart';
+import 'package:eventbookingapp/pages/public_user_profile_page.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -32,6 +34,28 @@ class _HostChatPageState extends State<HostChatPage> {
   final _scrollController = ScrollController();
   bool _sending = false;
   bool _archiving = false;
+
+  String _guessGuestIdFromConversationId() {
+    final parts = widget.conversationId.split('__');
+    if (parts.length >= 3) return parts.first;
+    return '';
+  }
+
+  Future<void> _openPublicProfile({
+    required String userId,
+    required String name,
+  }) async {
+    if (userId.isEmpty) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PublicUserProfilePage(
+          userId: userId,
+          displayName: name,
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -126,26 +150,68 @@ class _HostChatPageState extends State<HostChatPage> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         foregroundColor: colorScheme.onSurface,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.threadTitle,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: colorScheme.onSurface,
+        title: StreamBuilder<HostConversationSummary?>(
+          stream: _service.conversationSummaryStream(widget.conversationId),
+          builder: (context, snap) {
+            final summary = snap.data;
+            final fallbackGuestId = _guessGuestIdFromConversationId();
+            final otherUserId = widget.viewerIsGuest
+                ? (summary?.hostId ?? '')
+                : (summary?.guestId.isNotEmpty == true
+                    ? summary!.guestId
+                    : fallbackGuestId);
+            final otherName = widget.viewerIsGuest
+                ? (summary?.hostName ?? widget.threadTitle)
+                : (summary?.guestName ?? widget.threadTitle);
+            final otherImageFromConversation = widget.viewerIsGuest
+              ? (summary?.hostImageUrl ?? '')
+              : (summary?.guestImageUrl ?? '');
+
+            return InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: otherUserId.isEmpty
+                  ? null
+                  : () => _openPublicProfile(
+                        userId: otherUserId,
+                        name: otherName,
+                      ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ChatHeaderAvatar(
+                      userId: otherUserId,
+                      imageUrl: otherImageFromConversation,
+                      displayName: otherName,
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          otherName,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          widget.threadSubtitle,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Text(
-              widget.threadSubtitle,
-              style: TextStyle(
-                fontSize: 13,
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ],
+            );
+          },
         ),
         actions: [
           StreamBuilder<HostConversationSummary?>(
@@ -354,6 +420,58 @@ class _HostChatPageState extends State<HostChatPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ChatHeaderAvatar extends StatelessWidget {
+  const _ChatHeaderAvatar({
+    required this.userId,
+    required this.imageUrl,
+    required this.displayName,
+  });
+
+  final String userId;
+  final String imageUrl;
+  final String displayName;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (imageUrl.isNotEmpty) {
+      return CircleAvatar(
+        radius: 18,
+        backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.8),
+        backgroundImage: NetworkImage(imageUrl),
+      );
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: userId.isEmpty
+          ? null
+          : FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+      builder: (context, snapshot) {
+        final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
+        final fallback = displayName.isNotEmpty
+            ? displayName[0].toUpperCase()
+            : 'U';
+
+        return CircleAvatar(
+          radius: 18,
+          backgroundColor:
+              colorScheme.primaryContainer.withValues(alpha: 0.8),
+          backgroundImage: remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
+          child: remoteImage.isNotEmpty
+              ? null
+              : Text(
+                  fallback,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+        );
+      },
     );
   }
 }

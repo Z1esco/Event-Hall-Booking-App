@@ -6,7 +6,7 @@ import 'package:eventbookingapp/models/user_role.dart';
 
 /// Service for managing user roles
 /// - Reads and updates role flags on user documents
-/// - Provides helper queries for hosts/admins
+/// - Provides helper queries for hosts
 class RoleService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -35,11 +35,6 @@ class RoleService {
     return roleData?.role == UserRole.host;
   }
 
-  /// Check if user is an admin
-  Future<bool> isAdmin(String userId) async {
-    UserRoleData? roleData = await getUserRole(userId);
-    return roleData?.role == UserRole.admin;
-  }
 
   /// Assign host role to user via the `promoteToHost` Cloud Function.
   ///
@@ -89,9 +84,7 @@ class RoleService {
     }
   }
 
-  /// Revoke host role (suspend).
-  /// NOTE: This writes privilege fields — allowed only because the caller is
-  /// an admin user and Firestore rules permit admin writes.
+  /// Revoke host role (suspend) — done by platform owner via Firebase Console.
   Future<void> revokeHostRole(String userId, String reason) async {
     try {
       await _firestore.collection('users').doc(userId).update({
@@ -115,8 +108,7 @@ class RoleService {
     }
   }
 
-  /// Activate suspended host.
-  /// NOTE: Privilege field write — allowed only for admin users via rules.
+  /// Activate suspended host — done by platform owner via Firebase Console.
   Future<void> activateHost(String userId) async {
     try {
       await _firestore.collection('users').doc(userId).update({
@@ -182,7 +174,7 @@ class RoleService {
     }
   }
 
-  /// Get all hosts (for admin)
+  /// Get all approved hosts
   Stream<List<UserRoleData>> getAllHosts() {
     return _firestore
         .collection('users')

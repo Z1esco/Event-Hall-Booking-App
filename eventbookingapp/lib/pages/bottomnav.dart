@@ -1,8 +1,12 @@
 import 'package:curved_navigation_bar/curved_navigation_bar.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/pages/booking.dart';
 import 'package:eventbookingapp/pages/home.dart';
 import 'package:eventbookingapp/pages/messages_inbox_page.dart';
 import 'package:eventbookingapp/pages/profile.dart';
+import 'package:eventbookingapp/pages/role_switch_transition.dart';
+import 'package:eventbookingapp/services/role_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class BottomNav extends StatefulWidget {
@@ -13,12 +17,14 @@ class BottomNav extends StatefulWidget {
 }
 
 class _BottomNavState extends State<BottomNav> {
+  final RoleService _roleService = RoleService();
   late List<Widget> pages;
   late Home home;
   late Booking booking;
   late MessagesInboxPage messages;
   late Profile profile;
   int currentTabIndex = 0;
+  bool _isSwitchingRole = false;
 
   @override
   void initState() {
@@ -42,9 +48,113 @@ class _BottomNavState extends State<BottomNav> {
     });
   }
 
+  Future<void> _switchToHost(String uid) async {
+    if (_isSwitchingRole) return;
+    setState(() => _isSwitchingRole = true);
+    try {
+      await _roleService.switchToHostRole(uid);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const RoleSwitchTransitionPage(),
+        ),
+        (Route<dynamic> route) => false,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to switch to host: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSwitchingRole = false);
+    }
+  }
+
+  Widget _buildRoleSwitchButton() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('users').doc(uid).snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data() ?? const <String, dynamic>{};
+        final isHost = data['isHost'] == true;
+        final hostStatus = (data['hostStatus'] ?? '').toString();
+        final role = (data['role'] ?? 'user').toString();
+        final canSwitchToHost = isHost && hostStatus == 'approved' && role != 'host';
+
+        if (!canSwitchToHost) {
+          return const SizedBox.shrink();
+        }
+
+        return SafeArea(
+          minimum: const EdgeInsets.only(bottom: 10),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF0E0E10), Color(0xFF1F1F24)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: _isSwitchingRole ? null : () => _switchToHost(uid),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_isSwitchingRole)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        )
+                      else
+                        const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 18),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Switch to Host',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton:
+          currentTabIndex == 3 ? _buildRoleSwitchButton() : null,
       bottomNavigationBar: CurvedNavigationBar(
           height: 65,
           backgroundColor: Colors.white,

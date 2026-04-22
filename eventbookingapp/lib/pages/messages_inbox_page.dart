@@ -3,6 +3,7 @@ import 'package:eventbookingapp/pages/host_chat_page.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -267,17 +268,10 @@ class _ConversationTile extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              CircleAvatar(
-                backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.75),
-                child: Text(
-                  summary.hostName.isNotEmpty
-                      ? summary.hostName[0].toUpperCase()
-                      : 'H',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: colorScheme.onPrimaryContainer,
-                  ),
-                ),
+              _ConversationAvatar(
+                userId: summary.hostId,
+                imageUrl: summary.hostImageUrl,
+                displayName: summary.hostName,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -327,6 +321,57 @@ class _ConversationTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ConversationAvatar extends StatelessWidget {
+  const _ConversationAvatar({
+    required this.userId,
+    required this.imageUrl,
+    required this.displayName,
+  });
+
+  final String userId;
+  final String imageUrl;
+  final String displayName;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    if (imageUrl.isNotEmpty) {
+      return CircleAvatar(
+        backgroundImage: NetworkImage(imageUrl),
+        backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.75),
+      );
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: userId.isEmpty
+          ? null
+          : FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+      builder: (context, snapshot) {
+        final fallback = displayName.isNotEmpty
+            ? displayName[0].toUpperCase()
+            : 'U';
+        final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
+
+        return CircleAvatar(
+          backgroundColor:
+              colorScheme.primaryContainer.withValues(alpha: 0.75),
+          backgroundImage: remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
+          child: remoteImage.isNotEmpty
+              ? null
+              : Text(
+                  fallback,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+        );
+      },
     );
   }
 }

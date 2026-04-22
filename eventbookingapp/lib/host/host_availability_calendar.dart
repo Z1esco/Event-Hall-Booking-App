@@ -147,8 +147,10 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
         }
       }
 
-      final dateStrings =
-          _unavailableDates.map((d) => d.toIso8601String()).toList();
+        final dateStrings = _unavailableDates
+          .map((d) => DateTime(d.year, d.month, d.day))
+          .map((d) => d.toIso8601String().split('T').first)
+          .toList();
 
       await FirebaseFirestore.instance
           .collection('HallList')

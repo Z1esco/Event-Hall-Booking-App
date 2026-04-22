@@ -4,6 +4,7 @@ import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -208,6 +209,11 @@ class _HostInboxPageState extends State<HostInboxPage> {
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final c = filtered[index];
+                      final guestId = c.guestId.isNotEmpty
+                        ? c.guestId
+                        : (c.id.contains('__')
+                          ? c.id.split('__').first
+                          : '');
                       final time = c.lastMessageAt != null
                           ? DateFormat.MMMd()
                               .add_jm()
@@ -235,17 +241,10 @@ class _HostInboxPageState extends State<HostInboxPage> {
                             padding: const EdgeInsets.all(16),
                             child: Row(
                               children: [
-                                CircleAvatar(
-                                  backgroundColor: AppColors.surfaceMuted,
-                                  child: Text(
-                                    c.guestName.isNotEmpty
-                                        ? c.guestName[0].toUpperCase()
-                                        : 'G',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
+                                _ConversationAvatar(
+                                  userId: guestId,
+                                  imageUrl: c.guestImageUrl,
+                                  displayName: c.guestName,
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
@@ -308,6 +307,54 @@ class _HostInboxPageState extends State<HostInboxPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ConversationAvatar extends StatelessWidget {
+  const _ConversationAvatar({
+    required this.userId,
+    required this.imageUrl,
+    required this.displayName,
+  });
+
+  final String userId;
+  final String imageUrl;
+  final String displayName;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl.isNotEmpty) {
+      return CircleAvatar(
+        backgroundImage: NetworkImage(imageUrl),
+        backgroundColor: AppColors.surfaceMuted,
+      );
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: userId.isEmpty
+          ? null
+          : FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+      builder: (context, snapshot) {
+        final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
+        final fallback = displayName.isNotEmpty
+            ? displayName[0].toUpperCase()
+            : 'G';
+
+        return CircleAvatar(
+          backgroundColor: AppColors.surfaceMuted,
+          backgroundImage: remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
+          child: remoteImage.isNotEmpty
+              ? null
+              : Text(
+                  fallback,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+        );
+      },
     );
   }
 }

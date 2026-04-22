@@ -1101,7 +1101,11 @@ class _ProfileState extends State<Profile> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 32),
+                    // Extra bottom clearance so the logout button scrolls
+                    // fully above the CurvedNavigationBar (65px) on every device.
+                    SizedBox(
+                      height: MediaQuery.of(context).padding.bottom + 65 + 16,
+                    ),
                   ],
                 ),
               ),

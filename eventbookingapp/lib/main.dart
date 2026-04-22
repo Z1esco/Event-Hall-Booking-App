@@ -5,6 +5,7 @@
 // ===========================================================================
 
 import 'package:eventbookingapp/pages/role_based_entry.dart';
+import 'package:eventbookingapp/pages/security_violation_page.dart';
 import 'package:eventbookingapp/theme/app_theme.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/root_detection_service.dart';
@@ -28,11 +29,6 @@ Future<void> main() async {
   final bool isRootedOrJailbroken =
       await RootDetectionService().checkAndWarnIfRooted();
 
-  if (isRootedOrJailbroken) {
-    await RootDetectionService().blockAccessAndCloseApp();
-    return;
-  }
-
   // Launch Flutter app
   // Firebase App Check is required if Storage enforcement is enabled.
   await FirebaseAppCheck.instance.activate(
@@ -54,11 +50,12 @@ Future<void> main() async {
     }
   }
 
-  runApp(const MyApp());
+  runApp(MyApp(isRooted: isRootedOrJailbroken));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final bool isRooted;
+  const MyApp({super.key, this.isRooted = false});
 
   // Set to false for instant rollback to previous visual system.
   static const bool _useMaterial3Refresh = true;
@@ -70,7 +67,7 @@ class MyApp extends StatelessWidget {
       title: 'Halla',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(useMaterial3Refresh: _useMaterial3Refresh),
-      home: const WelcomeSplashGate(),
+      home: isRooted ? const SecurityViolationPage() : const WelcomeSplashGate(),
     );
   }
 }

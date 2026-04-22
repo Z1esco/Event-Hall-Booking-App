@@ -7,8 +7,11 @@ class HostConversationSummary {
     required this.hallId,
     required this.hallName,
     required this.hostId,
+    required this.guestId,
     required this.hostName,
+    this.hostImageUrl = '',
     required this.guestName,
+    this.guestImageUrl = '',
     required this.lastMessage,
     required this.lastMessageAt,
     this.hostVerificationLevel = 0,
@@ -21,9 +24,12 @@ class HostConversationSummary {
   final String hallId;
   final String hallName;
   final String hostId;
+  final String guestId;
   final String hostName;
+  final String hostImageUrl;
   /// Denormalized for host inbox list.
   final String guestName;
+  final String guestImageUrl;
   final int hostVerificationLevel;
   final int guestVerificationLevel;
   final String lastMessage;
@@ -45,11 +51,13 @@ class HostConversationSummary {
       hallId: m['hallId']?.toString() ?? '',
       hallName: m['hallName']?.toString() ?? 'Hall',
       hostId: m['hostId']?.toString() ?? '',
+      guestId: m['guestId']?.toString() ?? '',
       hostName: m['hostName']?.toString() ?? 'Host',
+      hostImageUrl: m['hostImageUrl']?.toString() ?? '',
       guestName: m['guestName']?.toString() ?? 'Guest',
-        hostVerificationLevel: ((m['hostVerificationLevel'] as num?) ?? 0).toInt(),
-        guestVerificationLevel:
-          ((m['guestVerificationLevel'] as num?) ?? 0).toInt(),
+      guestImageUrl: m['guestImageUrl']?.toString() ?? '',
+      hostVerificationLevel: ((m['hostVerificationLevel'] as num?) ?? 0).toInt(),
+      guestVerificationLevel: ((m['guestVerificationLevel'] as num?) ?? 0).toInt(),
       lastMessage: m['lastMessage']?.toString() ?? '',
       lastMessageAt: at,
       guestArchived: m['guestArchived'] == true,

@@ -7,7 +7,10 @@ class DatabaseMethods {
   Future<void> addUserDetail(
       Map<String, dynamic> userInfoMap, String id) async {
     try {
-      await _firestore.collection("users").doc(id).set(userInfoMap);
+      await _firestore
+          .collection("users")
+          .doc(id)
+          .set(userInfoMap, SetOptions(merge: true));
     } catch (e) {
       debugPrint("Error adding user detail: $e");
       rethrow;
