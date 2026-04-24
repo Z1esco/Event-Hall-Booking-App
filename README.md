@@ -1,169 +1,87 @@
-# Halla
+<div align="center">
+  <h1>🏛️ Halla: Event Hall Booking System</h1>
+  <p>A highly secure, fully automated Flutter application for booking event halls, featuring ML Kit verification and AES-256 encryption.</p>
+  
+  [![Flutter](https://img.shields.io/badge/Flutter-%2302569B.svg?style=for-the-badge&logo=Flutter&logoColor=white)](#)
+  [![Firebase](https://img.shields.io/badge/firebase-%23039BE5.svg?style=for-the-badge&logo=firebase)](#)
+  [![Dart](https://img.shields.io/badge/dart-%230175C2.svg?style=for-the-badge&logo=dart&logoColor=white)](#)
+  [![Security](https://img.shields.io/badge/Security-OWASP_Top_10-red.svg?style=for-the-badge)](#)
+</div>
 
-[![Flutter](https://img.shields.io/badge/Flutter-3.41.6-blue.svg)](https://flutter.dev)
-[![Dart](https://img.shields.io/badge/Dart-3.0.2-blue.svg)](https://dart.dev)
-[![Firebase](https://img.shields.io/badge/Firebase-Integrated-orange.svg)](https://firebase.google.com/)
-[![License](https://img.shields.io/badge/License-Private-lightgrey.svg)](#)
+<hr />
 
-Halla is a cross-platform event hall booking platform built with Flutter and Firebase. It supports customers, hosts, and administrators in a single codebase with secure authentication, booking workflows, messaging, host verification, and release-ready mobile builds.
+## 📖 Overview
 
-## Highlights
+Halla is a modern event hall booking platform built for my Final Year Project (FYP). It connects users looking for venues with approved hosts who manage hall inventory. The system completely removes manual administration overhead by implementing a fully automated, AI-driven backend for host verification and security governance.
 
-- Cross-platform Flutter client for Android, iOS, Web, Windows, macOS, and Linux
-- Firebase-backed authentication, Firestore data storage, and Cloud Functions
-- Host onboarding and verification workflow with document upload and approval flow
-- Booking request lifecycle with approvals, rejections, and status tracking
-- Secure local storage and encryption for sensitive profile data
-- Root and jailbreak detection for stronger device integrity checks
-- Responsive UI for hall discovery, profile management, and in-app messaging
+## ✨ Key Features
 
-## Why Halla
+### 👤 For Customers (Users)
+* **Smart Search:** Browse available venues with real-time location and availability checks.
+* **Secure Bookings:** Request bookings seamlessly. The system uses Atomic Transactions to lock dates and prevent double-booking.
+* **Encrypted Communication:** Message hosts and share PII securely.
 
-Halla is designed to keep the full hall booking flow in one place: discover venues, submit booking requests, verify hosts, manage approvals, and communicate in-app without bouncing between tools.
+### 🏢 For Hosts
+* **Hall Management:** Upload hall details, manage availability, and set specifications.
+* **Booking Governance:** Review booking requests and manually verify uploaded payment receipts (Proof-of-Payment workflow).
+* **Automated Onboarding:** Become a host in seconds without waiting for a human administrator.
 
-## Key Capabilities
+### 🤖 System Automation (Backend)
+* **No Manual Admin Portal:** The system relies completely on Firebase Cloud Functions to automate governance.
+* **ML Kit Verification:** Host applications (National ID & Selfie) are automatically processed using Google ML Kit's Facial and Text Recognition. If the confidence score meets the threshold, the user is instantly promoted.
+* **Automated Audit Logs:** Every critical decision (host promotion, rejection, role suspension) is permanently written to the `SystemLogs` database.
 
-- Hall discovery and booking requests
-- Host onboarding, verification, and approval
-- Customer, host, and admin role-based navigation
-- Secure local storage and encrypted sensitive data
-- Firebase-backed realtime sync and cloud logic
+## 🛡️ Enterprise-Grade Security Architecture
 
-## Preview
+This application was built with **OWASP Mobile Top 10** standards in mind to ensure maximum data privacy and integrity.
 
-Add screenshots here to give the repository a stronger first impression.
+| Feature | Mitigation For | How it Works |
+| :--- | :--- | :--- |
+| **Hardware-Backed AES-256** | Data Theft (M9) | Personally Identifiable Information (PII) like emails and phones are encrypted using AES-256 before hitting the database. The decryption key is securely locked in the device's native Keystore/Keychain. |
+| **Firebase RBAC & Custom Tokens** | Session Hijacking (M3) | Strict Firestore rules check Custom Auth Tokens instantly. A user cannot write to host collections unless their token cryptographically proves they are an approved host. |
+| **Root/Jailbreak Detection** | Reverse Engineering (M7) | The app actively scans the device file system for root binaries (Magisk, Cydia). If compromised, the app halts execution to protect memory from tools like Frida. |
+| **Atomic Transactions & Smart Waiting** | Race Conditions (M4) | Concurrent booking requests utilize Firestore `runTransaction` wrapped in an Exponential Backoff retry mechanism to prevent double-booking under heavy load. |
 
-```text
-[Screenshot 1]
-[Screenshot 2]
-[Screenshot 3]
-```
+## 🛠️ Technology Stack
 
-## Screens and Roles
+* **Frontend:** Flutter & Dart
+* **Backend:** Firebase (Cloud Firestore, Storage, Authentication)
+* **Automation:** Node.js (Firebase Cloud Functions v2)
+* **AI/ML:** Google ML Kit (Face Detection, Text Recognition)
+* **Maps:** Google Geolocation API
 
-- Customer: browse halls, submit booking requests, manage profile, and chat
-- Host: create halls, review booking requests, manage inbox, and track listings
-- Admin: review host applications, manage halls, and oversee platform activity
+## 🚀 Getting Started
 
-## Tech Stack
-
-- Flutter
-- Dart
-- Firebase Authentication
-- Cloud Firestore
-- Firebase Storage
-- Cloud Functions
-- Firebase App Check
-- Flutter Secure Storage
-- ML Kit text and face detection
-- Geolocator and geocoding
-
-## Repository Layout
-
-```text
-eventbookingapp/
-├── lib/
-│   ├── admin/          # Admin screens and review tools
-│   ├── host/           # Host dashboard, inbox, and hall management
-│   ├── pages/          # Customer screens and shared flows
-│   ├── models/         # App data models
-│   ├── services/       # Firebase, encryption, validation, and role logic
-│   ├── theme/          # Theme and styling helpers
-│   ├── font/           # Custom fonts
-│   └── icon/           # App icon assets
-├── android/            # Android project files and signing config
-├── ios/                # iOS project files
-├── web/                # Web entry and assets
-├── windows/            # Windows desktop runner
-├── macos/              # macOS desktop runner
-├── linux/              # Linux desktop runner
-├── functions/          # Firebase Cloud Functions
-├── firestore.rules     # Firestore security rules
-├── storage.rules       # Storage security rules
-└── pubspec.yaml        # Flutter dependencies and assets
-```
-
-## Getting Started
+*Note: Since this app uses Firebase, you must provide your own `google-services.json` and `.env` files to run it.*
 
 ### Prerequisites
+- Flutter SDK (latest stable)
+- Node.js (for deploying Cloud Functions)
+- A Firebase Project with Firestore, Auth, and Storage enabled.
 
-- Flutter 3.41.6 or later
-- Dart 3.0.2 or later
-- Firebase project access
-- Android Studio for Android builds
-- Xcode for iOS builds
+### Installation
 
-### Setup
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/yourusername/Event-Hall-Booking-App.git
+   cd Event-Hall-Booking-App
+   ```
+2. Copy the environment variables:
+   ```bash
+   cp .env.example .env
+   ```
+   *(Fill in your Google Maps API Keys inside `.env`)*
+3. Add your Firebase credentials:
+   - Place your `google-services.json` in `android/app/`
+   - Place your `GoogleService-Info.plist` in `ios/Runner/`
+4. Install dependencies:
+   ```bash
+   flutter pub get
+   ```
+5. Run the application:
+   ```bash
+   flutter run
+   ```
 
-1. Install dependencies.
-
-```bash
-flutter pub get
-```
-
-2. Verify Firebase configuration.
-
-- [lib/firebase_options.dart](lib/firebase_options.dart) contains generated Firebase options
-- [android/app/google-services.json](android/app/google-services.json) is already configured
-
-3. If you need a fresh Firebase config, run:
-
-```bash
-flutterfire configure
-```
-
-4. Install iOS pods when building on macOS:
-
-```bash
-cd ios
-pod install
-cd ..
-```
-
-## Run
-
-```bash
-flutter devices
-flutter run
-flutter run -d <device-id>
-```
-
-## Quality Checks
-
-```bash
-flutter analyze
-flutter test
-```
-
-Expected result: no analyzer issues and tests passing.
-
-## Production Builds
-
-```bash
-flutter build apk --release
-flutter build appbundle --release
-flutter build ios --release
-flutter build web --release
-```
-
-## Security Notes
-
-- Release builds require a local Android signing configuration in [android/key.properties](android/key.properties)
-- Sensitive values should never be committed to source control
-- App Check, encryption, and root detection are enabled to improve client safety
-
-## Contributing
-
-1. Create a feature branch.
-2. Make focused changes.
-3. Run `flutter analyze` and `flutter test`.
-4. Open a pull request with a short description of the change.
-
-## Support
-
-If you are onboarding to the project, start with:
-
-- [lib/main.dart](lib/main.dart)
-- [lib/pages/role_based_entry.dart](lib/pages/role_based_entry.dart)
-- [lib/services/auth.dart](lib/services/auth.dart)
-- [functions/index.js](functions/index.js)
+## 📜 Academic Integrity
+This repository is submitted as part of a Final Year Project at UNIKL MIIT. 

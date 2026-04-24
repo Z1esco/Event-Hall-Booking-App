@@ -90,21 +90,6 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
       // Route based on role
       Widget home;
       switch (roleData.role) {
-        case UserRole.admin:
-          // Admins use web dashboard - show user panel with notification
-          home = BottomNav();
-          Future.delayed(const Duration(milliseconds: 500), () {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Admin access available on web dashboard'),
-                  backgroundColor: Colors.blue,
-                  duration: Duration(seconds: 3),
-                ),
-              );
-            }
-          });
-          break;
         case UserRole.host:
           home = const HostBottomNav();
           break;

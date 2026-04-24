@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
+import 'package:eventbookingapp/services/masking_service.dart';
+import 'package:eventbookingapp/services/retry_service.dart';
 
 /// Service for managing booking requests
 /// - Creates, reads, and updates BookingRequest documents
@@ -280,53 +282,59 @@ class BookingRequestService {
 
   /// Complete booking (after payment verified) — uses a transaction
   /// to prevent double-booking race conditions.
+  /// Automatically retries up to 3 times with exponential backoff
+  /// on transient Firestore contention errors (ABORTED / UNAVAILABLE).
   Future<void> completeBooking(String requestId) async {
     try {
       final requestRef =
           _firestore.collection('BookingRequests').doc(requestId);
 
-      await _firestore.runTransaction((transaction) async {
-        // Read request doc inside transaction
-        final requestDoc = await transaction.get(requestRef);
-        if (!requestDoc.exists) {
-          throw Exception('Request not found');
-        }
-
-        final requestData = requestDoc.data()!;
-        final String hallId = requestData['hallId'];
-        final String requestedDate = requestData['requestedDate'];
-        final String? requestedEndDate =
-            requestData['requestedEndDate'] as String?;
-        final List<String> datesToBook =
-            inclusiveDateStrings(requestedDate, requestedEndDate);
-
-        // Read hall doc inside transaction
-        final hallRef = _firestore.collection('HallList').doc(hallId);
-        final hallDoc = await transaction.get(hallRef);
-        if (!hallDoc.exists) {
-          throw Exception('Hall not found');
-        }
-
-        // Check for conflicts
-        final hallData = hallDoc.data()!;
-        final List<dynamic> bookedDates = hallData['bookedDates'] ?? [];
-        for (final date in datesToBook) {
-          if (bookedDates.contains(date)) {
-            throw Exception(
-                'Date $date is already booked. Cannot complete this booking.');
+      await withExponentialBackoff(
+        () => _firestore.runTransaction((transaction) async {
+          // Read request doc inside transaction
+          final requestDoc = await transaction.get(requestRef);
+          if (!requestDoc.exists) {
+            throw Exception('Request not found');
           }
-        }
 
-        // All clear — atomically update both docs
-        transaction.update(requestRef, {
-          'status': 'completed',
-          'paymentStatus': 'paid',
-          'completedAt': FieldValue.serverTimestamp(),
-        });
-        transaction.update(hallRef, {
-          'bookedDates': FieldValue.arrayUnion(datesToBook),
-        });
-      });
+          final requestData = requestDoc.data()!;
+          final String hallId = requestData['hallId'];
+          final String requestedDate = requestData['requestedDate'];
+          final String? requestedEndDate =
+              requestData['requestedEndDate'] as String?;
+          final List<String> datesToBook =
+              inclusiveDateStrings(requestedDate, requestedEndDate);
+
+          // Read hall doc inside transaction
+          final hallRef = _firestore.collection('HallList').doc(hallId);
+          final hallDoc = await transaction.get(hallRef);
+          if (!hallDoc.exists) {
+            throw Exception('Hall not found');
+          }
+
+          // Check for conflicts
+          final hallData = hallDoc.data()!;
+          final List<dynamic> bookedDates = hallData['bookedDates'] ?? [];
+          for (final date in datesToBook) {
+            if (bookedDates.contains(date)) {
+              throw Exception(
+                  'Date $date is already booked. Cannot complete this booking.');
+            }
+          }
+
+          // All clear — atomically update both docs
+          transaction.update(requestRef, {
+            'status': 'completed',
+            'paymentStatus': 'paid',
+            'completedAt': FieldValue.serverTimestamp(),
+          });
+          transaction.update(hallRef, {
+            'bookedDates': FieldValue.arrayUnion(datesToBook),
+          });
+        }),
+        maxAttempts: 3,
+        initialDelay: const Duration(milliseconds: 500),
+      );
 
       debugPrint('[BookingRequestService] Completed booking $requestId');
 
@@ -394,22 +402,45 @@ class BookingRequestService {
     }
   }
 
-  /// Log system action
+  /// Log system action with PII masking for security
   Future<void> _logAction({
     required String action,
     required String performedBy,
     Map<String, dynamic>? details,
   }) async {
     try {
+      // Create a masked copy of details for security/privacy
+      Map<String, dynamic>? maskedDetails;
+      if (details != null) {
+        maskedDetails = _maskMapPii(Map<String, dynamic>.from(details));
+      }
+
       await _firestore.collection('SystemLogs').add({
         'action': action,
         'performedBy': performedBy,
-        'details': details,
+        'details': maskedDetails,
         'timestamp': FieldValue.serverTimestamp(),
         'severity': 'info',
       });
     } catch (e) {
       debugPrint('[BookingRequestService] Error logging action: $e');
     }
+  }
+
+  /// Recursively masks email and phone fields in a map
+  Map<String, dynamic> _maskMapPii(Map<String, dynamic> map) {
+    map.forEach((key, value) {
+      if (value is Map<String, dynamic>) {
+        _maskMapPii(value);
+      } else if (value is String) {
+        final lowerKey = key.toLowerCase();
+        if (lowerKey.contains('email')) {
+          map[key] = MaskingService.maskEmail(value);
+        } else if (lowerKey.contains('phone')) {
+          map[key] = MaskingService.maskPhone(value);
+        }
+      }
+    });
+    return map;
   }
 }

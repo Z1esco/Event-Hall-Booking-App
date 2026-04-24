@@ -32,10 +32,12 @@ class HostMessageService {
   Future<String> ensureConversation({
     required String guestId,
     required String guestName,
+    String guestImageUrl = '',
     required String hostId,
     required String hallId,
     required String hallName,
     required String hostName,
+    String hostImageUrl = '',
   }) async {
     if (guestId.isEmpty || hostId.isEmpty || hallId.isEmpty) {
       throw ArgumentError('guestId, hostId, and hallId are required');
@@ -53,8 +55,22 @@ class HostMessageService {
     final int guestVerificationLevel = levels[0];
     final int hostVerificationLevel = levels[1];
 
-    final snap = await ref.get();
-    if (!snap.exists) {
+    try {
+      await ref.update({
+        'guestId': guestId,
+        'hostId': hostId,
+        'hallId': hallId,
+        'hallName': hallName,
+        'hostName': hostName,
+        'hostImageUrl': hostImageUrl,
+        'guestName': guestName,
+        'guestImageUrl': guestImageUrl,
+        'guestVerificationLevel': guestVerificationLevel,
+        'hostVerificationLevel': hostVerificationLevel,
+      });
+    } on FirebaseException catch (e) {
+      // First contact path: doc doesn't exist yet, so create it.
+      if (e.code != 'not-found') rethrow;
       await ref.set({
         'guestId': guestId,
         'guestName': guestName,
@@ -63,22 +79,13 @@ class HostMessageService {
         'hallId': hallId,
         'hallName': hallName,
         'hostName': hostName,
+        'hostImageUrl': hostImageUrl,
         'hostVerificationLevel': hostVerificationLevel,
+        'guestImageUrl': guestImageUrl,
         'lastMessage': '',
         'lastMessageAt': FieldValue.serverTimestamp(),
         'createdAt': FieldValue.serverTimestamp(),
       });
-    } else {
-      await ref.set(
-        {
-          'hallName': hallName,
-          'hostName': hostName,
-          'guestName': guestName,
-          'guestVerificationLevel': guestVerificationLevel,
-          'hostVerificationLevel': hostVerificationLevel,
-        },
-        SetOptions(merge: true),
-      );
     }
     return id;
   }

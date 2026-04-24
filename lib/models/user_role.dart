@@ -3,8 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// User roles in the system
 enum UserRole {
   user,
-  host,
-  admin;
+  host;
 
   String get displayName {
     switch (this) {
@@ -12,8 +11,6 @@ enum UserRole {
         return 'User';
       case UserRole.host:
         return 'Host';
-      case UserRole.admin:
-        return 'Admin';
     }
   }
 
