@@ -457,69 +457,81 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                               pageAnimationEnabled: true,
                             ),
                           ),
-                          const SizedBox(height: 24),
-                          Text(
-                            'Marked as Unavailable',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          if (_unavailableDates.isEmpty)
-                            Container(
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerLowest,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: colorScheme.outlineVariant),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  'No dates marked as unavailable for this listing yet',
-                                  style: TextStyle(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontSize: 14,
-                                  ),
+                          ...() {
+                            final today = _dateOnly(DateTime.now());
+                            final futureUnavailableDates = _unavailableDates
+                                .where((date) => !date.isBefore(today))
+                                .toList()
+                                .sorted((a, b) => a.compareTo(b));
+
+                            return [
+                              const SizedBox(height: 24),
+                              Text(
+                                'Marked as Unavailable',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onSurface,
                                 ),
                               ),
-                            )
-                          else
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: _unavailableDates
-                                  .toList()
-                                  .sorted((a, b) => a.compareTo(b))
-                                  .map((date) => Container(
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.errorContainer.withValues(alpha: 0.7),
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 8),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(Icons.close,
-                                                size: 16,
-                                                color: colorScheme.onErrorContainer),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              '${date.month}/${date.day}/${date.year}',
-                                              style: TextStyle(
-                                                color: colorScheme.onErrorContainer,
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 12,
+                              const SizedBox(height: 12),
+                              if (futureUnavailableDates.isEmpty)
+                                Container(
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.surfaceContainerLowest,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: colorScheme.outlineVariant),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'No upcoming dates marked as unavailable',
+                                      style: TextStyle(
+                                        color: colorScheme.onSurfaceVariant,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: futureUnavailableDates
+                                      .map((date) => Material(
+                                            color: colorScheme.errorContainer.withValues(alpha: 0.7),
+                                            borderRadius: BorderRadius.circular(12),
+                                            child: InkWell(
+                                              onTap: () => _toggleDateAvailability(date, date),
+                                              borderRadius: BorderRadius.circular(12),
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(
+                                                    horizontal: 12, vertical: 8),
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(Icons.close,
+                                                        size: 16,
+                                                        color: colorScheme.onErrorContainer),
+                                                    const SizedBox(width: 6),
+                                                    Text(
+                                                      '${date.month}/${date.day}/${date.year}',
+                                                      style: TextStyle(
+                                                        color: colorScheme.onErrorContainer,
+                                                        fontWeight: FontWeight.w600,
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                          ],
-                                        ),
-                                      ))
-                                  .toList(),
-                            ),
-                          const SizedBox(height: 32),
+                                          ))
+                                      .toList(),
+                                ),
+                              const SizedBox(height: 32),
+                            ];
+                          }(),
                         ],
                       ),
                     ),

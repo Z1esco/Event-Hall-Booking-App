@@ -31,7 +31,7 @@ class _BottomNavState extends State<BottomNav> {
     home = const Home();
     booking = const Booking();
     messages = const MessagesInboxPage();
-    profile = Profile(key: UniqueKey());
+    profile = Profile(key: UniqueKey(), isHostMode: false);
     pages = [home, booking, messages, profile];
     super.initState();
   }
@@ -43,7 +43,7 @@ class _BottomNavState extends State<BottomNav> {
       home = const Home();
       booking = const Booking();
       messages = const MessagesInboxPage();
-      profile = Profile(key: UniqueKey());
+      profile = Profile(key: UniqueKey(), isHostMode: false);
       pages = [home, booking, messages, profile];
     });
   }
@@ -164,7 +164,7 @@ class _BottomNavState extends State<BottomNav> {
             setState(() {
               currentTabIndex = index;
               if (index == 3) {
-                profile = Profile(key: UniqueKey());
+                profile = Profile(key: UniqueKey(), isHostMode: false);
                 pages = [home, booking, messages, profile];
               }
             });

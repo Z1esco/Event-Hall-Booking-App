@@ -27,7 +27,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 
 class Profile extends StatefulWidget {
-  const Profile({super.key});
+  /// When set, overrides the Firestore role check so the correct profile
+  /// layout is always shown for the active navigation shell.
+  /// Pass [true] from [HostBottomNav] and [false] from [BottomNav].
+  final bool? isHostMode;
+
+  const Profile({super.key, this.isHostMode});
 
   @override
   State<Profile> createState() => _ProfileState();
@@ -110,8 +115,16 @@ class _ProfileState extends State<Profile> {
       _profileName = firebaseUser.displayName;
     }
 
-    // Load user's current role
-    if (_userId != null) {
+    // Load user's current role — unless the nav bar already told us the mode.
+    if (widget.isHostMode != null) {
+      // Trust the nav bar: skip the Firestore round-trip.
+      if (mounted) {
+        setState(() {
+          _currentRole =
+              widget.isHostMode! ? UserRole.host : UserRole.user;
+        });
+      }
+    } else if (_userId != null) {
       try {
         final roleData = await _roleService.getUserRole(_userId!);
         if (mounted) {

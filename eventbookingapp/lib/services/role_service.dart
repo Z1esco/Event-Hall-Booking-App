@@ -75,6 +75,10 @@ class RoleService {
           'Server refused host promotion. Ensure verification passed.',
         );
       }
+      
+      // Force refresh the token to retrieve the new 'isHost' custom claim
+      await authUser.getIdToken(true);
+      
       debugPrint(
         '[RoleService] Host role assigned via Cloud Function for $userId',
       );

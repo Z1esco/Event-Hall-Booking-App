@@ -37,7 +37,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
     bookingRequests = const HostBookingRequests();
     hostInbox = const HostInboxPage();
     calendar = const HostAvailabilityCalendar();
-    profile = Profile(key: UniqueKey());
+    profile = Profile(key: UniqueKey(), isHostMode: true);
   }
 
   Future<void> _switchToUser() async {
@@ -138,7 +138,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
           setState(() {
             currentTabIndex = index;
             if (index == 5) {
-              profile = Profile(key: UniqueKey());
+              profile = Profile(key: UniqueKey(), isHostMode: true);
             }
           });
         },

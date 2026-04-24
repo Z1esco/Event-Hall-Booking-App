@@ -13,7 +13,10 @@ import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class CreateHall extends StatefulWidget {
-  const CreateHall({Key? key}) : super(key: key);
+  final String? existingHallId;
+  final Map<String, dynamic>? existingHallData;
+
+  const CreateHall({Key? key, this.existingHallId, this.existingHallData}) : super(key: key);
 
   @override
   State<CreateHall> createState() => _CreateHallState();
@@ -34,6 +37,8 @@ class _CreateHallState extends State<CreateHall> {
   String? _hostName;
   String? _hostEmail;
   List<File> _hallImages = [];
+  List<String> _existingImageUrls = [];
+  bool _isEditing = false;
   String _selectedCategory = 'Wedding';
   double _capacity = 300;
   double _pricePerDay = 1500;
@@ -66,7 +71,45 @@ class _CreateHallState extends State<CreateHall> {
   @override
   void initState() {
     super.initState();
+    _isEditing = widget.existingHallId != null && widget.existingHallData != null;
+    if (_isEditing) {
+      _loadExistingData();
+    }
     _loadHostData();
+  }
+
+  void _loadExistingData() {
+    final data = widget.existingHallData!;
+    _nameController.text = data['name'] ?? '';
+    _locationController.text = data['location'] ?? '';
+    _detailController.text = data['detail'] ?? '';
+
+    _pricePerDay = double.tryParse((data['pricePerDay'] ?? data['price'] ?? '1500').toString().replaceAll(RegExp(r'[^0-9.]'), '')) ?? 1500.0;
+    _capacity = double.tryParse((data['capacity'] ?? '300').toString().replaceAll(RegExp(r'[^0-9.]'), '')) ?? 300.0;
+
+    if (data['category'] != null && _categories.contains(data['category'])) {
+      _selectedCategory = data['category'];
+    }
+
+    if (data['amenities'] is List) {
+      for (var amenity in data['amenities']) {
+        if (!_availableAmen.contains(amenity)) {
+          _availableAmen.add(amenity);
+        }
+        _selectedAmenities.add(amenity);
+      }
+    }
+
+    if (data['latitude'] != null && data['longitude'] != null) {
+      _selectedLocation = LatLng(data['latitude'], data['longitude']);
+      _mapCenter = _selectedLocation!;
+    }
+
+    if (data['images'] is List) {
+      _existingImageUrls = List<String>.from(data['images']);
+    } else if (data['image'] != null) {
+      _existingImageUrls = [data['image']];
+    }
   }
 
   Future<void> _loadHostData() async {
@@ -195,7 +238,7 @@ class _CreateHallState extends State<CreateHall> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Create New Hall',
+                    _isEditing ? 'Edit Hall' : 'Create New Hall',
                     style: TextStyle(
                       color: colorScheme.onSurface,
                       fontSize: 28,
@@ -297,7 +340,7 @@ class _CreateHallState extends State<CreateHall> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Hall Photos (${_hallImages.length}/3 minimum)',
+          'Hall Photos (${_existingImageUrls.length + _hallImages.length}/3 minimum)',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 10),
@@ -305,10 +348,10 @@ class _CreateHallState extends State<CreateHall> {
           height: 130,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            itemCount: _hallImages.length + 1,
+            itemCount: _existingImageUrls.length + _hallImages.length + 1,
             separatorBuilder: (_, __) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
-              if (index == _hallImages.length) {
+              if (index == _existingImageUrls.length + _hallImages.length) {
                 return InkWell(
                   onTap: _pickImages,
                   borderRadius: BorderRadius.circular(14),
@@ -335,22 +378,30 @@ class _CreateHallState extends State<CreateHall> {
                 );
               }
 
+              final isExisting = index < _existingImageUrls.length;
+              final imageWidget = isExisting
+                  ? Image.network(_existingImageUrls[index], width: 120, height: 130, fit: BoxFit.cover)
+                  : Image.file(_hallImages[index - _existingImageUrls.length], width: 120, height: 130, fit: BoxFit.cover);
+
               return Stack(
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(14),
-                    child: Image.file(
-                      _hallImages[index],
-                      width: 120,
-                      height: 130,
-                      fit: BoxFit.cover,
-                    ),
+                    child: imageWidget,
                   ),
                   Positioned(
                     top: 6,
                     right: 6,
                     child: InkWell(
-                      onTap: () => _removeImageAt(index),
+                      onTap: () {
+                        setState(() {
+                          if (isExisting) {
+                            _existingImageUrls.removeAt(index);
+                          } else {
+                            _removeImageAt(index - _existingImageUrls.length);
+                          }
+                        });
+                      },
                       borderRadius: BorderRadius.circular(999),
                       child: Container(
                         padding: const EdgeInsets.all(3),
@@ -602,8 +653,8 @@ class _CreateHallState extends State<CreateHall> {
         ),
         child: _isSubmitting
             ? const CircularProgressIndicator(color: Colors.white)
-            : const Text('Create Hall',
-                style: TextStyle(
+            : Text(_isEditing ? 'Save Changes' : 'Create Hall',
+                style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: Colors.white)),
@@ -613,7 +664,7 @@ class _CreateHallState extends State<CreateHall> {
 
   Future<void> _submitHall() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_hallImages.length < 3) {
+    if (_existingImageUrls.length + _hallImages.length < 3) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please upload at least 3 hall photos')),
       );
@@ -630,7 +681,7 @@ class _CreateHallState extends State<CreateHall> {
     setState(() => _isSubmitting = true);
 
     try {
-      final List<String> imageUrls = [];
+      final List<String> imageUrls = List.from(_existingImageUrls);
       for (int i = 0; i < _hallImages.length; i++) {
         final fileName =
             'halls/$_hostId/${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
@@ -687,12 +738,24 @@ class _CreateHallState extends State<CreateHall> {
         'ListingDate': DateFormat('yyyy-MM-dd').format(DateTime.now()),
       };
 
-      await FirebaseFirestore.instance.collection('HallList').add(hallData);
+      if (_isEditing) {
+        hallData.remove('createdAt');
+        hallData.remove('ownerId');
+        hallData.remove('ownerName');
+        hallData.remove('ownerEmail');
+        hallData.remove('bookedDates');
+        hallData.remove('unavailableDates');
+        hallData.remove('isActive');
+        
+        await FirebaseFirestore.instance.collection('HallList').doc(widget.existingHallId).update(hallData);
+      } else {
+        await FirebaseFirestore.instance.collection('HallList').add(hallData);
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Hall created successfully!'),
+          SnackBar(
+              content: Text(_isEditing ? 'Hall updated successfully!' : 'Hall created successfully!'),
               backgroundColor: Colors.green),
         );
         Navigator.pop(context);

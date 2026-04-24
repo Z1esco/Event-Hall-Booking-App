@@ -274,7 +274,15 @@ class _MyHallsState extends State<MyHalls> {
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed: () {
-                          // Edit hall
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => CreateHall(
+                                existingHallId: hallId,
+                                existingHallData: data,
+                              ),
+                            ),
+                          );
                         },
                         icon: const Icon(Icons.edit,
                             size: 18, color: Colors.white),

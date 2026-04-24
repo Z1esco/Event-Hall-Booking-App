@@ -116,6 +116,13 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
         });
       });
 
+      try {
+        await admin.auth().setCustomUserClaims(uid, {isHost: true});
+        logger.info("autoApproveHostOnApplicationCreate: set custom claims", {uid});
+      } catch (e) {
+        logger.error("autoApproveHostOnApplicationCreate: setCustomUserClaims failed", {error: String(e)});
+      }
+
       logger.info("autoApproveHostOnApplicationCreate: approved", {
         uid,
         applicationId,
@@ -289,6 +296,8 @@ exports.promoteToHost = onCall(
     reviewedByName: "Auto-approval",
   });
   await batch.commit();
+
+  await admin.auth().setCustomUserClaims(uid, {isHost: true});
 
   logger.info("promoteToHost", {uid, applicationId});
 

@@ -59,6 +59,12 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
             _profileEmail =
                 EncryptionService().decrypt(data['Email'] as String);
           }
+
+          if ((_phoneNumber == null || _phoneNumber!.isEmpty) &&
+              data['Phone'] != null) {
+            _phoneNumber = EncryptionService().decrypt(data['Phone'] as String);
+            await SharedpreferenceHelper().savePhoneNumber(_phoneNumber!);
+          }
         }
       }
     } catch (_) {}

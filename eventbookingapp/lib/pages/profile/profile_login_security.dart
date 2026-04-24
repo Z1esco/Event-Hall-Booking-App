@@ -1,4 +1,5 @@
 import 'package:eventbookingapp/services/auth.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/services/verification_service.dart';
@@ -53,6 +54,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     bool firestoreEmailVerified = false;
     bool firestorePhoneVerified = false;
     int firestoreLevel = 0;
+    String? firestorePhone;
 
     try {
       final userDoc = await FirebaseFirestore.instance
@@ -63,6 +65,10 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
       firestoreLevel = VerificationService.levelFromMap(data);
       firestoreEmailVerified = data?['emailVerified'] == true;
       firestorePhoneVerified = data?['phoneVerified'] == true;
+      
+      if (data != null && data['Phone'] != null) {
+        firestorePhone = EncryptionService().decrypt(data['Phone'] as String);
+      }
     } catch (_) {}
 
     final bool authEmailVerified = refreshed?.emailVerified ?? false;
@@ -80,10 +86,16 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
       _email = refreshed?.email ?? '';
     });
 
-    final storedPhone = await SharedpreferenceHelper().getPhoneNumber();
+    String storedPhone = await SharedpreferenceHelper().getPhoneNumber() ?? '';
+    
+    if (storedPhone.isEmpty && firestorePhone != null && firestorePhone.isNotEmpty) {
+      storedPhone = firestorePhone;
+      await SharedpreferenceHelper().savePhoneNumber(storedPhone);
+    }
+
     if (mounted) {
       setState(() {
-        _phone = storedPhone ?? '';
+        _phone = storedPhone;
       });
     }
   }

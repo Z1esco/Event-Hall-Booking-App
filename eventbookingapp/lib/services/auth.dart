@@ -298,6 +298,15 @@ class AuthMethods {
         await SharedpreferenceHelper().saveUserImage(imageToSave);
         await syncVerificationStatusToFirestore();
 
+        try {
+          final doc = await FirebaseFirestore.instance.collection('users').doc(uidToSave).get();
+          final data = doc.data();
+          if (data != null && data['Phone'] != null) {
+            final String decryptedPhone = EncryptionService().decrypt(data['Phone'] as String);
+            await SharedpreferenceHelper().savePhoneNumber(decryptedPhone);
+          }
+        } catch (_) {}
+
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
               backgroundColor: Colors.green,
@@ -453,6 +462,15 @@ class AuthMethods {
         await SharedpreferenceHelper().saveUserName(nameToSave);
         await SharedpreferenceHelper().saveUserImage(imageToSave);
         await syncVerificationStatusToFirestore();
+
+        try {
+          final doc = await FirebaseFirestore.instance.collection('users').doc(uidToSave).get();
+          final data = doc.data();
+          if (data != null && data['Phone'] != null) {
+            final String decryptedPhone = EncryptionService().decrypt(data['Phone'] as String);
+            await SharedpreferenceHelper().savePhoneNumber(decryptedPhone);
+          }
+        } catch (_) {}
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

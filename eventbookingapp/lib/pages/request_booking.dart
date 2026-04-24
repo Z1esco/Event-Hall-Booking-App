@@ -367,23 +367,81 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
 
-    final DateTimeRange? picked = await showDateRangePicker(
+    final String? choice = await showModalBottomSheet<String>(
       context: context,
-      initialDateRange: _selectedRange,
-      firstDate: today,
-      lastDate: today.add(const Duration(days: 365)),
-      selectableDayPredicate:
-          (DateTime day, DateTime? rangeStart, DateTime? rangeEnd) =>
-              !_isDateBlocked(day),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(primary: AppColors.primary),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Text(
+                  'Select Booking Duration',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.today, color: AppColors.primary),
+                title: const Text('Single Day'),
+                subtitle: const Text('Book for exactly one day'),
+                onTap: () => Navigator.pop(context, 'single'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.date_range, color: AppColors.primary),
+                title: const Text('Multiple Days'),
+                subtitle: const Text('Book for a range of dates'),
+                onTap: () => Navigator.pop(context, 'multiple'),
+              ),
+            ],
           ),
-          child: child!,
-        );
-      },
+        ),
+      ),
     );
+
+    if (choice == null) return;
+
+    DateTimeRange? picked;
+
+    if (choice == 'single') {
+      final DateTime? selectedDate = await showDatePicker(
+        context: context,
+        initialDate: _selectedRange?.start ?? today,
+        firstDate: today,
+        lastDate: today.add(const Duration(days: 365)),
+        selectableDayPredicate: (DateTime day) => !_isDateBlocked(day),
+        builder: (context, child) {
+          return Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: const ColorScheme.light(primary: AppColors.primary),
+            ),
+            child: child!,
+          );
+        },
+      );
+      if (selectedDate != null) {
+        picked = DateTimeRange(start: selectedDate, end: selectedDate);
+      }
+    } else {
+      picked = await showDateRangePicker(
+        context: context,
+        initialDateRange: _selectedRange,
+        firstDate: today,
+        lastDate: today.add(const Duration(days: 365)),
+        builder: (context, child) {
+          return Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: const ColorScheme.light(primary: AppColors.primary),
+            ),
+            child: child!,
+          );
+        },
+      );
+    }
 
     if (picked != null) {
       if (_rangeContainsBlockedDay(picked)) {
