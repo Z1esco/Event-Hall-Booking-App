@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Halla: Secure Event Hall Booking System</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2, h3 {
+            color: #2c3e50;
+        }
+        h1 {
+            text-align: center;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+            margin-top: 30px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        code {
+            background-color: #f4f4f4;
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+            font-size: 0.9em;
+            color: #e74c3c;
+        }
+        .note {
+            background-color: #e8f4f8;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin: 20px 0;
+            font-style: italic;
+        }
+        .center {
+            text-align: center;
+        }
+        .subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            font-style: italic;
+            margin-bottom: 30px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🏛️ Halla: Secure Event Hall Booking System</h1>
+    <p class="subtitle">Final Year Project Technical & Security Architecture Report</p>
+
+    <div class="center">
+        <p><em>A comprehensive breakdown of the languages, integrations, packages, and security mitigations designed to solve critical problem statements in peer-to-peer booking platforms.</em></p>
+    </div>
+
+    <h2>1. Core Languages & Technology Stack</h2>
+    <p>The application utilizes a modern, cross-platform, serverless architecture to ensure high performance and robust security.</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Technology Layer</th>
+                <th>Primary Languages & Platforms</th>
+                <th>Purpose</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>Frontend UI/UX</strong></td>
+                <td><strong>Dart</strong></td>
+                <td>Used exclusively for building the reactive Flutter UI, client-side encryption, and business logic.</td>
+            </tr>
+            <tr>
+                <td><strong>Native Compilation</strong></td>
+                <td><strong>Kotlin</strong> & <strong>Swift</strong></td>
+                <td>Flutter compiles the Dart code Down-to-Machine-Code (AOT) using Kotlin (Android) and Swift (iOS), making the app highly resistant to reverse-engineering.</td>
+            </tr>
+            <tr>
+                <td><strong>Backend / DB</strong></td>
+                <td><strong>Firebase Firestore</strong></td>
+                <td>Cloud Firestore (NoSQL) serves as the primary database, utilizing strictly typed Firebase Security Rules.</td>
+            </tr>
+            <tr>
+                <td><strong>Serverless Logic</strong></td>
+                <td><strong>Node.js</strong> & <strong>TypeScript</strong></td>
+                <td>Firebase Cloud Functions execute secure, admin-level logic (like Host Promotion) entirely server-side, preventing client manipulation.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>2. System Integrations & External Packages</h2>
+    <p>To fulfill the complex requirements of the Architecture Diagrams and Problem Statement, the system integrates several advanced external packages.</p>
+
+    <h3>🔐 Security & Cryptography</h3>
+    <ul>
+        <li><code>encrypt (^5.0.3)</code>: The core <strong>AES-256 CBC</strong> encryption engine. Secures sensitive payloads locally before transit.</li>
+        <li><code>flutter_secure_storage (^9.0.0)</code>: Interfaces directly with the OS's native <strong>Android Keystore</strong> and <strong>Apple Keychain</strong> to lock cryptographic keys away from app memory.</li>
+        <li><code>crypto (^3.0.3)</code>: Provides <strong>SHA-256</strong> hashing for one-way data masking.</li>
+        <li><code>firebase_app_check</code>: Integrates <strong>Google Play Integrity API</strong> and <strong>Apple DeviceCheck</strong> to block requests from emulators, bots, or tampered APKs.</li>
+    </ul>
+
+    <h3>🧠 Machine Learning & Automated Governance</h3>
+    <p>These integrations power the automated "Verification Gateway" to ensure Hosts are legitimate entities.</p>
+    <ul>
+        <li><code>google_mlkit_face_detection (^0.13.1)</code>: Scans identity documents and live selfies to match facial geometry, preventing identity fraud.</li>
+        <li><code>google_mlkit_text_recognition (^0.15.0)</code>: Performs local OCR (Optical Character Recognition) to extract and verify text from National IDs.</li>
+    </ul>
+
+    <h3>☁️ Backend & Database Ecosystem</h3>
+    <ul>
+        <li><code>firebase_core</code> & <code>cloud_firestore</code>: The foundational NoSQL database for syncing Users, Inventory, and Bookings in real-time.</li>
+        <li><code>firebase_storage</code>: Secure bucket storage for payment receipts and high-res hall imagery.</li>
+        <li><code>cloud_functions</code>: Triggers automated server-side code without exposing admin privileges to the mobile client.</li>
+    </ul>
+
+    <h3>📍 Geolocation & Interactive Mapping</h3>
+    <ul>
+        <li><code>geolocator</code> & <code>geocoding</code>: Interfaces with native GPS hardware to fetch physical coordinates and reverse-geocode physical addresses.</li>
+        <li><code>flutter_map (^7.0.2)</code> & <code>latlong2</code>: Provides a robust, open-source mapping interface to display hall locations natively.</li>
+    </ul>
+
+    <h3>📱 User Identity & Interfaces</h3>
+    <ul>
+        <li><code>firebase_auth</code> & <code>google_sign_in</code>: Manages user sessions, OAuth 2.0 Google logins, and SMS-based Multi-Factor Authentication (MFA).</li>
+        <li><code>table_calendar (^3.0.9)</code>: Manages complex booking dates, seamlessly tying into Firestore Atomic Transactions.</li>
+        <li><code>image_picker</code> & <code>file_picker</code>: Securely interfaces with the device camera and gallery for document uploads.</li>
+    </ul>
+
+    <h2>3. FYP Security Architecture Mapping</h2>
+    <p>The following table synthesizes the <strong>Misuse Case Diagram</strong> and proves exactly how the chosen technology stack mitigates the identified <strong>OWASP Mobile Top 10</strong> problem statements.</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>FYP Problem Statement (Identified Threat)</th>
+                <th>Architectural Mitigation Strategy</th>
+                <th>Packages & Technologies Used</th>
+                <th>Protection Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>OWASP M9: Insecure Data Storage / Data Theft</strong><br><em>Threat: Unauthorized extraction of sensitive PII from databases or local device storage.</em></td>
+                <td><strong>Client-Side Encryption Engine & OS Keystore</strong></td>
+                <td><code>encrypt</code><br><code>flutter_secure_storage</code></td>
+                <td><strong>✅ Fully Protected</strong><br>Data is encrypted locally using <strong>AES-256</strong> before transit. Keys are locked in the hardware Keystore/Keychain, making data unreadable even if Firestore is breached.</td>
+            </tr>
+            <tr>
+                <td><strong>OWASP M7: Reverse Engineering / Tampering</strong><br><em>Threat: Attackers decompiling the app or using rooted devices to bypass security logic.</em></td>
+                <td><strong>AOT Compilation, App Check & Root Detection</strong></td>
+                <td><code>firebase_app_check</code><br><em>Custom Root Service</em></td>
+                <td><strong>✅ Fully Protected</strong><br><strong>Play Integrity API</strong> drops requests from tampered apps. The custom <code>root_detection_service.dart</code> strictly kills the app if root binaries or jailbreaks are detected.</td>
+            </tr>
+            <tr>
+                <td><strong>OWASP M3: Broken Access Control / Hijacking</strong><br><em>Threat: Users exploiting the client code to manually elevate their role to 'Host'.</em></td>
+                <td><strong>Server-Side RBAC & Automated Governance</strong></td>
+                <td><code>cloud_functions</code><br><code>google_mlkit_*</code></td>
+                <td><strong>✅ Fully Protected</strong><br>The client app <em>cannot</em> change user roles. <strong>ML Kit</strong> verifies ID documents locally, and a secure server-side <strong>Cloud Function</strong> executes the actual role promotion.</td>
+            </tr>
+            <tr>
+                <td><strong>OWASP M4: Double-Booking Fraud / Race Conditions</strong><br><em>Threat: Multiple users attempting to book the exact same hall simultaneously.</em></td>
+                <td><strong>Atomic Database Transactions & Smart Logic</strong></td>
+                <td><code>cloud_firestore</code><br><code>table_calendar</code></td>
+                <td><strong>✅ Fully Protected</strong><br>Approvals trigger <strong>Firestore Atomic Transactions</strong>. If two users write to the same date block at the exact same millisecond, the transaction aborts automatically.</td>
+            </tr>
+            <tr>
+                <td><strong>OWASP M8: Code Injection / XSS</strong><br><em>Threat: Malicious actors injecting scripts into booking notes or hall descriptions.</em></td>
+                <td><strong>Strict Input Validation Middleware</strong></td>
+                <td><em>Custom Dart Logic</em><br>(<code>input_validation_service.dart</code>)</td>
+                <td><strong>✅ Fully Protected</strong><br>A middleware gateway sanitizes all inputs via strict Regex. It strips HTML tags (stopping XSS) and removes NoSQL operators (e.g., <code>$gt</code>, <code>$where</code>) to stop injection attacks.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="note">
+        <strong>💡 Final Year Project Note:</strong> By isolating privileges using Cloud Functions, implementing AES-256 encryption at rest, and utilizing ML Kit for automated governance, this application moves beyond a standard CRUD app and establishes an enterprise-grade, zero-trust security posture.
+    </div>
+
+</body>
+</html>

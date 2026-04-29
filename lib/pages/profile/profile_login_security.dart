@@ -257,24 +257,87 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
   Future<void> _handleDeleteAccount() async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Account'),
-        content: const Text(
-          'Are you sure you want to delete your account? This action cannot be undone and all your data will be permanently deleted.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _destructiveRed),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      builder: (ctx) {
+        String inputText = '';
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final isConfirmed =
+                inputText.trim() == 'CONFIRM';
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: const Text('Delete Account'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Are you sure you want to delete your account? '
+                    'This action cannot be undone and all your data '
+                    'will be permanently deleted.',
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Type CONFIRM to proceed',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.characters,
+                    onChanged: (value) =>
+                        setDialogState(() => inputText = value),
+                    decoration: InputDecoration(
+                      hintText: 'CONFIRM',
+                      hintStyle: TextStyle(color: Colors.grey.shade400),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: isConfirmed
+                              ? _destructiveRed
+                              : Colors.grey.shade400,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(color: Colors.grey.shade600),
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: isConfirmed
+                        ? _destructiveRed
+                        : Colors.grey.shade300,
+                  ),
+                  onPressed:
+                      isConfirmed ? () => Navigator.of(ctx).pop(true) : null,
+                  child: const Text('Delete'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
 
     if (confirm != true || !mounted) return;
