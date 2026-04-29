@@ -115,26 +115,27 @@ class _ProfileState extends State<Profile> {
       _profileName = firebaseUser.displayName;
     }
 
-    // Load user's current role — unless the nav bar already told us the mode.
+    // Always load role data so _isApprovedHostAccount is accurate.
+    if (_userId != null) {
+      try {
+        final roleData = await _roleService.getUserRole(_userId!);
+        if (mounted) setState(() => _roleData = roleData);
+      } catch (e) {
+        debugPrint('Error loading user role: $e');
+      }
+    }
+
+    // Determine layout mode: trust the nav bar if provided, else use Firestore.
     if (widget.isHostMode != null) {
-      // Trust the nav bar: skip the Firestore round-trip.
       if (mounted) {
         setState(() {
           _currentRole =
               widget.isHostMode! ? UserRole.host : UserRole.user;
         });
       }
-    } else if (_userId != null) {
-      try {
-        final roleData = await _roleService.getUserRole(_userId!);
-        if (mounted) {
-          setState(() {
-            _roleData = roleData;
-            _currentRole = roleData?.role;
-          });
-        }
-      } catch (e) {
-        debugPrint('Error loading user role: $e');
+    } else if (_roleData != null) {
+      if (mounted) {
+        setState(() => _currentRole = _roleData!.role);
       }
     }
 
@@ -866,11 +867,106 @@ class _ProfileState extends State<Profile> {
   }
 
   Widget _buildBecomeHostCard() {
-    if (_currentRole == UserRole.host || _isApprovedHostAccount) {
+    // Host-mode profile never shows this card.
+    if (_currentRole == UserRole.host) {
       return const SizedBox.shrink();
     }
 
     final colorScheme = Theme.of(context).colorScheme;
+
+    // ── Active Host info card (no button — floating pill handles switching) ──
+    if (_isApprovedHostAccount) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: const Color(0xFF34A853).withValues(alpha: 0.35),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF34A853).withValues(alpha: 0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF34A853).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(
+                  Icons.verified_rounded,
+                  color: Color(0xFF34A853),
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          'Active Host',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF34A853)
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Approved',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF34A853),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Your host account is active and verified.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onSurfaceVariant,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // ── Become a Host card (not yet approved) ──
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       decoration: BoxDecoration(
@@ -1115,9 +1211,9 @@ class _ProfileState extends State<Profile> {
                       ),
                     ),
                     // Extra bottom clearance so the logout button scrolls
-                    // fully above the CurvedNavigationBar (65px) on every device.
+                    // fully above the CurvedNavigationBar and floating switcher.
                     SizedBox(
-                      height: MediaQuery.of(context).padding.bottom + 65 + 16,
+                      height: MediaQuery.of(context).padding.bottom + 65 + 56,
                     ),
                   ],
                 ),

@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "1083225002280-9sv8r5p9murnqos6kbjkdhsdcf8gtvb1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.eventbookingapp",
+            "certificate_hash": "8ea36482b1fdef7b9e41644ed039ce77bf53a061"
+          }
+        },
+        {
           "client_id": "1083225002280-614aujp9jchhso7rphmrjk8ija2qece4.apps.googleusercontent.com",
           "client_type": 3
         }
