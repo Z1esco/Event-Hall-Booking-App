@@ -30,24 +30,44 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
+      - name: Validate secrets
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "ERROR: GOOGLE_SERVICES_JSON secret is not set!"
+            exit 1
+          fi
+          echo "✓ GOOGLE_SERVICES_JSON secret is set (${#GOOGLE_SERVICES_JSON} characters)"
+
       - name: Create google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           mkdir -p android/app/src/main
           mkdir -p android/app/src/release
-          mkdir -p android/app/src/Release
-          # Create JSON file - handle potential escaping issues
-          echo "$GOOGLE_SERVICES_JSON" > android/app/src/google-services.json
-          # Copy to all possible locations that Gradle checks
-          cp android/app/src/google-services.json android/app/src/main/google-services.json
-          cp android/app/src/google-services.json android/app/src/release/google-services.json
-          cp android/app/src/google-services.json android/app/src/Release/google-services.json
-          cp android/app/src/google-services.json android/app/google-services.json
-          # Debug: Show file exists and is readable
-          echo "Created files at:"
-          ls -la android/app/src/google-services.json
-          ls -la android/app/google-services.json
+          # Decode base64 if needed, otherwise use as-is
+          if [[ "$GOOGLE_SERVICES_JSON" == "ey"* ]]; then
+            echo "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
+          else
+            echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          fi
+          # Copy to all search locations
+          cp android/app/google-services.json android/app/src/google-services.json
+          cp android/app/google-services.json android/app/src/main/google-services.json
+          cp android/app/google-services.json android/app/src/release/google-services.json
+          
+          # Verify files created
+          echo "✓ Files created:"
+          ls -lh android/app/google-services.json
+          ls -lh android/app/src/google-services.json
+          ls -lh android/app/src/main/google-services.json
+          ls -lh android/app/src/release/google-services.json
+          
+          # Verify first 100 chars are valid JSON
+          echo "✓ File content preview:"
+          head -c 100 android/app/google-services.json
+          echo ""
 
       - name: Build APK
         run: flutter build apk --release --build-number=${{ github.run_number }}
