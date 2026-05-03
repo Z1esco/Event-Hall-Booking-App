@@ -46,28 +46,39 @@ jobs:
         run: |
           mkdir -p android/app/src/main
           mkdir -p android/app/src/release
-          # Decode base64 if needed, otherwise use as-is
-          if [[ "$GOOGLE_SERVICES_JSON" == "ey"* ]]; then
-            echo "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
-          else
-            echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          fi
-          # Copy to all search locations
-          cp android/app/google-services.json android/app/src/google-services.json
-          cp android/app/google-services.json android/app/src/main/google-services.json
-          cp android/app/google-services.json android/app/src/release/google-services.json
-          
-          # Verify files created
-          echo "✓ Files created:"
-          ls -lh android/app/google-services.json
-          ls -lh android/app/src/google-services.json
-          ls -lh android/app/src/main/google-services.json
-          ls -lh android/app/src/release/google-services.json
-          
-          # Verify first 100 chars are valid JSON
-          echo "✓ File content preview:"
-          head -c 100 android/app/google-services.json
-          echo ""
+          python3 - <<'PY'
+import os, sys, json, base64, shutil
+raw = os.environ.get('GOOGLE_SERVICES_JSON')
+if not raw:
+    print('ERROR: GOOGLE_SERVICES_JSON is empty')
+    sys.exit(1)
+def write_file(bs):
+    path = 'android/app/google-services.json'
+    with open(path, 'wb') as f:
+        f.write(bs)
+    shutil.copy(path, 'android/app/src/google-services.json')
+    shutil.copy(path, 'android/app/src/main/google-services.json')
+    shutil.copy(path, 'android/app/src/release/google-services.json')
+try:
+    decoded = base64.b64decode(raw)
+    json.loads(decoded.decode('utf-8'))
+    write_file(decoded)
+    print('Decoded base64 and validated JSON')
+    sys.exit(0)
+except Exception:
+    pass
+try:
+    json.loads(raw)
+    write_file(raw.encode('utf-8'))
+    print('Used raw JSON')
+    sys.exit(0)
+except Exception:
+    print('ERROR: GOOGLE_SERVICES_JSON could not be decoded as base64 or parsed as JSON')
+    sys.exit(1)
+PY
+          echo "Files:"
+          ls -la android/app/google-services.json || true
+          head -c 120 android/app/google-services.json || true
 
       - name: Build APK
         run: flutter build apk --release --build-number=${{ github.run_number }}
