@@ -110,8 +110,7 @@ class _DetailPageState extends State<DetailPage> {
           .collection('BookingRequests')
           .where('userId', isEqualTo: _userId)
           .where('hallId', isEqualTo: widget.hallDocId)
-          .where('status', whereIn: ['pending', 'approved'])
-          .get();
+          .where('status', whereIn: ['pending', 'approved']).get();
       if (mounted) {
         setState(() {
           _hasActiveBooking = qs.docs.isNotEmpty;
@@ -943,13 +942,15 @@ class _DetailPageState extends State<DetailPage> {
                 ),
               ),
               ElevatedButton(
-                onPressed: (_checkingBooking || (_userId != null && _userId == _hostId))
+                onPressed: (_checkingBooking ||
+                        (_userId != null && _userId == _hostId))
                     ? null
                     : () async {
                         if (_userId == null) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                                content: Text('Please log in to request booking.'),
+                                content:
+                                    Text('Please log in to request booking.'),
                                 backgroundColor: Colors.redAccent),
                           );
                           return;
@@ -967,7 +968,8 @@ class _DetailPageState extends State<DetailPage> {
 
                         try {
                           String hallId = widget.hallDocId;
-                          DocumentSnapshot hallDoc = await FirebaseFirestore.instance
+                          DocumentSnapshot hallDoc = await FirebaseFirestore
+                              .instance
                               .collection('HallList')
                               .doc(hallId)
                               .get();
@@ -984,8 +986,8 @@ class _DetailPageState extends State<DetailPage> {
                               hallDoc.data() as Map<String, dynamic>;
                           List<String> bookedDates =
                               List<String>.from(hallData['bookedDates'] ?? []);
-                          List<String> unavailableDates =
-                              List<String>.from(hallData['unavailableDates'] ?? []);
+                          List<String> unavailableDates = List<String>.from(
+                              hallData['unavailableDates'] ?? []);
                           String hostId = hallData['ownerId'] ?? '';
 
                           Navigator.push(
@@ -1029,12 +1031,15 @@ class _DetailPageState extends State<DetailPage> {
                     ? const SizedBox(
                         width: 24,
                         height: 24,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                            color: Colors.white, strokeWidth: 2),
                       )
                     : Text(
                         (_userId != null && _userId == _hostId)
                             ? "Your Listing"
-                            : (_hasActiveBooking ? "Review Booking" : "Request Booking"),
+                            : (_hasActiveBooking
+                                ? "Review Booking"
+                                : "Request Booking"),
                         style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18.0,
@@ -1045,7 +1050,10 @@ class _DetailPageState extends State<DetailPage> {
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: (_loadingHost || _hostId == null || _hostId!.isEmpty || (_userId != null && _userId == _hostId))
+            onPressed: (_loadingHost ||
+                    _hostId == null ||
+                    _hostId!.isEmpty ||
+                    (_userId != null && _userId == _hostId))
                 ? null
                 : _openMessageHost,
             icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
