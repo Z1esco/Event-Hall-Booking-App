@@ -47,7 +47,7 @@ jobs:
           mkdir -p android/app/src/main
           mkdir -p android/app/src/release
           python3 - <<'PY'
-          import os, sys, json, base64, binascii, shutil
+          import os, sys, json, base64, binascii, shutil, ast
           raw = os.environ.get('GOOGLE_SERVICES_JSON')
           if not raw:
             print('ERROR: GOOGLE_SERVICES_JSON is empty')
@@ -78,9 +78,23 @@ jobs:
           stripped = raw.strip()
           if stripped not in candidates:
             candidates.append(stripped)
+          # Support accidental env-style prefix: GOOGLE_SERVICES_JSON=...
+          if stripped.startswith('GOOGLE_SERVICES_JSON='):
+            pref = stripped.split('=', 1)[1].strip()
+            if pref and pref not in candidates:
+              candidates.append(pref)
+          # Support data URL style: data:application/json;base64,...
+          if 'base64,' in stripped:
+            data_part = stripped.split('base64,', 1)[1].strip()
+            if data_part and data_part not in candidates:
+              candidates.append(data_part)
           unquoted = stripped.strip('"').strip("'")
           if unquoted and unquoted not in candidates:
             candidates.append(unquoted)
+          # Support escaped one-line JSON blobs (e.g. {\"a\":1,\"b\":2}).
+          unescaped = stripped.replace('\\n', '\n').replace('\\r', '\r').replace('\\t', '\t').replace('\\"', '"')
+          if unescaped and unescaped not in candidates:
+            candidates.append(unescaped)
 
           # 1) Try direct JSON interpretations first.
           for c in candidates:
@@ -89,6 +103,17 @@ jobs:
               write_file(text)
               print('Used direct JSON/JSON-string secret format')
               sys.exit(0)
+
+          # 1b) Try Python-literal dict form (single quotes) occasionally pasted by mistake.
+          for c in candidates:
+            try:
+              parsed = ast.literal_eval(c)
+              if isinstance(parsed, dict):
+                write_file(json.dumps(parsed, ensure_ascii=False, indent=2) + '\n')
+                print('Used Python-literal dict secret format')
+                sys.exit(0)
+            except Exception:
+              pass
 
           # 2) Try base64 forms (normal/urlsafe, with whitespace removed and padding fixed).
           b64_candidates = []
@@ -118,6 +143,7 @@ jobs:
                 sys.exit(0)
 
           print('ERROR: GOOGLE_SERVICES_JSON is not valid raw JSON, JSON-string, or base64(JSON).')
+          print(f'INFO: secret length={len(raw)} chars')
           print('Hint: set secret to either full google-services.json content or its base64 string.')
           sys.exit(1)
           PY
