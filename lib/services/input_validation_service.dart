@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Service for input validation and sanitization
 /// Prevents XSS, NoSQL injection, and other security vulnerabilities
 class InputValidationService {
@@ -104,7 +106,25 @@ class InputValidationService {
     return nameRegex.hasMatch(name) && name.length >= 2 && name.length <= 100;
   }
 
+  /// Validate alphanumeric text
+  bool isValidAlphanumeric(String text) {
+    if (text.isEmpty) return false;
 
+    final RegExp alphanumericRegex = RegExp(r'^[a-zA-Z0-9\s]+$');
+    return alphanumericRegex.hasMatch(text);
+  }
+
+  /// Validate URL
+  bool isValidUrl(String url) {
+    if (url.isEmpty) return false;
+
+    try {
+      final Uri uri = Uri.parse(url);
+      return uri.hasScheme && uri.scheme == 'https';
+    } catch (e) {
+      return false;
+    }
+  }
 
   /// Sanitize and validate text input
   String sanitizeText(String input, {int maxLength = 500}) {
@@ -116,6 +136,114 @@ class InputValidationService {
     }
 
     return sanitized;
+  }
+
+  /// Validate and sanitize user input for profile updates
+  Map<String, String> sanitizeProfileData(Map<String, String> data) {
+    Map<String, String> sanitized = {};
+
+    data.forEach((key, value) {
+      switch (key) {
+        case 'name':
+        case 'Name':
+          if (isValidName(value)) {
+            sanitized[key] = sanitizeText(value, maxLength: 100);
+          } else {
+            debugPrint('[InputValidation] Invalid name format: $value');
+          }
+          break;
+        case 'email':
+        case 'Email':
+          if (isValidEmail(value)) {
+            sanitized[key] = sanitizeText(value, maxLength: 255);
+          } else {
+            debugPrint('[InputValidation] Invalid email format: $value');
+          }
+          break;
+        case 'phone':
+        case 'phoneNumber':
+          if (isValidPhone(value)) {
+            sanitized[key] = sanitizeText(value, maxLength: 20);
+          } else {
+            debugPrint('[InputValidation] Invalid phone format: $value');
+          }
+          break;
+        default:
+          sanitized[key] = sanitizeText(value);
+      }
+    });
+
+    return sanitized;
+  }
+
+  /// Validate and sanitize booking request data
+  Map<String, dynamic> sanitizeBookingData(Map<String, dynamic> data) {
+    Map<String, dynamic> sanitized = {};
+
+    data.forEach((key, value) {
+      if (value is String) {
+        sanitized[key] = sanitizeText(value);
+      } else if (value is int || value is double || value is bool) {
+        sanitized[key] = value;
+      } else if (value is List) {
+        sanitized[key] = value.map((item) {
+          return item is String ? sanitizeText(item) : item;
+        }).toList();
+      } else {
+        sanitized[key] = value;
+      }
+    });
+
+    return sanitized;
+  }
+
+  /// Check for SQL injection patterns (additional safety)
+  bool containsSqlInjection(String input) {
+    final List<String> sqlKeywords = [
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+      'DELETE',
+      'DROP',
+      'CREATE',
+      'ALTER',
+      'EXEC',
+      'UNION',
+      '--',
+      ';--',
+      '/*',
+      '*/',
+      'xp_',
+      'sp_',
+    ];
+
+    String upperInput = input.toUpperCase();
+
+    for (String keyword in sqlKeywords) {
+      if (upperInput.contains(keyword)) {
+        debugPrint(
+            '[InputValidation] Potential SQL injection detected: $keyword');
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// Validate file name
+  bool isValidFileName(String fileName) {
+    if (fileName.isEmpty) return false;
+
+    // Prevent directory traversal
+    if (fileName.contains('..') ||
+        fileName.contains('/') ||
+        fileName.contains('\\')) {
+      return false;
+    }
+
+    // Only allow alphanumeric, dots, dashes, underscores
+    final RegExp fileNameRegex = RegExp(r'^[a-zA-Z0-9._-]+$');
+    return fileNameRegex.hasMatch(fileName);
   }
 
   /// Sanitize amount/price input
