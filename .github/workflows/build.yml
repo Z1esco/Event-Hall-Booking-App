@@ -47,37 +47,79 @@ jobs:
           mkdir -p android/app/src/main
           mkdir -p android/app/src/release
           python3 - <<'PY'
-          import os, sys, json, base64, shutil
+          import os, sys, json, base64, binascii, shutil
           raw = os.environ.get('GOOGLE_SERVICES_JSON')
           if not raw:
             print('ERROR: GOOGLE_SERVICES_JSON is empty')
             sys.exit(1)
 
-          def write_file(bs):
+          def write_file(text):
             path = 'android/app/google-services.json'
-            with open(path, 'wb') as f:
-              f.write(bs)
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+              f.write(text)
             shutil.copy(path, 'android/app/src/google-services.json')
             shutil.copy(path, 'android/app/src/main/google-services.json')
             shutil.copy(path, 'android/app/src/release/google-services.json')
 
-          try:
-            decoded = base64.b64decode(raw)
-            json.loads(decoded.decode('utf-8'))
-            write_file(decoded)
-            print('Decoded base64 and validated JSON')
-            sys.exit(0)
-          except Exception:
-            pass
+          def try_parse_json_text(text):
+            try:
+              parsed = json.loads(text)
+              if isinstance(parsed, str):
+                # Secret may be a JSON-encoded string containing the JSON document.
+                parsed = json.loads(parsed)
+              if isinstance(parsed, dict):
+                return json.dumps(parsed, ensure_ascii=False, indent=2) + '\n'
+            except Exception:
+              return None
+            return None
 
-          try:
-            json.loads(raw)
-            write_file(raw.encode('utf-8'))
-            print('Used raw JSON')
-            sys.exit(0)
-          except Exception:
-            print('ERROR: GOOGLE_SERVICES_JSON could not be decoded as base64 or parsed as JSON')
-            sys.exit(1)
+          candidates = []
+          candidates.append(raw)
+          stripped = raw.strip()
+          if stripped not in candidates:
+            candidates.append(stripped)
+          unquoted = stripped.strip('"').strip("'")
+          if unquoted and unquoted not in candidates:
+            candidates.append(unquoted)
+
+          # 1) Try direct JSON interpretations first.
+          for c in candidates:
+            text = try_parse_json_text(c)
+            if text is not None:
+              write_file(text)
+              print('Used direct JSON/JSON-string secret format')
+              sys.exit(0)
+
+          # 2) Try base64 forms (normal/urlsafe, with whitespace removed and padding fixed).
+          b64_candidates = []
+          for c in candidates:
+            compact = ''.join(c.split())
+            b64_candidates.extend([c, compact])
+
+          seen = set()
+          for c in b64_candidates:
+            if not c or c in seen:
+              continue
+            seen.add(c)
+            padded = c + ('=' * (-len(c) % 4))
+            for decoder in (base64.b64decode, base64.urlsafe_b64decode):
+              try:
+                decoded_bytes = decoder(padded)
+              except (binascii.Error, ValueError):
+                continue
+              try:
+                decoded_text = decoded_bytes.decode('utf-8')
+              except UnicodeDecodeError:
+                continue
+              text = try_parse_json_text(decoded_text)
+              if text is not None:
+                write_file(text)
+                print('Decoded base64 secret and validated JSON')
+                sys.exit(0)
+
+          print('ERROR: GOOGLE_SERVICES_JSON is not valid raw JSON, JSON-string, or base64(JSON).')
+          print('Hint: set secret to either full google-services.json content or its base64 string.')
+          sys.exit(1)
           PY
           echo "Files:"
           ls -la android/app/google-services.json || true
