@@ -39,7 +39,10 @@ class PublicUserProfilePage extends StatelessWidget {
     return Scaffold(
       backgroundColor: colorScheme.surface,
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .doc(userId)
+            .snapshots(),
         builder: (context, userSnap) {
           final userData = userSnap.data?.data() ?? const <String, dynamic>{};
           final profileName = _firstNonEmpty(
@@ -74,8 +77,8 @@ class PublicUserProfilePage extends StatelessWidget {
                       children: [
                         CircleAvatar(
                           radius: 30,
-                          backgroundColor:
-                              colorScheme.primaryContainer.withValues(alpha: 0.85),
+                          backgroundColor: colorScheme.primaryContainer
+                              .withValues(alpha: 0.85),
                           backgroundImage: profileImage.isNotEmpty
                               ? NetworkImage(profileImage)
                               : null,
@@ -201,20 +204,23 @@ class PublicUserProfilePage extends StatelessWidget {
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                             child: Text(
                               'No active hall listings yet.',
-                              style: TextStyle(color: colorScheme.onSurfaceVariant),
+                              style: TextStyle(
+                                  color: colorScheme.onSurfaceVariant),
                             ),
                           ),
                         ...halls.map((doc) {
                           final m = doc.data();
-                          final hallName =
-                              _firstNonEmpty(m, ['name', 'Name'], fallback: 'Hall');
-                          final location = _firstNonEmpty(m, ['location', 'Location']);
+                          final hallName = _firstNonEmpty(m, ['name', 'Name'],
+                              fallback: 'Hall');
+                          final location =
+                              _firstNonEmpty(m, ['location', 'Location']);
                           final price = _firstNonEmpty(
                             m,
                             ['price', 'Price', 'pricePerDay'],
                             fallback: '0',
                           );
-                          final detail = _firstNonEmpty(m, ['detail', 'Detail']);
+                          final detail =
+                              _firstNonEmpty(m, ['detail', 'Detail']);
                           final image = _firstNonEmpty(
                             m,
                             ['image', 'Image'],
@@ -258,25 +264,30 @@ class PublicUserProfilePage extends StatelessWidget {
                                                 width: 84,
                                                 height: 84,
                                                 fit: BoxFit.cover,
-                                                errorBuilder:
-                                                    (_, __, ___) => Container(
+                                                errorBuilder: (_, __, ___) =>
+                                                    Container(
                                                   width: 84,
                                                   height: 84,
-                                                  color: colorScheme.surfaceContainerHigh,
-                                                  child: const Icon(Icons.image_not_supported_outlined),
+                                                  color: colorScheme
+                                                      .surfaceContainerHigh,
+                                                  child: const Icon(Icons
+                                                      .image_not_supported_outlined),
                                                 ),
                                               )
                                             : Container(
                                                 width: 84,
                                                 height: 84,
-                                                color: colorScheme.surfaceContainerHigh,
-                                                child: const Icon(Icons.home_work_outlined),
+                                                color: colorScheme
+                                                    .surfaceContainerHigh,
+                                                child: const Icon(
+                                                    Icons.home_work_outlined),
                                               ),
                                       ),
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               hallName,
@@ -294,7 +305,8 @@ class PublicUserProfilePage extends StatelessWidget {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                color: colorScheme.onSurfaceVariant,
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
                                                 fontSize: 13,
                                               ),
                                             ),

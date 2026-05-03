@@ -196,7 +196,8 @@ class _MyRequestsState extends State<MyRequests>
                   ],
                 ),
                 Divider(height: 20, color: colorScheme.outlineVariant),
-                _buildInfoRow(Icons.event, 'Date', request.requestedDateDisplay),
+                _buildInfoRow(
+                    Icons.event, 'Date', request.requestedDateDisplay),
                 _buildInfoRow(
                     Icons.people, 'Guests', '${request.numberOfGuests}'),
                 _buildInfoRow(Icons.attach_money, 'Amount',

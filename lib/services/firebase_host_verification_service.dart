@@ -33,8 +33,8 @@ class FirebaseHostVerificationService {
     };
 
     try {
-      final callable = FirebaseFunctions.instance
-          .httpsCallable('finalizeHostVerification');
+      final callable =
+          FirebaseFunctions.instance.httpsCallable('finalizeHostVerification');
       final result = await callable.call(payload);
       _ensurePassedFromCallableData(result.data);
     } on FirebaseFunctionsException catch (e) {
@@ -68,4 +68,3 @@ class FirebaseHostVerificationService {
     }
   }
 }
-

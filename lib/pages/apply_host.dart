@@ -146,8 +146,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     _userId = firebaseUser?.uid ?? await SharedpreferenceHelper().getUserId();
     _userName = firebaseUser?.displayName ??
         await SharedpreferenceHelper().getUserName();
-    _userEmail = firebaseUser?.email ??
-        await SharedpreferenceHelper().getUserEmail();
+    _userEmail =
+        firebaseUser?.email ?? await SharedpreferenceHelper().getUserEmail();
     if (mounted) setState(() {});
   }
 
@@ -542,11 +542,11 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final bool sensitivePrefix = namePrefix.contains('license') ||
-      namePrefix.contains('identification') ||
-      namePrefix.contains('selfie');
+        namePrefix.contains('identification') ||
+        namePrefix.contains('selfie');
     final objectName = sensitivePrefix
-      ? EncryptionService().hash('$_userId:$namePrefix:$timestamp')
-      : '${namePrefix}_$timestamp';
+        ? EncryptionService().hash('$_userId:$namePrefix:$timestamp')
+        : '${namePrefix}_$timestamp';
     final path = 'host_applications/$_userId/$objectName$safeExt';
     debugPrint('[StorageUpload] uid=$_userId path=$path');
     final ref = FirebaseStorage.instance.ref(path);
@@ -564,13 +564,15 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
       if (isPermissionDenied) {
         final uid = firebaseUser.uid;
-        debugPrint('[StorageUpload] PERMISSION DENIED uid=$uid path=$path error=$msg');
+        debugPrint(
+            '[StorageUpload] PERMISSION DENIED uid=$uid path=$path error=$msg');
         throw Exception(
           "Can't upload files to Firebase Storage (auth uid: $uid). Path: `$path`. $msg\n\nUpdate Storage rules so `host_applications/**` allows `request.auth != null`.",
         );
       }
 
-      debugPrint('[StorageUpload] upload failed uid=$_userId path=$path error=$msg');
+      debugPrint(
+          '[StorageUpload] upload failed uid=$_userId path=$path error=$msg');
       throw Exception('Storage upload failed: $msg');
     }
   }
@@ -588,7 +590,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     if (firebaseUser == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please sign in again to submit your host application.'),
+          content:
+              Text('Please sign in again to submit your host application.'),
           backgroundColor: Colors.red,
         ));
       }
@@ -644,8 +647,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
     // Temporary safety toggle: set to true to re-enable phone verification.
     if (kRequirePhoneVerificationForHostApply &&
-        (currentUser.phoneNumber == null ||
-            currentUser.phoneNumber!.isEmpty)) {
+        (currentUser.phoneNumber == null || currentUser.phoneNumber!.isEmpty)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text(
@@ -734,16 +736,18 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
           await _uploadBytes(_businessLicensePdf!, 'biz_license', '.pdf');
       String? idPhotoUrl;
       if (_idCardImages.isNotEmpty) {
-        idPhotoUrl =
-            await _uploadBytes(_idCardImages.first, 'identification_photo', '.jpg');
+        idPhotoUrl = await _uploadBytes(
+            _idCardImages.first, 'identification_photo', '.jpg');
       }
       String? idPdfUrl;
       if (_idCardPdf != null) {
-        idPdfUrl = await _uploadBytes(_idCardPdf!, 'identification_pdf', '.pdf');
+        idPdfUrl =
+            await _uploadBytes(_idCardPdf!, 'identification_pdf', '.pdf');
       }
       String? selfieUrl;
       if (_selfieImage != null) {
-        selfieUrl = await _uploadBytes(_selfieImage!, 'selfie_verification', '.jpg');
+        selfieUrl =
+            await _uploadBytes(_selfieImage!, 'selfie_verification', '.jpg');
       }
 
       final documents = [
@@ -799,9 +803,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         })(),
         businessName: _businessName.text.trim(),
         businessType: _businessType.text.trim(),
-        businessRegistration: _businessReg.text.trim().isEmpty
-            ? null
-            : _businessReg.text.trim(),
+        businessRegistration:
+            _businessReg.text.trim().isEmpty ? null : _businessReg.text.trim(),
         address: _address.text.trim(),
         city: _city.text.trim(),
         description: _businessDescription.text.trim(),
@@ -827,7 +830,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
             postSubmitNotice ??
                 'Application submitted and auto-approved successfully.',
           ),
-          backgroundColor: postSubmitNotice == null ? Colors.green : Colors.orange,
+          backgroundColor:
+              postSubmitNotice == null ? Colors.green : Colors.orange,
         ));
         Navigator.pop(context);
       }
@@ -860,7 +864,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     if (_userId == null) {
       return Scaffold(
         backgroundColor: colorScheme.surface,
-        body: Center(child: CircularProgressIndicator(color: colorScheme.primary)),
+        body: Center(
+            child: CircularProgressIndicator(color: colorScheme.primary)),
       );
     }
 
@@ -899,7 +904,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Step ${_step + 1} of ${_lastStep + 1}',
-                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  style: TextStyle(
+                      fontSize: 12, color: colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -1182,8 +1188,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
                     top: 2,
                     right: 2,
                     child: InkWell(
-                      onTap: () =>
-                          setState(() => _hallPhotos.removeAt(i)),
+                      onTap: () => setState(() => _hallPhotos.removeAt(i)),
                       child: Container(
                         padding: const EdgeInsets.all(2),
                         decoration: const BoxDecoration(
@@ -1310,7 +1315,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       children: [
         Text(
           'Business license: PDF (max 5 MB). ID and selfie: clear photos (JPG/PNG) for on-device checks and Firebase verification.',
-          style: TextStyle(color: Colors.grey.shade800, fontSize: 15, height: 1.35),
+          style: TextStyle(
+              color: Colors.grey.shade800, fontSize: 15, height: 1.35),
         ),
         const SizedBox(height: 16),
         _pdfTile(

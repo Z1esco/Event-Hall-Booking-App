@@ -74,7 +74,8 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
             Expanded(
               child: _hostId == null
                   ? Center(
-                      child: CircularProgressIndicator(color: colorScheme.primary),
+                      child:
+                          CircularProgressIndicator(color: colorScheme.primary),
                     )
                   : TabBarView(
                       controller: _tabController,

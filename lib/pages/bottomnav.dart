@@ -1,6 +1,6 @@
 import 'package:curved_navigation_bar/curved_navigation_bar.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:eventbookingapp/pages/booking.dart';
+import 'package:eventbookingapp/pages/my_requests.dart';
 import 'package:eventbookingapp/pages/home.dart';
 import 'package:eventbookingapp/pages/messages_inbox_page.dart';
 import 'package:eventbookingapp/pages/profile.dart';
@@ -20,7 +20,7 @@ class _BottomNavState extends State<BottomNav> {
   final RoleService _roleService = RoleService();
   late List<Widget> pages;
   late Home home;
-  late Booking booking;
+  late MyRequests booking;
   late MessagesInboxPage messages;
   late Profile profile;
   int currentTabIndex = 0;
@@ -29,7 +29,7 @@ class _BottomNavState extends State<BottomNav> {
   @override
   void initState() {
     home = const Home();
-    booking = const Booking();
+    booking = const MyRequests();
     messages = const MessagesInboxPage();
     profile = Profile(key: UniqueKey(), isHostMode: false);
     pages = [home, booking, messages, profile];
@@ -41,7 +41,7 @@ class _BottomNavState extends State<BottomNav> {
     if (!mounted) return;
     setState(() {
       home = const Home();
-      booking = const Booking();
+      booking = const MyRequests();
       messages = const MessagesInboxPage();
       profile = Profile(key: UniqueKey(), isHostMode: false);
       pages = [home, booking, messages, profile];
@@ -78,13 +78,15 @@ class _BottomNavState extends State<BottomNav> {
     }
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('users').doc(uid).snapshots(),
+      stream:
+          FirebaseFirestore.instance.collection('users').doc(uid).snapshots(),
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? const <String, dynamic>{};
         final isHost = data['isHost'] == true;
         final hostStatus = (data['hostStatus'] ?? '').toString();
         final role = (data['role'] ?? 'user').toString();
-        final canSwitchToHost = isHost && hostStatus == 'approved' && role != 'host';
+        final canSwitchToHost =
+            isHost && hostStatus == 'approved' && role != 'host';
 
         if (!canSwitchToHost) {
           return const SizedBox.shrink();
@@ -114,7 +116,8 @@ class _BottomNavState extends State<BottomNav> {
                 borderRadius: BorderRadius.circular(999),
                 onTap: _isSwitchingRole ? null : () => _switchToHost(uid),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -124,11 +127,13 @@ class _BottomNavState extends State<BottomNav> {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(Colors.white),
                           ),
                         )
                       else
-                        const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 18),
+                        const Icon(Icons.swap_horiz_rounded,
+                            color: Colors.white, size: 18),
                       const SizedBox(width: 8),
                       const Text(
                         'Switch to Host',

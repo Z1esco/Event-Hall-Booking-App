@@ -23,6 +23,65 @@ class AuthMethods {
   final GoogleSignIn _googleSignIn = GoogleSignIn();
   final InputValidationService _validator = InputValidationService();
 
+  // ════════════════════════════════════════════════════════════════════════════
+  // Provider helpers
+  // ════════════════════════════════════════════════════════════════════════════
+
+  /// Returns true if the current user signed in with Google but has no
+  /// email/password provider linked (i.e. they cannot log in via the
+  /// email+password form).
+  bool isGoogleOnlyAccount() {
+    final User? user = auth.currentUser;
+    if (user == null) return false;
+    final providerIds = user.providerData.map((p) => p.providerId).toSet();
+    return providerIds.contains('google.com') &&
+        !providerIds.contains('password');
+  }
+
+  /// Returns true if the current user has the email/password provider linked.
+  bool hasPasswordProvider() {
+    final User? user = auth.currentUser;
+    if (user == null) return false;
+    return user.providerData.any((p) => p.providerId == 'password');
+  }
+
+  /// Link an email/password credential to the current Google-only user
+  /// so they can also log in via the email+password form.
+  ///
+  /// Returns null on success, or an error message string on failure.
+  Future<String?> linkPasswordToAccount(String password) async {
+    try {
+      final User? user = auth.currentUser;
+      if (user == null) return 'No user signed in.';
+      if (user.email == null || user.email!.isEmpty) {
+        return 'No email associated with this account.';
+      }
+
+      // Check if password provider is already linked
+      if (user.providerData.any((p) => p.providerId == 'password')) {
+        return 'Password login is already set up for this account.';
+      }
+
+      final credential = EmailAuthProvider.credential(
+        email: user.email!,
+        password: password,
+      );
+      await user.linkWithCredential(credential);
+      return null; // success
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'provider-already-linked') {
+        return 'Password login is already linked to this account.';
+      } else if (e.code == 'weak-password') {
+        return 'The password is too weak. Please choose a stronger one.';
+      } else if (e.code == 'requires-recent-login') {
+        return 'For security, please sign out and sign back in with Google, then try again.';
+      }
+      return e.message ?? 'Failed to set password.';
+    } catch (e) {
+      return 'An unexpected error occurred: $e';
+    }
+  }
+
   String _normalizePhoneForLookup(String phone) {
     return phone.trim().replaceAll(RegExp(r'[^+0-9]'), '');
   }
@@ -299,10 +358,14 @@ class AuthMethods {
         await syncVerificationStatusToFirestore();
 
         try {
-          final doc = await FirebaseFirestore.instance.collection('users').doc(uidToSave).get();
+          final doc = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(uidToSave)
+              .get();
           final data = doc.data();
           if (data != null && data['Phone'] != null) {
-            final String decryptedPhone = EncryptionService().decrypt(data['Phone'] as String);
+            final String decryptedPhone =
+                EncryptionService().decrypt(data['Phone'] as String);
             await SharedpreferenceHelper().savePhoneNumber(decryptedPhone);
           }
         } catch (_) {}
@@ -370,7 +433,7 @@ class AuthMethods {
 
         final query = await FirebaseFirestore.instance
             .collection('users')
-          .where('PhoneHash', isEqualTo: phoneHash)
+            .where('PhoneHash', isEqualTo: phoneHash)
             .limit(1)
             .get();
 
@@ -379,7 +442,7 @@ class AuthMethods {
         if (query.docs.isEmpty) {
           fallbackQuery = await FirebaseFirestore.instance
               .collection('users')
-            .where('Phone', isEqualTo: cleaned)
+              .where('Phone', isEqualTo: cleaned)
               .limit(1)
               .get();
         } else {
@@ -464,10 +527,14 @@ class AuthMethods {
         await syncVerificationStatusToFirestore();
 
         try {
-          final doc = await FirebaseFirestore.instance.collection('users').doc(uidToSave).get();
+          final doc = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(uidToSave)
+              .get();
           final data = doc.data();
           if (data != null && data['Phone'] != null) {
-            final String decryptedPhone = EncryptionService().decrypt(data['Phone'] as String);
+            final String decryptedPhone =
+                EncryptionService().decrypt(data['Phone'] as String);
             await SharedpreferenceHelper().savePhoneNumber(decryptedPhone);
           }
         } catch (_) {}
@@ -475,8 +542,8 @@ class AuthMethods {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
               backgroundColor: Colors.green,
-              content: Text("Login Successful!",
-                  style: TextStyle(fontSize: 20.0))));
+              content:
+                  Text("Login Successful!", style: TextStyle(fontSize: 20.0))));
           Navigator.pushReplacement(context,
               MaterialPageRoute(builder: (context) => const BottomNav()));
         }
@@ -486,9 +553,12 @@ class AuthMethods {
       if (e.code == 'user-disabled') {
         message = 'This account has been disabled. Please contact support.';
       } else {
-        // Generic message for user-not-found, wrong-password, invalid-email
-        // to avoid revealing whether an account exists.
-        message = 'Incorrect username or password. Please try again.';
+        // Check if this email belongs to a Google-only account.
+        // fetchSignInMethodsForEmail is deprecated on newer SDKs,
+        // so we give a general hint when password auth fails.
+        message = 'Incorrect credentials. If you signed up with Google, '
+            'please use the Google sign-in button or set a password '
+            'from your profile settings first.';
       }
 
       if (context.mounted) {
@@ -529,11 +599,8 @@ class AuthMethods {
       final db = FirebaseFirestore.instance;
 
       // 1. Delete user's Booking subcollection
-      final bookingSubs = await db
-          .collection('users')
-          .doc(uid)
-          .collection('Booking')
-          .get();
+      final bookingSubs =
+          await db.collection('users').doc(uid).collection('Booking').get();
       for (final doc in bookingSubs.docs) {
         await doc.reference.delete();
       }
@@ -692,8 +759,7 @@ class AuthMethods {
   }
 
   /// Link a phone credential to the current user account
-  Future<bool> linkPhoneCredential(
-      String verificationId, String smsCode,
+  Future<bool> linkPhoneCredential(String verificationId, String smsCode,
       {String? phoneNumber}) async {
     try {
       PhoneAuthCredential credential = PhoneAuthProvider.credential(
@@ -710,7 +776,10 @@ class AuthMethods {
         );
         if (phoneToSave.isNotEmpty) {
           await SharedpreferenceHelper().savePhoneNumber(phoneToSave);
-          await FirebaseFirestore.instance.collection('users').doc(user.uid).set(
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .set(
             {
               'Phone': EncryptionService().encrypt(phoneToSave),
               'PhoneHash': _phoneLookupHash(phoneToSave),
@@ -727,5 +796,4 @@ class AuthMethods {
       return false;
     }
   }
-
 }

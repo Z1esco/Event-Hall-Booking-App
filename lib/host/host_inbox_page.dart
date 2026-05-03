@@ -210,10 +210,8 @@ class _HostInboxPageState extends State<HostInboxPage> {
                     itemBuilder: (context, index) {
                       final c = filtered[index];
                       final guestId = c.guestId.isNotEmpty
-                        ? c.guestId
-                        : (c.id.contains('__')
-                          ? c.id.split('__').first
-                          : '');
+                          ? c.guestId
+                          : (c.id.contains('__') ? c.id.split('__').first : '');
                       final time = c.lastMessageAt != null
                           ? DateFormat.MMMd()
                               .add_jm()
@@ -334,16 +332,19 @@ class _ConversationAvatar extends StatelessWidget {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: userId.isEmpty
           ? null
-          : FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+          : FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .snapshots(),
       builder: (context, snapshot) {
         final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
-        final fallback = displayName.isNotEmpty
-            ? displayName[0].toUpperCase()
-            : 'G';
+        final fallback =
+            displayName.isNotEmpty ? displayName[0].toUpperCase() : 'G';
 
         return CircleAvatar(
           backgroundColor: AppColors.surfaceMuted,
-          backgroundImage: remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
+          backgroundImage:
+              remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
           child: remoteImage.isNotEmpty
               ? null
               : Text(

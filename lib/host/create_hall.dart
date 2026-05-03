@@ -16,7 +16,8 @@ class CreateHall extends StatefulWidget {
   final String? existingHallId;
   final Map<String, dynamic>? existingHallData;
 
-  const CreateHall({Key? key, this.existingHallId, this.existingHallData}) : super(key: key);
+  const CreateHall({Key? key, this.existingHallId, this.existingHallData})
+      : super(key: key);
 
   @override
   State<CreateHall> createState() => _CreateHallState();
@@ -29,7 +30,8 @@ class _CreateHallState extends State<CreateHall> {
   // Controllers
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
-  final TextEditingController _customAmenityController = TextEditingController();
+  final TextEditingController _customAmenityController =
+      TextEditingController();
   final TextEditingController _detailController = TextEditingController();
 
   // Data
@@ -71,7 +73,8 @@ class _CreateHallState extends State<CreateHall> {
   @override
   void initState() {
     super.initState();
-    _isEditing = widget.existingHallId != null && widget.existingHallData != null;
+    _isEditing =
+        widget.existingHallId != null && widget.existingHallData != null;
     if (_isEditing) {
       _loadExistingData();
     }
@@ -84,8 +87,15 @@ class _CreateHallState extends State<CreateHall> {
     _locationController.text = data['location'] ?? '';
     _detailController.text = data['detail'] ?? '';
 
-    _pricePerDay = double.tryParse((data['pricePerDay'] ?? data['price'] ?? '1500').toString().replaceAll(RegExp(r'[^0-9.]'), '')) ?? 1500.0;
-    _capacity = double.tryParse((data['capacity'] ?? '300').toString().replaceAll(RegExp(r'[^0-9.]'), '')) ?? 300.0;
+    _pricePerDay = double.tryParse(
+            (data['pricePerDay'] ?? data['price'] ?? '1500')
+                .toString()
+                .replaceAll(RegExp(r'[^0-9.]'), '')) ??
+        1500.0;
+    _capacity = double.tryParse((data['capacity'] ?? '300')
+            .toString()
+            .replaceAll(RegExp(r'[^0-9.]'), '')) ??
+        300.0;
 
     if (data['category'] != null && _categories.contains(data['category'])) {
       _selectedCategory = data['category'];
@@ -140,7 +150,8 @@ class _CreateHallState extends State<CreateHall> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Selected images are too large. Max size is 5MB each.'),
+            content:
+                Text('Selected images are too large. Max size is 5MB each.'),
             backgroundColor: Colors.red,
           ),
         );
@@ -251,7 +262,8 @@ class _CreateHallState extends State<CreateHall> {
             Expanded(
               child: _hostId == null
                   ? Center(
-                      child: CircularProgressIndicator(color: colorScheme.primary),
+                      child:
+                          CircularProgressIndicator(color: colorScheme.primary),
                     )
                   : SingleChildScrollView(
                       padding: const EdgeInsets.all(20),
@@ -360,7 +372,8 @@ class _CreateHallState extends State<CreateHall> {
                     decoration: BoxDecoration(
                       color: Colors.grey.shade100,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.grey.shade300, width: 1.6),
+                      border:
+                          Border.all(color: Colors.grey.shade300, width: 1.6),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -370,7 +383,8 @@ class _CreateHallState extends State<CreateHall> {
                         const SizedBox(height: 6),
                         Text(
                           'Add photos',
-                          style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+                          style: TextStyle(
+                              color: Colors.grey.shade700, fontSize: 12),
                         ),
                       ],
                     ),
@@ -380,8 +394,10 @@ class _CreateHallState extends State<CreateHall> {
 
               final isExisting = index < _existingImageUrls.length;
               final imageWidget = isExisting
-                  ? Image.network(_existingImageUrls[index], width: 120, height: 130, fit: BoxFit.cover)
-                  : Image.file(_hallImages[index - _existingImageUrls.length], width: 120, height: 130, fit: BoxFit.cover);
+                  ? Image.network(_existingImageUrls[index],
+                      width: 120, height: 130, fit: BoxFit.cover)
+                  : Image.file(_hallImages[index - _existingImageUrls.length],
+                      width: 120, height: 130, fit: BoxFit.cover);
 
               return Stack(
                 children: [
@@ -409,7 +425,8 @@ class _CreateHallState extends State<CreateHall> {
                           color: Colors.black.withValues(alpha: 0.55),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.close, color: Colors.white, size: 16),
+                        child: const Icon(Icons.close,
+                            color: Colors.white, size: 16),
                       ),
                     ),
                   ),
@@ -542,7 +559,8 @@ class _CreateHallState extends State<CreateHall> {
               top: 10,
               right: 10,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.65),
                   borderRadius: BorderRadius.circular(999),
@@ -553,10 +571,12 @@ class _CreateHallState extends State<CreateHall> {
                     SizedBox(
                       width: 14,
                       height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
                     ),
                     SizedBox(width: 8),
-                    Text('Finding place...', style: TextStyle(color: Colors.white, fontSize: 12)),
+                    Text('Finding place...',
+                        style: TextStyle(color: Colors.white, fontSize: 12)),
                   ],
                 ),
               ),
@@ -692,9 +712,12 @@ class _CreateHallState extends State<CreateHall> {
 
       // Issue 12: Sanitize inputs before storing
       final validator = InputValidationService();
-      String sanitizedName = validator.sanitizeText(_nameController.text, maxLength: 200);
-      String sanitizedLocation = validator.sanitizeText(_locationController.text, maxLength: 200);
-      String sanitizedDetail = validator.sanitizeText(_detailController.text, maxLength: 2000);
+      String sanitizedName =
+          validator.sanitizeText(_nameController.text, maxLength: 200);
+      String sanitizedLocation =
+          validator.sanitizeText(_locationController.text, maxLength: 200);
+      String sanitizedDetail =
+          validator.sanitizeText(_detailController.text, maxLength: 2000);
       final selectedAmenities = _selectedAmenities
           .map((a) => validator.sanitizeText(a, maxLength: 40))
           .where((a) => a.isNotEmpty)
@@ -727,13 +750,16 @@ class _CreateHallState extends State<CreateHall> {
         'Images': imageUrls,
         'amenities': selectedAmenities,
         if (_selectedLocation != null) 'latitude': _selectedLocation!.latitude,
-        if (_selectedLocation != null) 'longitude': _selectedLocation!.longitude,
+        if (_selectedLocation != null)
+          'longitude': _selectedLocation!.longitude,
         'bookedDates': [],
         'unavailableDates': [],
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
-        'SearchKey': sanitizedName.isNotEmpty ? sanitizedName.substring(0, 1).toUpperCase() : '',
+        'SearchKey': sanitizedName.isNotEmpty
+            ? sanitizedName.substring(0, 1).toUpperCase()
+            : '',
         'UpdatedName': sanitizedName.toUpperCase(),
         'ListingDate': DateFormat('yyyy-MM-dd').format(DateTime.now()),
       };
@@ -746,8 +772,11 @@ class _CreateHallState extends State<CreateHall> {
         hallData.remove('bookedDates');
         hallData.remove('unavailableDates');
         hallData.remove('isActive');
-        
-        await FirebaseFirestore.instance.collection('HallList').doc(widget.existingHallId).update(hallData);
+
+        await FirebaseFirestore.instance
+            .collection('HallList')
+            .doc(widget.existingHallId)
+            .update(hallData);
       } else {
         await FirebaseFirestore.instance.collection('HallList').add(hallData);
       }
@@ -755,7 +784,9 @@ class _CreateHallState extends State<CreateHall> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(_isEditing ? 'Hall updated successfully!' : 'Hall created successfully!'),
+              content: Text(_isEditing
+                  ? 'Hall updated successfully!'
+                  : 'Hall created successfully!'),
               backgroundColor: Colors.green),
         );
         Navigator.pop(context);

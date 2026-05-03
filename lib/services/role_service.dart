@@ -35,7 +35,6 @@ class RoleService {
     return roleData?.role == UserRole.host;
   }
 
-
   /// Assign host role to user via the `promoteToHost` Cloud Function.
   ///
   /// The function verifies automatedVerification.status == 'passed' and
@@ -56,8 +55,8 @@ class RoleService {
           FirebaseFunctions.instance.httpsCallable('promoteToHost');
       dynamic result;
       try {
-        result =
-            await callable.call(<String, dynamic>{'applicationId': applicationId});
+        result = await callable
+            .call(<String, dynamic>{'applicationId': applicationId});
       } on FirebaseFunctionsException catch (e) {
         if (e.code != 'unauthenticated') rethrow;
 
@@ -65,8 +64,8 @@ class RoleService {
         final refreshedUser = FirebaseAuth.instance.currentUser;
         if (refreshedUser == null) rethrow;
         await refreshedUser.getIdToken(true);
-        result =
-            await callable.call(<String, dynamic>{'applicationId': applicationId});
+        result = await callable
+            .call(<String, dynamic>{'applicationId': applicationId});
       }
 
       final data = result.data;
@@ -75,10 +74,10 @@ class RoleService {
           'Server refused host promotion. Ensure verification passed.',
         );
       }
-      
+
       // Force refresh the token to retrieve the new 'isHost' custom claim
       await authUser.getIdToken(true);
-      
+
       debugPrint(
         '[RoleService] Host role assigned via Cloud Function for $userId',
       );
@@ -213,11 +212,11 @@ class RoleService {
           roleData.hostStatus != 'approved') {
         throw Exception('User is not approved as a host');
       }
-      
+
       await _firestore.collection('users').doc(userId).update({
         'role': UserRole.host.name,
       });
-      
+
       debugPrint('[RoleService] Switched to host mode for $userId');
     } catch (e) {
       debugPrint('[RoleService] Error switching to host: $e');
@@ -231,7 +230,7 @@ class RoleService {
       await _firestore.collection('users').doc(userId).update({
         'role': UserRole.user.name,
       });
-      
+
       debugPrint('[RoleService] Switched to user mode for $userId');
     } catch (e) {
       debugPrint('[RoleService] Error switching to user: $e');

@@ -104,7 +104,8 @@ class _HostBottomNavState extends State<HostBottomNav> {
                       ),
                     )
                   else
-                    const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 18),
+                    const Icon(Icons.swap_horiz_rounded,
+                        color: Colors.white, size: 18),
                   const SizedBox(width: 8),
                   const Text(
                     'Switch to User',
@@ -146,7 +147,8 @@ class _HostBottomNavState extends State<HostBottomNav> {
           Icon(Icons.trending_up_rounded, color: Colors.white, size: 30),
           Icon(Icons.home_work_outlined, color: Colors.white, size: 30),
           Icon(Icons.request_page_outlined, color: Colors.white, size: 30),
-          Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 30),
+          Icon(Icons.chat_bubble_outline_rounded,
+              color: Colors.white, size: 30),
           Icon(Icons.calendar_today_rounded, color: Colors.white, size: 30),
           Icon(Icons.person_outline, color: Colors.white, size: 30),
         ],

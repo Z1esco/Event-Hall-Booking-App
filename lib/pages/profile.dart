@@ -129,8 +129,7 @@ class _ProfileState extends State<Profile> {
     if (widget.isHostMode != null) {
       if (mounted) {
         setState(() {
-          _currentRole =
-              widget.isHostMode! ? UserRole.host : UserRole.user;
+          _currentRole = widget.isHostMode! ? UserRole.host : UserRole.user;
         });
       }
     } else if (_roleData != null) {
@@ -144,16 +143,16 @@ class _ProfileState extends State<Profile> {
 
   Future<void> _switchToHost() async {
     if (_userId == null) return;
-    
+
     setState(() => _isSwitching = true);
     try {
       await _roleService.switchToHostRole(_userId!);
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Switched to host mode. Reloading...')),
         );
-        
+
         // Show the branded switch animation before reloading the app shell.
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
@@ -175,16 +174,16 @@ class _ProfileState extends State<Profile> {
 
   Future<void> _switchToUser() async {
     if (_userId == null) return;
-    
+
     setState(() => _isSwitching = true);
     try {
       await _roleService.switchToUserRole(_userId!);
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Switched to user mode. Reloading...')),
         );
-        
+
         // Show the branded switch animation before reloading the app shell.
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
@@ -293,8 +292,8 @@ class _ProfileState extends State<Profile> {
                 ),
                 const SizedBox(height: 16),
                 ListTile(
-                  leading: const Icon(Icons.photo_library,
-                      color: AppColors.primary),
+                  leading:
+                      const Icon(Icons.photo_library, color: AppColors.primary),
                   title: const Text('Choose from Gallery'),
                   onTap: () {
                     _pickImage(ImageSource.gallery);
@@ -421,7 +420,8 @@ class _ProfileState extends State<Profile> {
                             Icons.shield_outlined,
                             () async {
                               Navigator.pop(sheetContext);
-                              await _pushSubpage(const ProfileLoginSecurityPage());
+                              await _pushSubpage(
+                                  const ProfileLoginSecurityPage());
                             },
                           ),
                           const ProfileListDivider(),
@@ -439,7 +439,8 @@ class _ProfileState extends State<Profile> {
                             Icons.notifications_none_rounded,
                             () async {
                               Navigator.pop(sheetContext);
-                              await _pushSubpage(const ProfileNotificationsPage());
+                              await _pushSubpage(
+                                  const ProfileNotificationsPage());
                             },
                           ),
                           const ProfileListDivider(),
@@ -638,7 +639,8 @@ class _ProfileState extends State<Profile> {
                             decoration: BoxDecoration(
                               color: colorScheme.primary,
                               shape: BoxShape.circle,
-                              border: Border.all(color: colorScheme.surface, width: 2),
+                              border: Border.all(
+                                  color: colorScheme.surface, width: 2),
                             ),
                             child: Icon(Icons.edit,
                                 size: 14, color: colorScheme.onPrimary),
@@ -892,76 +894,93 @@ class _ProfileState extends State<Profile> {
             ),
           ],
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF34A853).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.verified_rounded,
-                  color: Color(0xFF34A853),
-                  size: 28,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF34A853).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Icon(
+                      Icons.verified_rounded,
+                      color: Color(0xFF34A853),
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Active Host',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF34A853)
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'Approved',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF34A853),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              'Active Host',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.onSurface,
+                              ),
                             ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    const Color(0xFF34A853).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                'Approved',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF34A853),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Your host account is active and verified.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: colorScheme.onSurfaceVariant,
+                            height: 1.3,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Your host account is active and verified.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: colorScheme.onSurfaceVariant,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IconButton(
+                onPressed: _isSwitching ? null : _switchToHost,
+                icon: const Icon(Icons.swap_horiz_rounded),
+                color: const Color(0xFF34A853),
+                tooltip: 'Switch to Host',
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFF34A853).withValues(alpha: 0.1),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }
@@ -1124,6 +1143,8 @@ class _ProfileState extends State<Profile> {
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
+      floatingActionButton: _buildRoleSwitcher() is SizedBox ? null : _buildRoleSwitcher(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       body: Stack(
         children: [
           CustomScrollView(
@@ -1229,14 +1250,6 @@ class _ProfileState extends State<Profile> {
                 ),
               ),
             ),
-          Positioned(
-            bottom: 28,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: _buildRoleSwitcher(),
-            ),
-          ),
         ],
       ),
     );

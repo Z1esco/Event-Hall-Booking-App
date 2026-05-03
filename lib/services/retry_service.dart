@@ -37,8 +37,7 @@ Future<T> withExponentialBackoff<T>(
           e.code == 'deadline-exceeded';
 
       if (!isRetryable || attempt >= maxAttempts) {
-        debugPrint(
-            '[RetryService] Non-retryable error or max attempts reached '
+        debugPrint('[RetryService] Non-retryable error or max attempts reached '
             '(attempt $attempt/$maxAttempts): ${e.code} — ${e.message}');
         rethrow;
       }

@@ -33,10 +33,9 @@ Future<void> main() async {
   // Firebase App Check is required if Storage enforcement is enabled.
   await FirebaseAppCheck.instance.activate(
     // Use strong attestation in release and debug provider only for local dev.
-    providerAndroid:
-      kReleaseMode
-            ? const AndroidPlayIntegrityProvider()
-            : const AndroidDebugProvider(),
+    providerAndroid: kReleaseMode
+        ? const AndroidPlayIntegrityProvider()
+        : const AndroidDebugProvider(),
     providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
   );
 
@@ -67,7 +66,8 @@ class MyApp extends StatelessWidget {
       title: 'Halla',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(useMaterial3Refresh: _useMaterial3Refresh),
-      home: isRooted ? const SecurityViolationPage() : const WelcomeSplashGate(),
+      home:
+          isRooted ? const SecurityViolationPage() : const WelcomeSplashGate(),
     );
   }
 }

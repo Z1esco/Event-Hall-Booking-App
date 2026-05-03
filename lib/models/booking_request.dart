@@ -96,10 +96,12 @@ class BookingRequest {
       hallImage: map['hallImage'] ?? '',
       hostId: map['hostId'] ?? '',
       hostName: map['hostName'] ?? '',
-      hostVerificationLevel: ((map['hostVerificationLevel'] as num?) ?? 0).toInt(),
+      hostVerificationLevel:
+          ((map['hostVerificationLevel'] as num?) ?? 0).toInt(),
       userId: map['userId'] ?? '',
       userName: map['userName'] ?? '',
-      userVerificationLevel: ((map['userVerificationLevel'] as num?) ?? 0).toInt(),
+      userVerificationLevel:
+          ((map['userVerificationLevel'] as num?) ?? 0).toInt(),
       userEmail: map['userEmail'] ?? '',
       userPhone: map['userPhone'] ?? '',
       requestedDate: map['requestedDate'] ?? '',

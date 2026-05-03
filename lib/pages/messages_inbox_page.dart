@@ -143,7 +143,7 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                     hintText: 'Search by host, hall, or message…',
                     isDense: true,
                     filled: true,
-                      fillColor: colorScheme.surfaceContainerLowest,
+                    fillColor: colorScheme.surfaceContainerLowest,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),
                       borderSide: BorderSide.none,
@@ -315,7 +315,8 @@ class _ConversationTile extends StatelessWidget {
               if (time.isNotEmpty)
                 Text(
                   time,
-                  style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                  style: TextStyle(
+                      fontSize: 11, color: colorScheme.onSurfaceVariant),
                 ),
             ],
           ),
@@ -350,17 +351,19 @@ class _ConversationAvatar extends StatelessWidget {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: userId.isEmpty
           ? null
-          : FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+          : FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .snapshots(),
       builder: (context, snapshot) {
-        final fallback = displayName.isNotEmpty
-            ? displayName[0].toUpperCase()
-            : 'U';
+        final fallback =
+            displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
         final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
 
         return CircleAvatar(
-          backgroundColor:
-              colorScheme.primaryContainer.withValues(alpha: 0.75),
-          backgroundImage: remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
+          backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.75),
+          backgroundImage:
+              remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
           child: remoteImage.isNotEmpty
               ? null
               : Text(

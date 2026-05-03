@@ -98,6 +98,11 @@ class SharedpreferenceHelper {
     }
 
     String decryptedEmail = EncryptionService().decrypt(encryptedEmail);
+    if (decryptedEmail.isEmpty && encryptedEmail.contains('@')) {
+      // If decryption fails and it looks like an email, it might be an unencrypted plain text email due to legacy migration
+      debugPrint('[SecureStorage] Returning unencrypted legacy email');
+      return encryptedEmail;
+    }
     debugPrint('[SecureStorage] Retrieved and decrypted user email');
     return decryptedEmail;
   }
@@ -137,10 +142,12 @@ class SharedpreferenceHelper {
     return prefs.setBool(key, value);
   }
 
-  Future<bool> getNotificationPref(String key, {bool defaultValue = true}) async {
+  Future<bool> getNotificationPref(String key,
+      {bool defaultValue = true}) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     bool? value = prefs.getBool(key);
-    debugPrint("[Prefs] Retrieved notification pref '$key': ${value ?? defaultValue}");
+    debugPrint(
+        "[Prefs] Retrieved notification pref '$key': ${value ?? defaultValue}");
     return value ?? defaultValue;
   }
 

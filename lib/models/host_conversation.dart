@@ -27,6 +27,7 @@ class HostConversationSummary {
   final String guestId;
   final String hostName;
   final String hostImageUrl;
+
   /// Denormalized for host inbox list.
   final String guestName;
   final String guestImageUrl;
@@ -34,8 +35,10 @@ class HostConversationSummary {
   final int guestVerificationLevel;
   final String lastMessage;
   final DateTime? lastMessageAt;
+
   /// Hidden from guest inbox until unarchived.
   final bool guestArchived;
+
   /// Hidden from host inbox until unarchived.
   final bool hostArchived;
 
@@ -56,8 +59,10 @@ class HostConversationSummary {
       hostImageUrl: m['hostImageUrl']?.toString() ?? '',
       guestName: m['guestName']?.toString() ?? 'Guest',
       guestImageUrl: m['guestImageUrl']?.toString() ?? '',
-      hostVerificationLevel: ((m['hostVerificationLevel'] as num?) ?? 0).toInt(),
-      guestVerificationLevel: ((m['guestVerificationLevel'] as num?) ?? 0).toInt(),
+      hostVerificationLevel:
+          ((m['hostVerificationLevel'] as num?) ?? 0).toInt(),
+      guestVerificationLevel:
+          ((m['guestVerificationLevel'] as num?) ?? 0).toInt(),
       lastMessage: m['lastMessage']?.toString() ?? '',
       lastMessageAt: at,
       guestArchived: m['guestArchived'] == true,

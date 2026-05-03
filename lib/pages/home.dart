@@ -229,8 +229,7 @@ class _HomeState extends State<Home> {
       return Center(
           child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 30.0),
-        child: Text(
-            'No halls available to display currently.',
+        child: Text('No halls available to display currently.',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 16.0)),
       ));
@@ -318,7 +317,8 @@ class _HomeState extends State<Home> {
                                         name: ds["Name"] ?? "Unnamed Hall",
                                         price: ds["Price"]?.toString() ?? "N/A",
                                         date: dateForDetailPage,
-                                        location: ds["Location"] ?? "Unknown location",
+                                        location: ds["Location"] ??
+                                            "Unknown location",
                                         hallDocId: ds["id"]?.toString() ?? "",
                                       ),
                                     ),
@@ -352,7 +352,8 @@ class _HomeState extends State<Home> {
                                               width: double.infinity,
                                               color: Colors.grey[300],
                                               child: const Center(
-                                                  child: Icon(Icons.broken_image,
+                                                  child: Icon(
+                                                      Icons.broken_image,
                                                       size: 50,
                                                       color: Colors.grey)));
                                         },
@@ -474,14 +475,11 @@ class _HomeState extends State<Home> {
         width: screenWidth,
         height: screenHeight,
         decoration: const BoxDecoration(
-            gradient: LinearGradient(
-                colors: [
-                  Color(0xFFFBFAF8),
-                  Color(0xFFF3F0EC),
-                  Color(0xFFEDE9E4),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight)),
+            gradient: LinearGradient(colors: [
+          Color(0xFFFBFAF8),
+          Color(0xFFF3F0EC),
+          Color(0xFFEDE9E4),
+        ], begin: Alignment.topLeft, end: Alignment.bottomRight)),
         child: SafeArea(
           bottom: false,
           child: Padding(
@@ -498,15 +496,15 @@ class _HomeState extends State<Home> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.location_on_outlined,
-                              color: colorScheme.primary),
+                                color: colorScheme.primary),
                             const SizedBox(width: 5.0),
                             Flexible(
                               child: Text(
                                 _isLoadingLocation
                                     ? "Locating..."
                                     : (_currentCity ?? "N/A"),
-                              style: TextStyle(
-                                color: colorScheme.onSurface,
+                                style: TextStyle(
+                                    color: colorScheme.onSurface,
                                     fontSize: 18.0,
                                     fontWeight: FontWeight.w500),
                                 overflow: TextOverflow.ellipsis,
@@ -518,139 +516,141 @@ class _HomeState extends State<Home> {
                       // REMOVED: Login/Sign Up Button was here
                     ],
                   ),
-              const SizedBox(height: 25.0),
-              Text(
-                "Hello, ${_isLoadingUserDetails ? "" : (_currentUser?.displayName?.split(' ').first ?? _displayNameFromSharedPref?.split(' ').first ?? "Guest")}",
-                style: TextStyle(
-                    color: colorScheme.onSurface,
-                    fontSize: 32.0,
-                    fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12.0),
-              // Location summary removed.
-              const SizedBox(height: 20.0),
-              TextField(
-                controller: _searchController,
-                cursorColor: AppColors.primary,
-                style: TextStyle(
-                  color: colorScheme.onSurface,
-                  fontSize: 15,
-                ),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerLowest,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
+                  const SizedBox(height: 25.0),
+                  Text(
+                    "Hello, ${_isLoadingUserDetails ? "" : (_currentUser?.displayName?.split(' ').first ?? _displayNameFromSharedPref?.split(' ').first ?? "Guest")}",
+                    style: TextStyle(
+                        color: colorScheme.onSurface,
+                        fontSize: 32.0,
+                        fontWeight: FontWeight.bold),
                   ),
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    color: colorScheme.primary,
-                    size: 22,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(
-                      color: colorScheme.outlineVariant,
+                  const SizedBox(height: 12.0),
+                  // Location summary removed.
+                  const SizedBox(height: 20.0),
+                  TextField(
+                    controller: _searchController,
+                    cursorColor: AppColors.primary,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 15,
                     ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(
-                      color: colorScheme.outlineVariant,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 2,
-                    ),
-                  ),
-                  hintText: "Search halls, locations, categories...",
-                  hintStyle: TextStyle(
-                    color: colorScheme.onSurfaceVariant,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 25.0),
-              _searchActive
-                  ? (_tempSearchStore.isEmpty &&
-                          _searchController.text.isNotEmpty
-                      ? Center(
-                          child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 30.0),
-                          child: Text(
-                              "No results found for '${_searchController.text}'",
-                              style: const TextStyle(fontSize: 16)),
-                        ))
-                      : ListView.builder(
-                          padding: EdgeInsets.zero,
-                          primary: false,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: _tempSearchStore.length,
-                          itemBuilder: (context, index) {
-                            return buildResultCard(_tempSearchStore[index]);
-                          },
-                        ))
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          "Categories",
-                          style: TextStyle(
-                              color: Colors.black87,
-                              fontSize: 20.0,
-                              fontWeight: FontWeight.bold),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: colorScheme.surfaceContainerLowest,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 14,
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        color: colorScheme.primary,
+                        size: 22,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide(
+                          color: colorScheme.outlineVariant,
                         ),
-                        const SizedBox(height: 15.0),
-                        // Room for Material shadow + text scaling; avoid ListView viewport clipping.
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8.0),
-                          child: SizedBox(
-                            height: 124,
-                            child: ListView.separated(
-                              clipBehavior: Clip.none,
-                              scrollDirection: Axis.horizontal,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide(
+                          color: colorScheme.outlineVariant,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: const BorderSide(
+                          color: AppColors.primary,
+                          width: 2,
+                        ),
+                      ),
+                      hintText: "Search halls, locations, categories...",
+                      hintStyle: TextStyle(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 25.0),
+                  _searchActive
+                      ? (_tempSearchStore.isEmpty &&
+                              _searchController.text.isNotEmpty
+                          ? Center(
+                              child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 30.0),
+                              child: Text(
+                                  "No results found for '${_searchController.text}'",
+                                  style: const TextStyle(fontSize: 16)),
+                            ))
+                          : ListView.builder(
                               padding: EdgeInsets.zero,
-                              itemCount: categories.length,
-                              physics: const BouncingScrollPhysics(),
-                              separatorBuilder: (context, index) =>
-                                  const SizedBox(width: 12),
+                              primary: false,
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: _tempSearchStore.length,
                               itemBuilder: (context, index) {
-                                final c = categories[index];
-                                return buildCategoryCard(c.$1, c.$2, c.$3);
+                                return buildResultCard(_tempSearchStore[index]);
                               },
+                            ))
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              "Categories",
+                              style: TextStyle(
+                                  color: Colors.black87,
+                                  fontSize: 20.0,
+                                  fontWeight: FontWeight.bold),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 25.0),
-                        Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: const [
-                              Text(
-                                "Available Halls",
-                                style: TextStyle(
-                                    color: Colors.black87,
-                                    fontSize: 20.0,
-                                    fontWeight: FontWeight.bold),
+                            const SizedBox(height: 15.0),
+                            // Room for Material shadow + text scaling; avoid ListView viewport clipping.
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 8.0),
+                              child: SizedBox(
+                                height: 124,
+                                child: ListView.separated(
+                                  clipBehavior: Clip.none,
+                                  scrollDirection: Axis.horizontal,
+                                  padding: EdgeInsets.zero,
+                                  itemCount: categories.length,
+                                  physics: const BouncingScrollPhysics(),
+                                  separatorBuilder: (context, index) =>
+                                      const SizedBox(width: 12),
+                                  itemBuilder: (context, index) {
+                                    final c = categories[index];
+                                    return buildCategoryCard(c.$1, c.$2, c.$3);
+                                  },
+                                ),
                               ),
-                              // NOTE: Wire up "See all" navigation when a full list screen exists
-                            ],
+                            ),
+                            const SizedBox(height: 25.0),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: const [
+                                Text(
+                                  "Available Halls",
+                                  style: TextStyle(
+                                      color: Colors.black87,
+                                      fontSize: 20.0,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                                // NOTE: Wire up "See all" navigation when a full list screen exists
+                              ],
+                            ),
+                            const SizedBox(height: 10.0),
+                            _allHallsWidget(),
+                          ],
                         ),
-                        const SizedBox(height: 10.0),
-                        _allHallsWidget(),
-                      ],
-                    ),
-              const SizedBox(height: 30.0),
-            ],
+                  const SizedBox(height: 30.0),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-    ),
-    ),
     );
   }
 
@@ -674,11 +674,13 @@ class _HomeState extends State<Home> {
           surfaceTintColor: Colors.transparent,
           color: Theme.of(context).colorScheme.surfaceContainerLowest,
           shape: RoundedRectangleBorder(
-            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            side:
+                BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 10.0, vertical: 10.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -752,7 +754,8 @@ class _HomeState extends State<Home> {
           surfaceTintColor: Colors.transparent,
           color: Theme.of(context).colorScheme.surfaceContainerLowest,
           shape: RoundedRectangleBorder(
-            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            side:
+                BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
             borderRadius: BorderRadius.circular(20.0),
           ),
           child: Container(

@@ -77,7 +77,8 @@ class _MyHallsState extends State<MyHalls> {
             Expanded(
               child: _hostId == null
                   ? Center(
-                      child: CircularProgressIndicator(color: colorScheme.primary),
+                      child:
+                          CircularProgressIndicator(color: colorScheme.primary),
                     )
                   : StreamBuilder<QuerySnapshot>(
                       stream: _firestore
@@ -85,7 +86,8 @@ class _MyHallsState extends State<MyHalls> {
                           .where('ownerId', isEqualTo: _hostId)
                           .snapshots(),
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
                           return Center(
                             child: CircularProgressIndicator(
                               color: colorScheme.primary,

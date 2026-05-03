@@ -11,10 +11,13 @@ class HostChatPage extends StatefulWidget {
   const HostChatPage({
     super.key,
     required this.conversationId,
+
     /// Other party (host name for guests, guest name for hosts).
     required this.threadTitle,
+
     /// Usually the hall name.
     required this.threadSubtitle,
+
     /// Guest Messages tab vs host Inquiries — controls which archive flag is used.
     this.viewerIsGuest = true,
   });
@@ -164,8 +167,8 @@ class _HostChatPageState extends State<HostChatPage> {
                 ? (summary?.hostName ?? widget.threadTitle)
                 : (summary?.guestName ?? widget.threadTitle);
             final otherImageFromConversation = widget.viewerIsGuest
-              ? (summary?.hostImageUrl ?? '')
-              : (summary?.guestImageUrl ?? '');
+                ? (summary?.hostImageUrl ?? '')
+                : (summary?.guestImageUrl ?? '');
 
             return InkWell(
               borderRadius: BorderRadius.circular(999),
@@ -260,7 +263,8 @@ class _HostChatPageState extends State<HostChatPage> {
                 }
                 if (!snapshot.hasData) {
                   return Center(
-                    child: CircularProgressIndicator(color: colorScheme.primary),
+                    child:
+                        CircularProgressIndicator(color: colorScheme.primary),
                   );
                 }
                 final messages = snapshot.data!;
@@ -283,7 +287,8 @@ class _HostChatPageState extends State<HostChatPage> {
                     .addPostFrameCallback((_) => _scrollToBottom());
                 return ListView.builder(
                   controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   itemCount: messages.length,
                   itemBuilder: (context, i) {
                     final m = messages[i];
@@ -304,7 +309,9 @@ class _HostChatPageState extends State<HostChatPage> {
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: mine ? colorScheme.primary : colorScheme.surfaceContainerLowest,
+                          color: mine
+                              ? colorScheme.primary
+                              : colorScheme.surfaceContainerLowest,
                           borderRadius: BorderRadius.only(
                             topLeft: const Radius.circular(16),
                             topRight: const Radius.circular(16),
@@ -328,7 +335,9 @@ class _HostChatPageState extends State<HostChatPage> {
                             Text(
                               m.text,
                               style: TextStyle(
-                                color: mine ? colorScheme.onPrimary : colorScheme.onSurface,
+                                color: mine
+                                    ? colorScheme.onPrimary
+                                    : colorScheme.onSurface,
                                 fontSize: 15,
                                 height: 1.35,
                               ),
@@ -340,7 +349,8 @@ class _HostChatPageState extends State<HostChatPage> {
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: mine
-                                      ? colorScheme.onPrimary.withValues(alpha: 0.78)
+                                      ? colorScheme.onPrimary
+                                          .withValues(alpha: 0.78)
                                       : colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -363,7 +373,8 @@ class _HostChatPageState extends State<HostChatPage> {
             ),
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerLowest,
-              border: Border(top: BorderSide(color: colorScheme.outlineVariant)),
+              border:
+                  Border(top: BorderSide(color: colorScheme.outlineVariant)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.06),
@@ -449,18 +460,20 @@ class _ChatHeaderAvatar extends StatelessWidget {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: userId.isEmpty
           ? null
-          : FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+          : FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .snapshots(),
       builder: (context, snapshot) {
         final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
-        final fallback = displayName.isNotEmpty
-            ? displayName[0].toUpperCase()
-            : 'U';
+        final fallback =
+            displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
 
         return CircleAvatar(
           radius: 18,
-          backgroundColor:
-              colorScheme.primaryContainer.withValues(alpha: 0.8),
-          backgroundImage: remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
+          backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.8),
+          backgroundImage:
+              remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
           child: remoteImage.isNotEmpty
               ? null
               : Text(

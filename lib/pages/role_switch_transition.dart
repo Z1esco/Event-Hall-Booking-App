@@ -7,7 +7,8 @@ class RoleSwitchTransitionPage extends StatefulWidget {
   const RoleSwitchTransitionPage({super.key});
 
   @override
-  State<RoleSwitchTransitionPage> createState() => _RoleSwitchTransitionPageState();
+  State<RoleSwitchTransitionPage> createState() =>
+      _RoleSwitchTransitionPageState();
 }
 
 class _RoleSwitchTransitionPageState extends State<RoleSwitchTransitionPage>

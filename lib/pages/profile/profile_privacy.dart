@@ -68,8 +68,7 @@ class _ProfilePrivacyPageState extends State<ProfilePrivacyPage> {
           children: [
             ProfileToggleRow(
               label: 'Data sharing',
-              subtitle:
-                  'Allow us to share usage data for improving services',
+              subtitle: 'Allow us to share usage data for improving services',
               value: _dataSharing,
               onChanged: _onToggle,
             ),

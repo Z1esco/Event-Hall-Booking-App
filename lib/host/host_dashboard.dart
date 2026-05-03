@@ -315,8 +315,10 @@ class _HostDashboardState extends State<HostDashboard> {
 
         final docs = [...snapshot.data!.docs];
         docs.sort((a, b) {
-          final aTs = (a.data() as Map<String, dynamic>)['requestedAt'] as Timestamp?;
-          final bTs = (b.data() as Map<String, dynamic>)['requestedAt'] as Timestamp?;
+          final aTs =
+              (a.data() as Map<String, dynamic>)['requestedAt'] as Timestamp?;
+          final bTs =
+              (b.data() as Map<String, dynamic>)['requestedAt'] as Timestamp?;
           final aDate = aTs?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
           final bDate = bTs?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0);
           return bDate.compareTo(aDate);

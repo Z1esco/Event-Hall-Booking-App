@@ -21,10 +21,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
   List<String> _extractHallImages(Map<String, dynamic> data) {
     final raw = data['images'] ?? data['Images'];
     if (raw is List) {
-      final list = raw
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final list =
+          raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
       if (list.isNotEmpty) return list;
     }
 
@@ -48,7 +46,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return Dialog(
-              insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
               backgroundColor: Colors.black,
               child: AspectRatio(
                 aspectRatio: 0.8,
@@ -87,14 +86,17 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                       right: 0,
                       child: Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.45),
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
                             '${currentIndex + 1}/${imageUrls.length}',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600),
                           ),
                         ),
                       ),
@@ -197,7 +199,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
               // And that the field names like 'Image' are correct
               date: dateString, // Pass the original string or formattedDate
               detail: detail,
-                image: imageUrl,
+              image: imageUrl,
               location: location,
               name: name,
               price: price,
@@ -211,7 +213,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          border:
+              Border.all(color: Theme.of(context).colorScheme.outlineVariant),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.06),
@@ -254,7 +257,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                                   child: CircularProgressIndicator(
                                     value: loadingProgress.expectedTotalBytes !=
                                             null
-                                        ? loadingProgress.cumulativeBytesLoaded /
+                                        ? loadingProgress
+                                                .cumulativeBytesLoaded /
                                             loadingProgress.expectedTotalBytes!
                                         : null,
                                   ),
@@ -279,13 +283,17 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8.0, vertical: 4.0),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.92),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primaryContainer
+                            .withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         formattedDate,
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                          color:
+                              Theme.of(context).colorScheme.onPrimaryContainer,
                           fontSize: 16.0,
                           fontWeight: FontWeight.bold,
                         ),
@@ -319,7 +327,8 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                         child: Text(
                           location,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 16.0,
                           ),
                           maxLines: 1,

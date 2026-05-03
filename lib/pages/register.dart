@@ -269,7 +269,8 @@ class _RegisterPageState extends State<RegisterPage> {
                       return 'Please enter your phone number';
                     }
                     // Remove spaces, dashes, and parentheses for validation
-                    String cleaned = value.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+                    String cleaned =
+                        value.replaceAll(RegExp(r'[\s\-\(\)]'), '');
                     if (!RegExp(r'^\+?[0-9]{10,15}$').hasMatch(cleaned)) {
                       return 'Enter a valid phone number (e.g. +60123456789)';
                     }

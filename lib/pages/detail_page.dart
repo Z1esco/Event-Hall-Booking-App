@@ -9,6 +9,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
+import 'package:eventbookingapp/pages/my_requests.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class DetailPage extends StatefulWidget {
@@ -43,6 +44,8 @@ class _DetailPageState extends State<DetailPage> {
   String? _hostImageUrl;
   int? _hallCapacity;
   bool _loadingHost = true;
+  bool _hasActiveBooking = false;
+  bool _checkingBooking = true;
   List<String> _galleryImages = [];
   List<String> _hallAmenities = [];
   int _currentImageIndex = 0;
@@ -70,10 +73,8 @@ class _DetailPageState extends State<DetailPage> {
   List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
     final raw = hallData['images'] ?? hallData['Images'];
     if (raw is List) {
-      final urls = raw
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final urls =
+          raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
       if (urls.isNotEmpty) return urls;
     }
 
@@ -95,6 +96,30 @@ class _DetailPageState extends State<DetailPage> {
     _userId = authUser?.uid ?? await SharedpreferenceHelper().getUserId();
     if (mounted) {
       setState(() {});
+    }
+    await _checkActiveBooking();
+  }
+
+  Future<void> _checkActiveBooking() async {
+    if (_userId == null) {
+      if (mounted) setState(() => _checkingBooking = false);
+      return;
+    }
+    try {
+      final qs = await FirebaseFirestore.instance
+          .collection('BookingRequests')
+          .where('userId', isEqualTo: _userId)
+          .where('hallId', isEqualTo: widget.hallDocId)
+          .where('status', whereIn: ['pending', 'approved'])
+          .get();
+      if (mounted) {
+        setState(() {
+          _hasActiveBooking = qs.docs.isNotEmpty;
+          _checkingBooking = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _checkingBooking = false);
     }
   }
 
@@ -219,8 +244,8 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   String? _firstNumberMatch(String pattern, String text) {
-    final match = RegExp(pattern, caseSensitive: false, multiLine: true)
-        .firstMatch(text);
+    final match =
+        RegExp(pattern, caseSensitive: false, multiLine: true).firstMatch(text);
     return match?.group(1);
   }
 
@@ -251,7 +276,14 @@ class _DetailPageState extends State<DetailPage> {
   String _remainingDetailText(String detail) {
     // If the backend stores "Guest: X, Toilet: Y" in multiple lines,
     // we remove those keyword lines to avoid repeating values.
-    final keywords = ['guest', 'toilet', 'prayer', 'wc', 'restroom', 'restrooms'];
+    final keywords = [
+      'guest',
+      'toilet',
+      'prayer',
+      'wc',
+      'restroom',
+      'restrooms'
+    ];
     final lines = detail.split(RegExp(r'\r?\n'));
     final remaining = lines.where((line) {
       final lower = line.toLowerCase();
@@ -261,10 +293,8 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   List<String> _extractHighlights(String detail) {
-    final safeDetail = detail
-        .replaceAll('\r', '\n')
-        .replaceAll(RegExp(r'[•·]'), '\n')
-        .trim();
+    final safeDetail =
+        detail.replaceAll('\r', '\n').replaceAll(RegExp(r'[•·]'), '\n').trim();
     if (safeDetail.isEmpty) return const [];
 
     final parts = safeDetail
@@ -272,12 +302,11 @@ class _DetailPageState extends State<DetailPage> {
         .map((part) => part.trim())
         .where((part) => part.isNotEmpty)
         .where((part) {
-          final lower = part.toLowerCase();
-          return !lower.contains('guest number') &&
-              !lower.contains('toilet number') &&
-              !lower.contains('prayer hall number');
-        })
-        .toList();
+      final lower = part.toLowerCase();
+      return !lower.contains('guest number') &&
+          !lower.contains('toilet number') &&
+          !lower.contains('prayer hall number');
+    }).toList();
 
     return parts.take(4).toList();
   }
@@ -336,16 +365,24 @@ class _DetailPageState extends State<DetailPage> {
     if (lower.contains('parking') || lower.contains('car park')) {
       return Icons.local_parking_rounded;
     }
-    if (lower.contains('air') || lower.contains('ac') || lower.contains('cool')) {
+    if (lower.contains('air') ||
+        lower.contains('ac') ||
+        lower.contains('cool')) {
       return Icons.air_rounded;
     }
-    if (lower.contains('toilet') || lower.contains('wc') || lower.contains('bath')) {
+    if (lower.contains('toilet') ||
+        lower.contains('wc') ||
+        lower.contains('bath')) {
       return Icons.bathroom_outlined;
     }
-    if (lower.contains('prayer') || lower.contains('surau') || lower.contains('mosque')) {
+    if (lower.contains('prayer') ||
+        lower.contains('surau') ||
+        lower.contains('mosque')) {
       return Icons.mosque_outlined;
     }
-    if (lower.contains('sound') || lower.contains('speaker') || lower.contains('music')) {
+    if (lower.contains('sound') ||
+        lower.contains('speaker') ||
+        lower.contains('music')) {
       return Icons.speaker_rounded;
     }
     if (lower.contains('food') || lower.contains('cater')) {
@@ -418,7 +455,8 @@ class _DetailPageState extends State<DetailPage> {
               color: AppColors.primary.withValues(alpha: 0.10),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: AppColors.primary, size: isCapacity ? 18 : 20),
+            child: Icon(icon,
+                color: AppColors.primary, size: isCapacity ? 18 : 20),
           ),
           SizedBox(height: isCapacity ? 8 : 10),
           Text(
@@ -552,7 +590,8 @@ class _DetailPageState extends State<DetailPage> {
               ? Container(
                   color: Colors.grey[300],
                   child: const Center(
-                    child: Icon(Icons.broken_image, size: 60, color: Colors.grey),
+                    child:
+                        Icon(Icons.broken_image, size: 60, color: Colors.grey),
                   ),
                 )
               : PageView.builder(
@@ -589,7 +628,8 @@ class _DetailPageState extends State<DetailPage> {
                             color: Colors.grey[200],
                             child: Center(
                               child: CircularProgressIndicator(
-                                value: loadingProgress.expectedTotalBytes != null
+                                value: loadingProgress.expectedTotalBytes !=
+                                        null
                                     ? loadingProgress.cumulativeBytesLoaded /
                                         loadingProgress.expectedTotalBytes!
                                     : null,
@@ -832,7 +872,8 @@ class _DetailPageState extends State<DetailPage> {
               _buildSectionTitle('Hall Overview', colorScheme),
               const SizedBox(height: 12),
               _buildCapacityPill(colorScheme),
-              if (_hallCapacity != null && _hallCapacity! > 0) const SizedBox(height: 12),
+              if (_hallCapacity != null && _hallCapacity! > 0)
+                const SizedBox(height: 12),
               if (metricCards.isNotEmpty)
                 GridView.count(
                   crossAxisCount: 2,
@@ -860,7 +901,8 @@ class _DetailPageState extends State<DetailPage> {
                   spacing: 10,
                   runSpacing: 10,
                   children: _hallAmenities
-                      .map<Widget>((amenity) => _buildAmenityChip(amenity, colorScheme))
+                      .map<Widget>(
+                          (amenity) => _buildAmenityChip(amenity, colorScheme))
                       .toList(),
                 ),
               ],
@@ -915,8 +957,8 @@ class _DetailPageState extends State<DetailPage> {
                 spreadRadius: 0,
                 blurRadius: 10)
           ],
-          border:
-              Border(top: BorderSide(color: colorScheme.outlineVariant, width: 1.0))),
+          border: Border(
+              top: BorderSide(color: colorScheme.outlineVariant, width: 1.0))),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -926,84 +968,101 @@ class _DetailPageState extends State<DetailPage> {
             children: [
               Flexible(
                 child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Price per day",
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant, fontSize: 14.0)),
-                  const SizedBox(height: 4.0),
-                  Text(
-                    "RM ${_totalAmount.toString()}",
-                    style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 26.0,
-                        fontWeight: FontWeight.bold),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("Price per day",
+                        style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 14.0)),
+                    const SizedBox(height: 4.0),
+                    Text(
+                      "RM ${_totalAmount.toString()}",
+                      style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 26.0,
+                          fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  if (_userId == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Please log in to request booking.'),
-                          backgroundColor: Colors.redAccent),
-                    );
-                    return;
-                  }
+                onPressed: (_checkingBooking || (_userId != null && _userId == _hostId))
+                    ? null
+                    : () async {
+                        if (_userId == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text('Please log in to request booking.'),
+                                backgroundColor: Colors.redAccent),
+                          );
+                          return;
+                        }
 
-                  try {
-                    String hallId = widget.hallDocId;
-                    DocumentSnapshot hallDoc = await FirebaseFirestore.instance
-                        .collection('HallList')
-                        .doc(hallId)
-                        .get();
-                    if (!context.mounted) return;
+                        if (_hasActiveBooking) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const MyRequests(),
+                            ),
+                          );
+                          return;
+                        }
 
-                    if (!hallDoc.exists) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Hall not found')),
-                      );
-                      return;
-                    }
+                        try {
+                          String hallId = widget.hallDocId;
+                          DocumentSnapshot hallDoc = await FirebaseFirestore.instance
+                              .collection('HallList')
+                              .doc(hallId)
+                              .get();
+                          if (!context.mounted) return;
 
-                    Map<String, dynamic> hallData =
-                        hallDoc.data() as Map<String, dynamic>;
-                    List<String> bookedDates =
-                        List<String>.from(hallData['bookedDates'] ?? []);
-                    List<String> unavailableDates =
-                        List<String>.from(hallData['unavailableDates'] ?? []);
-                    String hostId = hallData['ownerId'] ?? '';
+                          if (!hallDoc.exists) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Hall not found')),
+                            );
+                            return;
+                          }
 
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => RequestBookingPage(
-                          hallId: hallId,
-                          hallName: widget.name,
-                          hallImage: widget.image,
-                          hallDocId: widget.hallDocId,
-                          hostId: hostId,
-                          location: widget.location,
-                          price: widget.price,
-                          bookedDates: bookedDates,
-                          unavailableDates: unavailableDates,
-                        ),
-                      ),
-                    );
-                  } catch (e) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Error: $e')),
-                    );
-                  }
-                },
+                          Map<String, dynamic> hallData =
+                              hallDoc.data() as Map<String, dynamic>;
+                          List<String> bookedDates =
+                              List<String>.from(hallData['bookedDates'] ?? []);
+                          List<String> unavailableDates =
+                              List<String>.from(hallData['unavailableDates'] ?? []);
+                          String hostId = hallData['ownerId'] ?? '';
+
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => RequestBookingPage(
+                                hallId: hallId,
+                                hallName: widget.name,
+                                hallImage: widget.image,
+                                hallDocId: widget.hallDocId,
+                                hostId: hostId,
+                                location: widget.location,
+                                price: widget.price,
+                                bookedDates: bookedDates,
+                                unavailableDates: unavailableDates,
+                              ),
+                            ),
+                          ).then((_) {
+                            _checkActiveBooking(); // Refresh when returning
+                          });
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Error: $e')),
+                          );
+                        }
+                      },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: (_userId != null && _userId == _hostId)
+                      ? Colors.grey.shade400
+                      : (_hasActiveBooking ? Colors.orange : AppColors.primary),
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 22,
@@ -1012,19 +1071,27 @@ class _DetailPageState extends State<DetailPage> {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
-                child: const Text(
-                  "Request Booking",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18.0,
-                      fontWeight: FontWeight.bold),
-                ),
+                child: _checkingBooking
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : Text(
+                        (_userId != null && _userId == _hostId)
+                            ? "Your Listing"
+                            : (_hasActiveBooking ? "Review Booking" : "Request Booking"),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18.0,
+                            fontWeight: FontWeight.bold),
+                      ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: (_loadingHost || _hostId == null || _hostId!.isEmpty)
+            onPressed: (_loadingHost || _hostId == null || _hostId!.isEmpty || (_userId != null && _userId == _hostId))
                 ? null
                 : _openMessageHost,
             icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
@@ -1097,8 +1164,7 @@ class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
                   child: Image.network(
                     widget.images[index],
                     fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const Icon(
+                    errorBuilder: (context, error, stackTrace) => const Icon(
                       Icons.broken_image,
                       color: Colors.white54,
                       size: 64,

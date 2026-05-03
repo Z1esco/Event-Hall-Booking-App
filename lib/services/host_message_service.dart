@@ -117,15 +117,15 @@ class HostMessageService {
   }
 
   /// Conversations where the current user is the guest (renter).
-  Stream<List<HostConversationSummary>> guestConversationsStream(String guestId) {
+  Stream<List<HostConversationSummary>> guestConversationsStream(
+      String guestId) {
     return _db
         .collection(_collection)
         .where('guestId', isEqualTo: guestId)
         .snapshots()
         .map((snap) {
-      final list = snap.docs
-          .map((d) => HostConversationSummary.fromDoc(d))
-          .toList();
+      final list =
+          snap.docs.map((d) => HostConversationSummary.fromDoc(d)).toList();
       list.sort((a, b) {
         final ta = a.lastMessageAt;
         final tb = b.lastMessageAt;
@@ -145,9 +145,8 @@ class HostMessageService {
         .where('hostId', isEqualTo: hostId)
         .snapshots()
         .map((snap) {
-      final list = snap.docs
-          .map((d) => HostConversationSummary.fromDoc(d))
-          .toList();
+      final list =
+          snap.docs.map((d) => HostConversationSummary.fromDoc(d)).toList();
       list.sort((a, b) {
         final ta = a.lastMessageAt;
         final tb = b.lastMessageAt;
@@ -167,8 +166,8 @@ class HostMessageService {
         .collection('messages')
         .orderBy('createdAt', descending: false)
         .snapshots()
-        .map((snap) =>
-            snap.docs.map((d) => HostChatMessage.fromDoc(d)).toList())
+        .map(
+            (snap) => snap.docs.map((d) => HostChatMessage.fromDoc(d)).toList())
         .handleError((e, st) {
       debugPrint('[HostMessageService] messagesStream error: $e');
     });

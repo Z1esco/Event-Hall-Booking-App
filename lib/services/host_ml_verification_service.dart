@@ -96,8 +96,7 @@ class HostMlVerificationService {
     var selfieCount = 0;
     var idCount = 0;
 
-    final textRecognizer =
-        TextRecognizer(script: TextRecognitionScript.latin);
+    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
       final idInput = InputImage.fromFilePath(idCardImage.path);
       final recognized = await textRecognizer.processImage(idInput);

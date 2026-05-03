@@ -120,7 +120,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     try {
       final user = FirebaseAuth.instance.currentUser;
       // ignore: avoid_print
-      print('[Verify] currentUser: ${user?.uid}, email: ${user?.email}, emailVerified: ${user?.emailVerified}');
+      print(
+          '[Verify] currentUser: ${user?.uid}, email: ${user?.email}, emailVerified: ${user?.emailVerified}');
       await AuthMethods().sendEmailVerification();
       // ignore: avoid_print
       print('[Verify] sendEmailVerification completed without error');
@@ -178,9 +179,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       _errorMessage = null;
     });
 
-    final String inputPhone = widget.phone.isNotEmpty
-        ? widget.phone
-        : _phoneController.text.trim();
+    final String inputPhone =
+        widget.phone.isNotEmpty ? widget.phone : _phoneController.text.trim();
     final String normalizedPhone =
         inputPhone.replaceAll(RegExp(r'[^+0-9]'), '');
 
@@ -188,7 +188,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Please enter a valid phone number including the country code.';
+          _errorMessage =
+              'Please enter a valid phone number including the country code.';
         });
       }
       return;
@@ -385,10 +386,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
                       : _selectedMethod == 'email'
                           ? 'We\'ll send a verification link to\n${MaskingService.maskEmail(widget.email)}'
                           : _codeSent
-                        ? 'Enter the 6-digit code sent to\n${MaskingService.maskPhone(_phoneToVerify ?? widget.phone)}'
-                        : widget.phone.isNotEmpty
-                          ? 'We\'ll send a verification code to\n${MaskingService.maskPhone(widget.phone)}'
-                          : 'Enter your phone number to receive a verification code.',
+                              ? 'Enter the 6-digit code sent to\n${MaskingService.maskPhone(_phoneToVerify ?? widget.phone)}'
+                              : widget.phone.isNotEmpty
+                                  ? 'We\'ll send a verification code to\n${MaskingService.maskPhone(widget.phone)}'
+                                  : 'Enter your phone number to receive a verification code.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 15,
@@ -545,7 +546,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
                 color: colorScheme.primaryContainer.withValues(alpha: 0.75),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: colorScheme.onPrimaryContainer, size: 28),
+              child:
+                  Icon(icon, color: colorScheme.onPrimaryContainer, size: 28),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -575,7 +577,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   Widget _buildEmailVerification() {
     final colorScheme = Theme.of(context).colorScheme;
     if (_isLoading && !_emailSent) {
-      return Center(child: CircularProgressIndicator(color: colorScheme.primary));
+      return Center(
+          child: CircularProgressIndicator(color: colorScheme.primary));
     }
 
     return Column(
@@ -636,8 +639,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
         TextButton(
           onPressed: _isLoading ? null : _sendEmailVerification,
           child: Text('Resend verification email',
-            style: TextStyle(
-              color: colorScheme.primary, fontWeight: FontWeight.w500)),
+              style: TextStyle(
+                  color: colorScheme.primary, fontWeight: FontWeight.w500)),
         ),
 
         // Change method
@@ -660,7 +663,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   Widget _buildPhoneVerification() {
     final colorScheme = Theme.of(context).colorScheme;
     if (_isLoading && !_codeSent) {
-      return Center(child: CircularProgressIndicator(color: colorScheme.primary));
+      return Center(
+          child: CircularProgressIndicator(color: colorScheme.primary));
     }
 
     if (!_codeSent) {
@@ -751,7 +755,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                      borderSide:
+                          BorderSide(color: colorScheme.primary, width: 2),
                     ),
                     filled: true,
                     fillColor: colorScheme.surfaceContainerLowest,
@@ -765,8 +770,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
                     }
                     // Auto-submit when all filled
                     if (index == 5 && value.isNotEmpty) {
-                      String otp =
-                          _otpControllers.map((c) => c.text).join();
+                      String otp = _otpControllers.map((c) => c.text).join();
                       if (otp.length == 6) {
                         _verifyOtp();
                       }
@@ -811,8 +815,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
         TextButton(
           onPressed: _isLoading ? null : _sendPhoneVerification,
           child: Text('Resend code',
-            style: TextStyle(
-              color: colorScheme.primary, fontWeight: FontWeight.w500)),
+              style: TextStyle(
+                  color: colorScheme.primary, fontWeight: FontWeight.w500)),
         ),
 
         // Change method

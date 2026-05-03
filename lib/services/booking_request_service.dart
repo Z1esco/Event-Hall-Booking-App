@@ -30,8 +30,7 @@ class BookingRequestService {
   /// yyyy-MM-dd strings from [start] through [end] inclusive (same day if [end] is null).
   static List<String> inclusiveDateStrings(String start, String? end) {
     final DateTime s = DateTime.parse(start);
-    final String endStr =
-        (end == null || end.isEmpty) ? start : end;
+    final String endStr = (end == null || end.isEmpty) ? start : end;
     final DateTime e = DateTime.parse(endStr);
     final out = <String>[];
     for (var d = DateTime(s.year, s.month, s.day);
@@ -102,6 +101,13 @@ class BookingRequestService {
       DocumentReference docRef = await _firestore
           .collection('BookingRequests')
           .add(encryptedRequest.toMap());
+
+      // Block the dates in HallList immediately to prevent double booking requests
+      final List<String> datesToBlock = inclusiveDateStrings(
+          request.requestedDate, request.requestedEndDate);
+      await _firestore.collection('HallList').doc(request.hallId).update({
+        'unavailableDates': FieldValue.arrayUnion(datesToBlock),
+      });
 
       debugPrint('[BookingRequestService] Created request ${docRef.id}');
 
@@ -228,6 +234,18 @@ class BookingRequestService {
         'hostResponseMessage': reason,
       });
 
+      // Free the dates in HallList
+      final data = requestDoc.data() as Map<String, dynamic>;
+      final hallId = data['hallId'];
+      final requestedDate = data['requestedDate'];
+      final requestedEndDate = data['requestedEndDate'] as String?;
+      final List<String> datesToFree =
+          inclusiveDateStrings(requestedDate, requestedEndDate);
+
+      await _firestore.collection('HallList').doc(hallId).update({
+        'unavailableDates': FieldValue.arrayRemove(datesToFree),
+      });
+
       debugPrint('[BookingRequestService] Rejected request $requestId');
 
       // Log action
@@ -245,8 +263,22 @@ class BookingRequestService {
   /// Cancel booking request (by user)
   Future<void> cancelRequest(String requestId, String userId) async {
     try {
+      final requestDoc =
+          await _firestore.collection('BookingRequests').doc(requestId).get();
+      final data = requestDoc.data()!;
+      final hallId = data['hallId'];
+      final requestedDate = data['requestedDate'];
+      final requestedEndDate = data['requestedEndDate'] as String?;
+      final List<String> datesToFree =
+          inclusiveDateStrings(requestedDate, requestedEndDate);
+
       await _firestore.collection('BookingRequests').doc(requestId).update({
         'status': 'cancelled',
+      });
+
+      // Free the dates in HallList
+      await _firestore.collection('HallList').doc(hallId).update({
+        'unavailableDates': FieldValue.arrayRemove(datesToFree),
       });
 
       debugPrint('[BookingRequestService] Cancelled request $requestId');
@@ -330,6 +362,7 @@ class BookingRequestService {
           });
           transaction.update(hallRef, {
             'bookedDates': FieldValue.arrayUnion(datesToBook),
+            'unavailableDates': FieldValue.arrayRemove(datesToBook),
           });
         }),
         maxAttempts: 3,

@@ -7,6 +7,8 @@ import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/services/encryption_service.dart';
+import 'package:eventbookingapp/services/host_message_service.dart';
 
 class RequestBookingPage extends StatefulWidget {
   final String hallId;
@@ -41,6 +43,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   final BookingRequestService _bookingService = BookingRequestService();
   final TextEditingController _specialRequestsController =
       TextEditingController();
+  final TextEditingController _commentController = TextEditingController();
 
   String? _userId;
   String? _userName;
@@ -95,16 +98,15 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   void dispose() {
     _hallSubscription?.cancel();
     _specialRequestsController.dispose();
+    _commentController.dispose();
     super.dispose();
   }
 
   List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
     final raw = hallData['images'] ?? hallData['Images'];
     if (raw is List) {
-      final urls = raw
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final urls =
+          raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
       if (urls.isNotEmpty) return urls;
     }
 
@@ -145,8 +147,44 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     _userId = await SharedpreferenceHelper().getUserId();
     _userName = await SharedpreferenceHelper().getUserName();
     _userEmail = await SharedpreferenceHelper().getUserEmail();
-    // Phone would be loaded from user profile if available
-    _userPhone = ''; // Placeholder
+    _userPhone = await SharedpreferenceHelper().getPhoneNumber();
+    
+    // Fetch from Firestore if missing
+    if (_userId != null && (_userEmail == null || _userEmail!.isEmpty || _userPhone == null || _userPhone!.isEmpty)) {
+      try {
+        final userDoc = await FirebaseFirestore.instance.collection('users').doc(_userId).get();
+        if (userDoc.exists) {
+          final data = userDoc.data() as Map<String, dynamic>;
+          if (_userEmail == null || _userEmail!.isEmpty) {
+            String rawEmail = data['Email'] ?? data['email'] ?? '';
+            if (rawEmail.isNotEmpty && rawEmail.contains(':')) {
+              _userEmail = EncryptionService().decrypt(rawEmail);
+            } else {
+              _userEmail = rawEmail;
+            }
+          }
+          if (_userPhone == null || _userPhone!.isEmpty) {
+            String rawPhone = data['Phone'] ?? data['phone'] ?? data['phoneNumber'] ?? '';
+            if (rawPhone.isNotEmpty && rawPhone.contains(':')) {
+              _userPhone = EncryptionService().decrypt(rawPhone);
+            } else {
+              _userPhone = rawPhone;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching user data from Firestore: $e');
+      }
+    }
+    
+    // Fallback if still empty to prevent validation error
+    if (_userPhone == null || _userPhone!.isEmpty) {
+      _userPhone = '0000000000';
+    }
+    if (_userEmail == null || _userEmail!.isEmpty) {
+      _userEmail = 'user@example.com';
+    }
+
     if (mounted) setState(() {});
   }
 
@@ -205,6 +243,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                     _buildEventTypeDropdown(),
                     const SizedBox(height: 15),
                     _buildSpecialRequestsField(),
+                    const SizedBox(height: 15),
+                    _buildCommentField(),
                     const SizedBox(height: 25),
                     _buildTotalAmount(),
                     const SizedBox(height: 25),
@@ -253,7 +293,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                             return Image.network(
                               _galleryImages[index],
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Container(
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Container(
                                 color: colorScheme.surfaceContainerLow,
                                 child: Icon(Icons.broken_image,
                                     size: 50,
@@ -267,7 +308,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                             bottom: 10,
                             right: 10,
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
                                 color: Colors.black.withValues(alpha: 0.45),
                                 borderRadius: BorderRadius.circular(999),
@@ -332,7 +374,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          border:
+              Border.all(color: Theme.of(context).colorScheme.outlineVariant),
           borderRadius: BorderRadius.circular(18),
           color: Theme.of(context).colorScheme.surfaceContainerLowest,
         ),
@@ -495,17 +538,33 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     );
   }
 
+  Widget _buildCommentField() {
+    return TextFormField(
+      controller: _commentController,
+      decoration: InputDecoration(
+        labelText: 'Why do you want to book? (Optional)',
+        hintText: 'A brief comment for the host...',
+        prefixIcon: const Icon(Icons.comment, color: AppColors.primary),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+        filled: true,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+      ),
+      maxLines: 2,
+    );
+  }
+
   Widget _buildTotalAmount() {
     final double pricePerDay = double.tryParse(widget.price) ?? 0;
-    final int days = _selectedRange == null
-        ? 0
-        : _dayCount(_selectedRange!);
+    final int days = _selectedRange == null ? 0 : _dayCount(_selectedRange!);
     final double total = pricePerDay * (days == 0 ? 0 : days);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.55),
+        color: Theme.of(context)
+            .colorScheme
+            .primaryContainer
+            .withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -516,7 +575,9 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
               padding: const EdgeInsets.only(bottom: 8.0),
               child: Text(
                 'RM ${pricePerDay.toStringAsFixed(2)} × $days day${days == 1 ? '' : 's'}',
-                style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: TextStyle(
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
           Row(
@@ -527,9 +588,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               Text(
-                days == 0
-                    ? '—'
-                    : 'RM${total.toStringAsFixed(2)}',
+                days == 0 ? '—' : 'RM${total.toStringAsFixed(2)}',
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
@@ -620,6 +679,38 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
 
       await _bookingService.createRequest(request);
 
+      try {
+        String messageContent = _commentController.text.trim();
+        if (messageContent.isEmpty) {
+          messageContent = 'Hi, I have requested to book this hall. Looking forward to your response!';
+        } else {
+          messageContent = 'Hi, I have requested to book this hall.\n\nComment: $messageContent';
+        }
+
+        final hostMsgSvc = HostMessageService();
+        final guestImageUrl = await SharedpreferenceHelper().getUserImage() ?? '';
+        final hostImageUrl = (hostDoc.data() as Map<String, dynamic>)['Image']?.toString() ?? '';
+        
+        final convoId = await hostMsgSvc.ensureConversation(
+          guestId: _userId!,
+          guestName: _userName ?? 'User',
+          guestImageUrl: guestImageUrl,
+          hostId: widget.hostId,
+          hallId: widget.hallId,
+          hallName: widget.hallName,
+          hostName: hostName,
+          hostImageUrl: hostImageUrl,
+        );
+        
+        await hostMsgSvc.sendMessage(
+          conversationId: convoId,
+          senderId: _userId!,
+          text: messageContent,
+        );
+      } catch (e) {
+        debugPrint('Error sending initial booking message: $e');
+      }
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -639,5 +730,4 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
-
 }

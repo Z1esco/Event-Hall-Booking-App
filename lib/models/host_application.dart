@@ -3,7 +3,8 @@ import 'package:eventbookingapp/models/hall_listing_draft.dart';
 
 /// Document type for host applications
 class ApplicationDocument {
-  final String type; // businessLicense, identificationPhoto, selfie, taxCertificate
+  final String
+      type; // businessLicense, identificationPhoto, selfie, taxCertificate
   final String url;
   final String? urlSha256;
   final DateTime uploadedAt;
@@ -46,6 +47,7 @@ class HostApplication {
   final String address;
   final String city;
   final String description;
+
   /// Venue details collected in the multi-step host flow (map, photos, pricing, etc.)
   final HallListingDraft? hallListing;
   final List<ApplicationDocument> documents;
@@ -109,7 +111,8 @@ class HostApplication {
       applicationId: applicationId,
       userId: map['userId'] ?? '',
       userName: map['userName'] ?? '',
-      userVerificationLevel: ((map['userVerificationLevel'] as num?) ?? 0).toInt(),
+      userVerificationLevel:
+          ((map['userVerificationLevel'] as num?) ?? 0).toInt(),
       userEmail: map['userEmail'] ?? '',
       phoneNumber: map['phoneNumber'] ?? '',
       businessName: map['businessName'] ?? '',

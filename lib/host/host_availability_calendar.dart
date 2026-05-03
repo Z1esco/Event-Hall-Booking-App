@@ -23,7 +23,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
   String? _selectedHallId;
   bool _isLoading = true;
 
-  DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
+  DateTime _dateOnly(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
 
   List<DateTime> _datesInRange(DateTime start, DateTime end) {
     final begin = _dateOnly(start);
@@ -75,7 +76,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
 
       final listings = snapshot.docs.map((doc) {
         final data = doc.data();
-        final title = (data['name'] ?? data['Name'] ?? 'Untitled Hall').toString();
+        final title =
+            (data['name'] ?? data['Name'] ?? 'Untitled Hall').toString();
         return _HostHallListing(id: doc.id, name: title);
       }).toList();
 
@@ -134,7 +136,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
     if (_selectedHallId == null) return;
 
     final datesInRange = _datesInRange(start, end);
-    final allCurrentlyUnavailable = datesInRange.every(_unavailableDates.contains);
+    final allCurrentlyUnavailable =
+        datesInRange.every(_unavailableDates.contains);
 
     try {
       if (allCurrentlyUnavailable) {
@@ -147,7 +150,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
         }
       }
 
-        final dateStrings = _unavailableDates
+      final dateStrings = _unavailableDates
           .map((d) => DateTime(d.year, d.month, d.day))
           .map((d) => d.toIso8601String().split('T').first)
           .toList();
@@ -172,11 +175,11 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(
-                allCurrentlyUnavailable
-                    ? 'Dates marked as available for $hallName'
-                    : 'Dates marked as unavailable for $hallName',
-              ),
+            content: Text(
+              allCurrentlyUnavailable
+                  ? 'Dates marked as available for $hallName'
+                  : 'Dates marked as unavailable for $hallName',
+            ),
             duration: const Duration(milliseconds: 1500),
           ),
         );
@@ -192,9 +195,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
 
   Future<void> _handleDayTap(DateTime selectedDay, DateTime focusedDay) async {
     final day = _dateOnly(selectedDay);
-    final isRangeStartCancel = _rangeStart != null &&
-        _rangeEnd != null &&
-        isSameDay(day, _rangeStart);
+    final isRangeStartCancel =
+        _rangeStart != null && _rangeEnd != null && isSameDay(day, _rangeStart);
 
     if (isRangeStartCancel) {
       setState(() {
@@ -339,7 +341,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                           decoration: BoxDecoration(
                             color: colorScheme.surfaceContainerLowest,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: colorScheme.outlineVariant),
+                            border:
+                                Border.all(color: colorScheme.outlineVariant),
                           ),
                           child: Text(
                             'When you publish a listing, you will see a calendar here.\n\nEach listing gets its own calendar to manage unavailable dates.',
@@ -362,12 +365,14 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerLowest,
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: colorScheme.outlineVariant),
+                              border:
+                                  Border.all(color: colorScheme.outlineVariant),
                             ),
                             padding: const EdgeInsets.all(16),
                             child: TableCalendar(
                               firstDay: DateTime.now(),
-                              lastDay: DateTime.now().add(const Duration(days: 365)),
+                              lastDay:
+                                  DateTime.now().add(const Duration(days: 365)),
                               focusedDay: _focusedDay,
                               rangeStartDay: _rangeStart,
                               rangeEndDay: _rangeEnd,
@@ -402,7 +407,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                                 selectedTextStyle: TextStyle(
                                   color: colorScheme.onPrimary,
                                 ),
-                                rangeHighlightColor: colorScheme.primary.withValues(alpha: 0.18),
+                                rangeHighlightColor:
+                                    colorScheme.primary.withValues(alpha: 0.18),
                                 rangeStartDecoration: BoxDecoration(
                                   color: colorScheme.primary,
                                   shape: BoxShape.circle,
@@ -415,7 +421,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                                   color: colorScheme.onSurface,
                                 ),
                                 todayDecoration: BoxDecoration(
-                                  color: colorScheme.primaryContainer.withValues(alpha: 0.5),
+                                  color: colorScheme.primaryContainer
+                                      .withValues(alpha: 0.5),
                                   shape: BoxShape.circle,
                                 ),
                                 outsideTextStyle: TextStyle(
@@ -481,7 +488,8 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                                   decoration: BoxDecoration(
                                     color: colorScheme.surfaceContainerLowest,
                                     borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: colorScheme.outlineVariant),
+                                    border: Border.all(
+                                        color: colorScheme.outlineVariant),
                                   ),
                                   child: Center(
                                     child: Text(
@@ -499,26 +507,37 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                                   runSpacing: 8,
                                   children: futureUnavailableDates
                                       .map((date) => Material(
-                                            color: colorScheme.errorContainer.withValues(alpha: 0.7),
-                                            borderRadius: BorderRadius.circular(12),
+                                            color: colorScheme.errorContainer
+                                                .withValues(alpha: 0.7),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
                                             child: InkWell(
-                                              onTap: () => _toggleDateAvailability(date, date),
-                                              borderRadius: BorderRadius.circular(12),
+                                              onTap: () =>
+                                                  _toggleDateAvailability(
+                                                      date, date),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
                                               child: Padding(
-                                                padding: const EdgeInsets.symmetric(
-                                                    horizontal: 12, vertical: 8),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 12,
+                                                        vertical: 8),
                                                 child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
                                                   children: [
                                                     Icon(Icons.close,
                                                         size: 16,
-                                                        color: colorScheme.onErrorContainer),
+                                                        color: colorScheme
+                                                            .onErrorContainer),
                                                     const SizedBox(width: 6),
                                                     Text(
                                                       '${date.month}/${date.day}/${date.year}',
                                                       style: TextStyle(
-                                                        color: colorScheme.onErrorContainer,
-                                                        fontWeight: FontWeight.w600,
+                                                        color: colorScheme
+                                                            .onErrorContainer,
+                                                        fontWeight:
+                                                            FontWeight.w600,
                                                         fontSize: 12,
                                                       ),
                                                     ),

@@ -12,6 +12,11 @@ import 'package:flutter/material.dart';
 
 import 'profile_common.dart';
 
+/// The [ProfileLoginSecurityPage] handles user authentication settings.
+/// This includes:
+/// - Changing the user's password (or setting one if they signed in with Google)
+/// - Managing multi-factor authentication (MFA)
+/// - Permanently deleting the user account
 class ProfileLoginSecurityPage extends StatefulWidget {
   const ProfileLoginSecurityPage({super.key});
 
@@ -28,6 +33,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
   bool _phoneVerified = false;
   String _email = '';
   String _phone = '';
+  bool _isGoogleOnly = false;
 
   @override
   void initState() {
@@ -65,7 +71,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
       firestoreLevel = VerificationService.levelFromMap(data);
       firestoreEmailVerified = data?['emailVerified'] == true;
       firestorePhoneVerified = data?['phoneVerified'] == true;
-      
+
       if (data != null && data['Phone'] != null) {
         firestorePhone = EncryptionService().decrypt(data['Phone'] as String);
       }
@@ -87,8 +93,10 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     });
 
     String storedPhone = await SharedpreferenceHelper().getPhoneNumber() ?? '';
-    
-    if (storedPhone.isEmpty && firestorePhone != null && firestorePhone.isNotEmpty) {
+
+    if (storedPhone.isEmpty &&
+        firestorePhone != null &&
+        firestorePhone.isNotEmpty) {
       storedPhone = firestorePhone;
       await SharedpreferenceHelper().savePhoneNumber(storedPhone);
     }
@@ -96,6 +104,9 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     if (mounted) {
       setState(() {
         _phone = storedPhone;
+        // Check if the user signed in with Google and doesn't have a password set yet.
+        // This will be used to show "Set Password" instead of "Change Password" in the UI.
+        _isGoogleOnly = AuthMethods().isGoogleOnlyAccount();
       });
     }
   }
@@ -129,7 +140,8 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     if (_verifiedMethodCount >= 2) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Multi-factor authentication is enabled.')),
+        const SnackBar(
+            content: Text('Multi-factor authentication is enabled.')),
       );
       return;
     }
@@ -200,7 +212,8 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
+            child:
+                Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
           ),
           FilledButton(
             onPressed: () async {
@@ -254,6 +267,96 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     );
   }
 
+  /// Shows a dialog allowing users who signed in via Google (and thus have no
+  /// password provider linked) to set a password. This links the email/password
+  /// provider to their account, enabling login via the standard email form.
+  void _showSetPasswordDialog() {
+    final newPwController = TextEditingController();
+    final confirmPwController = TextEditingController();
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Set Password'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'You signed in with Google. Set a password so you can '
+                'also log in with your email and password.',
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 16),
+              _buildPasswordField(newPwController, 'New Password'),
+              const SizedBox(height: 8),
+              Text(
+                'Use 8+ characters with upper & lower case, a number, and a symbol.',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              ),
+              const SizedBox(height: 12),
+              _buildPasswordField(confirmPwController, 'Confirm Password'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child:
+                Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (newPwController.text != confirmPwController.text) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Passwords do not match'),
+                  backgroundColor: Colors.red,
+                ));
+                return;
+              }
+              final err = InputValidationService()
+                  .validateStrongPassword(newPwController.text);
+              if (err != null) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(err),
+                  backgroundColor: Colors.red,
+                ));
+                return;
+              }
+
+              final result = await AuthMethods()
+                  .linkPasswordToAccount(newPwController.text);
+
+              if (ctx.mounted) Navigator.pop(ctx);
+
+              if (mounted) {
+                if (result == null) {
+                  // Success — refresh state
+                  setState(() => _isGoogleOnly = false);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text(
+                      'Password set! You can now log in with your email and password.',
+                    ),
+                    backgroundColor: Colors.green,
+                  ));
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(result),
+                    backgroundColor: Colors.red,
+                  ));
+                }
+              }
+            },
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('Set Password'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleDeleteAccount() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -261,8 +364,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
         String inputText = '';
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
-            final isConfirmed =
-                inputText.trim() == 'CONFIRM';
+            final isConfirmed = inputText.trim() == 'CONFIRM';
             return AlertDialog(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -325,9 +427,8 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
                 ),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: isConfirmed
-                        ? _destructiveRed
-                        : Colors.grey.shade300,
+                    backgroundColor:
+                        isConfirmed ? _destructiveRed : Colors.grey.shade300,
                   ),
                   onPressed:
                       isConfirmed ? () => Navigator.of(ctx).pop(true) : null,
@@ -398,8 +499,12 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
               children: [
                 ProfileSettingRow(
                   label: 'Password',
-                  value: 'Change password',
-                  onTap: _showChangePasswordDialog,
+                  value: _isGoogleOnly
+                      ? 'Set a password for email login'
+                      : 'Change password',
+                  onTap: _isGoogleOnly
+                      ? _showSetPasswordDialog
+                      : _showChangePasswordDialog,
                 ),
                 const ProfileListDivider(),
                 ProfileSettingRow(

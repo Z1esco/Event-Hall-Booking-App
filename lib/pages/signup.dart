@@ -171,8 +171,7 @@ class _SignUpState extends State<SignUp> {
                   height: 60,
                   decoration: BoxDecoration(
                       color: Colors.white,
-                      border:
-                          Border.all(color: AppColors.primary, width: 2),
+                      border: Border.all(color: AppColors.primary, width: 2),
                       borderRadius: BorderRadius.circular(30)),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,

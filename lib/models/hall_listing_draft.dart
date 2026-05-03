@@ -5,6 +5,7 @@ class HallListingDraft {
   final String hallType;
   final double? latitude;
   final double? longitude;
+
   /// Human-readable location / address near the pin
   final String placeAddress;
   final int toiletCount;
@@ -76,6 +77,4 @@ class HallListingDraft {
       weekendPriceRm: (map['weekendPriceRm'] as num?)?.toDouble() ?? 0,
     );
   }
-
 }
-

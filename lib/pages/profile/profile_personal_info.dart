@@ -106,15 +106,15 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  const BorderSide(color: AppColors.primary, width: 2),
+              borderSide: const BorderSide(color: AppColors.primary, width: 2),
             ),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
+            child:
+                Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
           ),
           FilledButton(
             onPressed: () async {
@@ -163,7 +163,8 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
                 if (mounted) {
                   setState(() => _username = newUsername);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Username updated successfully!')),
+                    const SnackBar(
+                        content: Text('Username updated successfully!')),
                   );
                 }
 
@@ -201,29 +202,27 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  const BorderSide(color: AppColors.primary, width: 2),
+              borderSide: const BorderSide(color: AppColors.primary, width: 2),
             ),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
+            child:
+                Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
           ),
           FilledButton(
             onPressed: () async {
               final phone = controller.text.trim();
-              final normalizedPhone =
-                  phone.replaceAll(RegExp(r'[^+0-9]'), '');
+              final normalizedPhone = phone.replaceAll(RegExp(r'[^+0-9]'), '');
               await SharedpreferenceHelper().savePhoneNumber(phone);
               if (_userId != null) {
                 final String encryptedPhone =
                     EncryptionService().encrypt(normalizedPhone);
                 final String phoneHash =
                     EncryptionService().hash(normalizedPhone);
-                await DatabaseMethods()
-                    .updateUserProfile(_userId!, {
+                await DatabaseMethods().updateUserProfile(_userId!, {
                   'Phone': encryptedPhone,
                   'PhoneHash': phoneHash,
                 });
