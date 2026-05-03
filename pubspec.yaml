@@ -42,7 +42,6 @@ dependencies:
   google_sign_in: ^6.2.1
   image_picker: 
   firebase_storage: 
-  random_string: 
   intl:
   shared_preferences: 
   geolocator: 
