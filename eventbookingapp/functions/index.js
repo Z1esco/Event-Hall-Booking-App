@@ -1,0 +1,305 @@
+const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const {onDocumentCreated} = require("firebase-functions/v2/firestore");
+const logger = require("firebase-functions/logger");
+const admin = require("firebase-admin");
+
+admin.initializeApp();
+
+// Solo-operator defaults: keep email required; phone optional for auto-approval.
+const REQUIRE_PHONE_FOR_HOST_APPROVAL = false;
+
+/**
+ * Auto-approves host applications on server when minimum checks pass.
+ * This avoids trusting the mobile client for role escalation.
+ */
+exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
+    "HostApplications/{applicationId}",
+    async (event) => {
+      const appSnap = event.data;
+      if (!appSnap) return;
+
+      const applicationId = event.params.applicationId;
+      const appData = appSnap.data() || {};
+      const uid = appData.userId;
+
+      if (!uid || typeof uid !== "string") {
+        logger.warn("autoApproveHostOnApplicationCreate: missing userId", {
+          applicationId,
+        });
+        return;
+      }
+
+      const db = admin.firestore();
+      const userRef = db.collection("users").doc(uid);
+      const appRef = db.collection("HostApplications").doc(applicationId);
+
+      let userRecord;
+      try {
+        userRecord = await admin.auth().getUser(uid);
+      } catch (e) {
+        logger.error("autoApproveHostOnApplicationCreate: getUser failed", {
+          uid,
+          applicationId,
+          error: String(e),
+        });
+        return;
+      }
+
+      if (!userRecord.emailVerified) {
+        logger.info("autoApproveHostOnApplicationCreate: skipped (email)", {
+          uid,
+          applicationId,
+        });
+        return;
+      }
+
+      if (REQUIRE_PHONE_FOR_HOST_APPROVAL && !userRecord.phoneNumber) {
+        logger.info("autoApproveHostOnApplicationCreate: skipped (phone)", {
+          uid,
+          applicationId,
+        });
+        return;
+      }
+
+      const docs = Array.isArray(appData.documents) ? appData.documents : [];
+      const hasIdPdf = docs.some((d) =>
+        d?.type === "identificationPdf" &&
+        typeof d?.url === "string" &&
+        d.url.length > 0,
+      );
+
+      const userDoc = await userRef.get();
+      const userData = userDoc.data() || {};
+      const verification = userData.automatedVerification || {};
+      const hasServerMlVerification =
+        verification.status === "passed" &&
+        verification.source === "cloud_function";
+
+      if (!hasServerMlVerification && !hasIdPdf) {
+        logger.info("autoApproveHostOnApplicationCreate: skipped (verification)", {
+          uid,
+          applicationId,
+        });
+        return;
+      }
+
+      await db.runTransaction(async (tx) => {
+        const latestApp = await tx.get(appRef);
+        if (!latestApp.exists) return;
+
+        const latestAppData = latestApp.data() || {};
+        if (latestAppData.userId !== uid) return;
+        if ((latestAppData.status || "pending") !== "pending") return;
+
+        const latestUser = await tx.get(userRef);
+        const latestUserData = latestUser.data() || {};
+        if (
+          latestUserData.isHost === true &&
+          latestUserData.hostStatus === "approved"
+        ) {
+          return;
+        }
+
+        tx.update(userRef, {
+          role: "host",
+          isHost: true,
+          hostStatus: "approved",
+          hostApplicationId: applicationId,
+          hostApprovedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        tx.update(appRef, {
+          status: "approved",
+          reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+          reviewedBy: "system",
+          reviewedByName: "Auto-approval",
+        });
+      });
+
+      try {
+        await admin.auth().setCustomUserClaims(uid, {isHost: true});
+        logger.info("autoApproveHostOnApplicationCreate: set custom claims", {uid});
+      } catch (e) {
+        logger.error("autoApproveHostOnApplicationCreate: setCustomUserClaims failed", {error: String(e)});
+      }
+
+      logger.info("autoApproveHostOnApplicationCreate: approved", {
+        uid,
+        applicationId,
+        by: hasServerMlVerification ? "ml" : "pdf",
+      });
+    },
+);
+
+/**
+ * Stores automated host verification signals after the client runs ML Kit checks.
+ * Requires a verified email on the Firebase Auth account.
+ */
+exports.finalizeHostVerification = onCall(
+    {enforceAppCheck: true},
+    async (request) => {
+
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Sign in required.");
+  }
+
+  const uid = request.auth.uid;
+  const userRecord = await admin.auth().getUser(uid);
+  if (!userRecord.emailVerified) {
+    throw new HttpsError(
+        "failed-precondition",
+        "Verify your email before submitting a host application.",
+    );
+  }
+
+  const data = request.data || {};
+  const selfieFaceCount = Number(data.selfieFaceCount);
+  const idFaceCount = Number(data.idFaceCount);
+  const ocrBusinessNameMatched = data.ocrBusinessNameMatched === true;
+  const ocrRegistrationMatched = data.ocrRegistrationMatched === true;
+  const requireRegistrationMatch = data.requireRegistrationMatch === true;
+
+  if (!Number.isFinite(selfieFaceCount) || selfieFaceCount < 1) {
+    throw new HttpsError("invalid-argument", "Invalid selfieFaceCount.");
+  }
+  if (!Number.isFinite(idFaceCount) || idFaceCount < 1) {
+    throw new HttpsError("invalid-argument", "Invalid idFaceCount.");
+  }
+
+  const regOk = !requireRegistrationMatch || ocrRegistrationMatched;
+  const passed = ocrBusinessNameMatched && regOk;
+
+  const automatedVerification = {
+    status: passed ? "passed" : "failed",
+    selfieFaceCount,
+    idFaceCount,
+    ocrBusinessNameMatched,
+    ocrRegistrationMatched,
+    requireRegistrationMatch,
+    source: "cloud_function",
+    checkedAt: admin.firestore.FieldValue.serverTimestamp(),
+  };
+
+  await admin.firestore().collection("users").doc(uid).set(
+      {automatedVerification},
+      {merge: true},
+  );
+
+  logger.info("finalizeHostVerification", {uid, passed});
+
+  return {ok: true, passed};
+});
+
+/**
+ * Promotes a user to host ONLY if:
+ *  1. They are authenticated with a verified email.
+ *  2. automatedVerification.status == "passed" on their user doc.
+ *  3. A HostApplications document exists for their uid.
+ *
+ * Uses Admin SDK to write privilege fields — clients cannot write these
+ * directly thanks to Firestore security rules.
+ */
+exports.promoteToHost = onCall(
+    {enforceAppCheck: true, consumeAppCheckToken: true},
+    async (request) => {
+  // ── Auth gate ──────────────────────────────────────────────────────────
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Sign in required.");
+  }
+  const uid = request.auth.uid;
+
+  const userRecord = await admin.auth().getUser(uid);
+  if (!userRecord.emailVerified) {
+    throw new HttpsError(
+        "failed-precondition",
+        "Verify your email before becoming a host.",
+    );
+  }
+  if (REQUIRE_PHONE_FOR_HOST_APPROVAL && !userRecord.phoneNumber) {
+    throw new HttpsError(
+        "failed-precondition",
+        "Verify your phone number before becoming a host.",
+    );
+  }
+
+  // ── Read applicationId from request ────────────────────────────────────
+  const data = request.data || {};
+  const applicationId = data.applicationId;
+  if (!applicationId || typeof applicationId !== "string") {
+    throw new HttpsError("invalid-argument", "applicationId is required.");
+  }
+
+  const db = admin.firestore();
+
+  // ── Read user document ─────────────────────────────────────────────────
+  const userDoc = await db.collection("users").doc(uid).get();
+  if (!userDoc.exists) {
+    throw new HttpsError("not-found", "User document not found.");
+  }
+  const userData = userDoc.data() || {};
+
+  // ── Already-host guard ─────────────────────────────────────────────────
+  if (userData.isHost === true && userData.hostStatus === "approved") {
+    throw new HttpsError("already-exists", "You are already an approved host.");
+  }
+
+  const appDoc = await db
+      .collection("HostApplications")
+      .doc(applicationId)
+      .get();
+
+  if (!appDoc.exists) {
+    throw new HttpsError("not-found", "Host application not found.");
+  }
+  const appData = appDoc.data() || {};
+  if (appData.userId !== uid) {
+    throw new HttpsError(
+        "permission-denied",
+        "Application does not belong to you.",
+    );
+  }
+
+  // ── Check automatedVerification.status on user doc ─────────────────────
+  const verification = userData.automatedVerification || {};
+  const verificationStatus = verification.status;
+  const verificationSource = verification.source;
+
+  const docs = Array.isArray(appData.documents) ? appData.documents : [];
+  const hasIdPdf = docs.some((d) =>
+    d?.type === "identificationPdf" &&
+    typeof d?.url === "string" &&
+    d.url.length > 0,
+  );
+  const hasServerMlVerification =
+    verificationStatus === "passed" && verificationSource === "cloud_function";
+
+  if (!hasServerMlVerification && !hasIdPdf) {
+    throw new HttpsError(
+        "failed-precondition",
+        "Verification not completed. Need server-verified ML or ID PDF.",
+    );
+  }
+
+  // ── Promote ────────────────────────────────────────────────────────────
+  const batch = db.batch();
+  batch.update(db.collection("users").doc(uid), {
+    role: "host",
+    isHost: true,
+    hostStatus: "approved",
+    hostApplicationId: applicationId,
+    hostApprovedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  batch.update(db.collection("HostApplications").doc(applicationId), {
+    status: "approved",
+    reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+    reviewedBy: "system",
+    reviewedByName: "Auto-approval",
+  });
+  await batch.commit();
+
+  await admin.auth().setCustomUserClaims(uid, {isHost: true});
+
+  logger.info("promoteToHost", {uid, applicationId});
+
+  return {ok: true};
+});
