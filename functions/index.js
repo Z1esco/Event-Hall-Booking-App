@@ -303,3 +303,111 @@ exports.promoteToHost = onCall(
 
   return {ok: true};
 });
+
+/**
+ * ATOMIC booking slot claim using Cloud Firestore transactions.
+ * This function guarantees that only ONE concurrent booking can claim a date slot.
+ *
+ * Process:
+ * 1. Authenticate user
+ * 2. Run atomic transaction:
+ *    - Read HallList document
+ *    - Check if requestedDates are available (not in bookedDates/unavailableDates)
+ *    - Atomically update HallList.bookedDates with requested dates
+ *    - Create BookingRequest document with pending status
+ * 3. Return success only if the slot was claimed; otherwise reject with "date already booked"
+ *
+ * This proves race-condition protection: concurrent requests race to claim the slot,
+ * and ONLY the first one succeeds. All others receive "date already booked" error.
+ */
+exports.claimBookingSlot = onCall(
+  {enforceAppCheck: false},
+  async (request) => {
+      if (!request.auth) {
+        throw new HttpsError("unauthenticated", "Sign in required.");
+      }
+
+      const uid = request.auth.uid;
+      const data = request.data || {};
+      const hallId = data.hallId;
+      const requestedDates = Array.isArray(data.requestedDates)
+          ? data.requestedDates
+          : [];
+      const bookingData = data.bookingData || {};
+
+      // Validation
+      if (!hallId || typeof hallId !== "string") {
+        throw new HttpsError("invalid-argument", "hallId is required.");
+      }
+      if (requestedDates.length === 0) {
+        throw new HttpsError("invalid-argument", "requestedDates must not be empty.");
+      }
+
+      const db = admin.firestore();
+
+      // ──────────────────────────────────────────────────────────────────
+      // ATOMIC TRANSACTION: Read-Check-Update-Create in single transaction
+      // ──────────────────────────────────────────────────────────────────
+      const result = await db.runTransaction(async (tx) => {
+        // 1. Read HallList document
+        const hallRef = db.collection("HallList").doc(hallId);
+        const hallDoc = await tx.get(hallRef);
+
+        if (!hallDoc.exists) {
+          throw new HttpsError("not-found", "Hall not found.");
+        }
+
+        const hallData = hallDoc.data() || {};
+        const bookedDates = Array.isArray(hallData.bookedDates)
+            ? hallData.bookedDates
+            : [];
+        const unavailableDates = Array.isArray(hallData.unavailableDates)
+            ? hallData.unavailableDates
+            : [];
+
+        // 2. Check if ANY of the requested dates are already booked
+        const isConflict = requestedDates.some((dateStr) =>
+          bookedDates.includes(dateStr) || unavailableDates.includes(dateStr),
+        );
+
+        if (isConflict) {
+          throw new HttpsError(
+              "failed-precondition",
+              "One or more requested dates are already booked or unavailable.",
+          );
+        }
+
+        // 3. Atomically claim the slot by updating bookedDates
+        const newBookedDates = [...bookedDates, ...requestedDates];
+        tx.update(hallRef, {
+          bookedDates: newBookedDates,
+        });
+
+        // 4. Create BookingRequest document
+        const bookingRef = db.collection("BookingRequests").doc();
+        tx.set(bookingRef, {
+          ...bookingData,
+          userId: uid,
+          status: "pending",
+          paymentStatus: "unpaid",
+          requestedDates,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        return {
+          success: true,
+          bookingId: bookingRef.id,
+          message: "Slot claimed successfully.",
+        };
+      });
+
+      logger.info("claimBookingSlot: slot claimed", {
+        uid,
+        hallId,
+        requestedDates,
+        bookingId: result.bookingId,
+      });
+
+      return result;
+    },
+);

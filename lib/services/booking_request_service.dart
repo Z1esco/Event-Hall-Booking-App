@@ -103,8 +103,8 @@ class BookingRequestService {
           .add(encryptedRequest.toMap());
 
       // Block the dates in HallList immediately to prevent double booking requests
-      final List<String> datesToBlock = inclusiveDateStrings(
-          request.requestedDate, request.requestedEndDate);
+      final List<String> datesToBlock =
+          inclusiveDateStrings(request.requestedDate, request.requestedEndDate);
       await _firestore.collection('HallList').doc(request.hallId).update({
         'unavailableDates': FieldValue.arrayUnion(datesToBlock),
       });

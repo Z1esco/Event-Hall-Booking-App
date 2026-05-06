@@ -16,6 +16,10 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/BookingRequests/$(brId)).data;
     }
 
+    function listOrEmpty(value) {
+      return value is list ? value : [];
+    }
+
     /// Booking party fields that must never change on update.
     function bookingPartiesUnchanged() {
       return request.resource.data.userId == resource.data.userId &&
@@ -35,9 +39,12 @@ service cloud.firestore {
     /// The client must provide a normalized requestedDates array with every day in the range.
     function isDateSlotAvailable(hallId, requestedDates) {
       let hallPath = /databases/$(database)/documents/HallList/$(hallId);
+      let hallData = get(hallPath).data;
+      let bookedDates = listOrEmpty(hallData.bookedDates);
+      let unavailableDates = listOrEmpty(hallData.unavailableDates);
       return exists(hallPath) &&
-        !(get(hallPath).data.bookedDates.hasAny(requestedDates) ||
-          get(hallPath).data.unavailableDates.hasAny(requestedDates));
+        !(bookedDates.hasAny(requestedDates) ||
+          unavailableDates.hasAny(requestedDates));
     }
 
     // ── Host applications (become a host) ─────────────────────────────────
