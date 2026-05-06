@@ -20,7 +20,12 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthMethods {
   final FirebaseAuth auth = FirebaseAuth.instance;
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    // Web client ID (type 3) from google-services.json — required on Android
+    // to obtain a valid idToken for Firebase Auth credential exchange.
+    serverClientId:
+        '1083225002280-614aujp9jchhso7rphmrjk8ija2qece4.apps.googleusercontent.com',
+  );
   final InputValidationService _validator = InputValidationService();
 
   // ════════════════════════════════════════════════════════════════════════════
