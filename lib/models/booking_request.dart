@@ -58,6 +58,9 @@ class BookingRequest {
   });
 
   Map<String, dynamic> toMap() {
+    final requestedDates =
+        _inclusiveDateStrings(requestedDate, requestedEndDate);
+
     return {
       'hallId': hallId,
       'hallName': hallName,
@@ -72,6 +75,7 @@ class BookingRequest {
       'userPhone': userPhone,
       'requestedDate': requestedDate,
       'requestedEndDate': requestedEndDate,
+      'requestedDates': requestedDates,
       'numberOfGuests': numberOfGuests,
       'eventType': eventType,
       'specialRequests': specialRequests,
@@ -175,5 +179,19 @@ class BookingRequest {
       return requestedDate;
     }
     return '$requestedDate – $end';
+  }
+
+  List<String> _inclusiveDateStrings(String start, String? end) {
+    final DateTime startDate = DateTime.parse(start);
+    final String endString = (end == null || end.isEmpty) ? start : end;
+    final DateTime endDate = DateTime.parse(endString);
+
+    final out = <String>[];
+    for (var current = DateTime(startDate.year, startDate.month, startDate.day);
+        !current.isAfter(DateTime(endDate.year, endDate.month, endDate.day));
+        current = current.add(const Duration(days: 1))) {
+      out.add(current.toIso8601String().split('T').first);
+    }
+    return out;
   }
 }

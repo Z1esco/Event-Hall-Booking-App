@@ -31,6 +31,15 @@ service cloud.firestore {
       );
     }
 
+    /// Check that the requested dates are not already booked or marked unavailable.
+    /// The client must provide a normalized requestedDates array with every day in the range.
+    function isDateSlotAvailable(hallId, requestedDates) {
+      let hallPath = /databases/$(database)/documents/HallList/$(hallId);
+      return exists(hallPath) &&
+        !(get(hallPath).data.bookedDates.hasAny(requestedDates) ||
+          get(hallPath).data.unavailableDates.hasAny(requestedDates));
+    }
+
     // ── Host applications (become a host) ─────────────────────────────────
     match /HostApplications/{applicationId} {
       allow create: if isSignedIn() &&
@@ -189,7 +198,14 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         request.resource.data.userId == request.auth.uid &&
         request.resource.data.status == 'pending' &&
-        request.resource.data.paymentStatus == 'unpaid';
+        request.resource.data.paymentStatus == 'unpaid' &&
+        request.resource.data.requestedDates is list &&
+        request.resource.data.requestedDates.size() > 0 &&
+        // Server-side guard: reject if the date is already booked/unavailable
+        isDateSlotAvailable(
+          request.resource.data.hallId,
+          request.resource.data.requestedDates
+        );
 
       // Guest: cancel pending, or touch payment fields only.
       // Host: any update keeping same booker/hall/host.

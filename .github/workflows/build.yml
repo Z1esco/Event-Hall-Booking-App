@@ -78,6 +78,10 @@ jobs:
         with:
           appId: ${{ secrets.FIREBASE_APP_ID }}
           token: ${{ secrets.FIREBASE_TOKEN }}
-          testers: "your-tester-email@example.com" 
+          testers: "ahilmi03@gmail.com"
+          groups: "hallbooker-testers"
           file: build/app/outputs/flutter-apk/app-release.apk
-          releaseNotes: "Automated build pushed to main branch"
+          releaseNotes: |
+            Build #${{ github.run_number }} — $(date -u '+%Y-%m-%d %H:%M UTC')
+            Branch: ${{ github.ref_name }}
+            Commit: ${{ github.sha }}
