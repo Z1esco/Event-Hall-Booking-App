@@ -38,6 +38,9 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# split-debug-info symbols (do not commit symbol maps)
+build/symbols/
+
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile

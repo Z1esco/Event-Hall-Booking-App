@@ -13,12 +13,11 @@ class RootDetectionService {
 
   /// Check if device is rooted (Android) or jailbroken (iOS)
   Future<bool> isDeviceRooted() async {
-    // Temporarily disabled for dynamic analysis
-    // if (Platform.isAndroid) {
-    //   return await _checkAndroidRoot();
-    // } else if (Platform.isIOS) {
-    //   return await _checkIOSJailbreak();
-    // }
+    if (Platform.isAndroid) {
+      return await _checkAndroidRoot();
+    } else if (Platform.isIOS) {
+      return await _checkIOSJailbreak();
+    }
     return false;
   }
 

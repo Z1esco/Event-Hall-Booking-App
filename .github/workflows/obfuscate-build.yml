@@ -1,0 +1,45 @@
+name: Obfuscate & Build Release (Android)
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build-android-obfuscate:
+    name: Build Android release (obfuscated)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 'stable'
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build obfuscated APK and AAB
+        run: |
+          mkdir -p build/symbols/android
+          flutter build apk --release --obfuscate --split-debug-info=build/symbols/android
+          flutter build appbundle --release --obfuscate --split-debug-info=build/symbols/android || true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload AAB artifact (if built)
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload split-debug-info (symbols)
+        uses: actions/upload-artifact@v4
+        with:
+          name: split-debug-info-android
+          path: build/symbols/android
