@@ -1,7 +1,7 @@
 # Copy this file to android/key.properties and replace placeholder values.
 # This file is safe to commit; android/key.properties is ignored by git.
 
-storePassword=Zulhilmi70_
-keyPassword=Zulhilmi70_
+storePassword=your_store_password_here
+keyPassword=your_key_password_here
 keyAlias=upload
 storeFile=app/upload-keystore.jks

@@ -321,7 +321,7 @@ exports.promoteToHost = onCall(
  * and ONLY the first one succeeds. All others receive "date already booked" error.
  */
 exports.claimBookingSlot = onCall(
-  {enforceAppCheck: false},
+  {enforceAppCheck: true, consumeAppCheckToken: true},
   async (request) => {
       if (!request.auth) {
         throw new HttpsError("unauthenticated", "Sign in required.");
