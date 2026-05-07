@@ -74,11 +74,19 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
       const hasServerMlVerification =
         verification.status === "passed" &&
         verification.source === "cloud_function";
+      
+      // Also accept client-reported verification (with manual ID PDF as backup)
+      const hasClientReportedVerification =
+        verification.status === "passed" &&
+        verification.source === "client_reported";
+      
+      const acceptableVerification = hasServerMlVerification || (hasClientReportedVerification && hasIdPdf);
 
-      if (!hasServerMlVerification && !hasIdPdf) {
+      if (!acceptableVerification) {
         logger.info("autoApproveHostOnApplicationCreate: skipped (verification)", {
           uid,
           applicationId,
+          verificationSource: verification.source,
         });
         return;
       }
@@ -132,7 +140,15 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
 );
 
 /**
- * Stores automated host verification signals after the client runs ML Kit checks.
+ * Stores host verification signals after client-side ML Kit checks.
+ * ⚠️ SECURITY: This function accepts CLIENT-REPORTED verification results only.
+ * These are NOT server-verified and should NOT be used as the sole basis for approval.
+ * 
+ * For production: implement actual server-side ML verification by:
+ * 1. Having client upload raw images to Cloud Storage with signed URLs
+ * 2. Cloud Function downloads images and runs Google Vision API / ML Kit server-side
+ * 3. Mark results as source: "cloud_function" only after server-side verification
+ * 
  * Requires a verified email on the Firebase Auth account.
  */
 exports.finalizeHostVerification = onCall(
@@ -176,7 +192,8 @@ exports.finalizeHostVerification = onCall(
     ocrBusinessNameMatched,
     ocrRegistrationMatched,
     requireRegistrationMatch,
-    source: "cloud_function",
+    source: "client_reported",
+    verificationMethod: "client_ml_kit",
     checkedAt: admin.firestore.FieldValue.serverTimestamp(),
   };
 
@@ -185,7 +202,7 @@ exports.finalizeHostVerification = onCall(
       {merge: true},
   );
 
-  logger.info("finalizeHostVerification", {uid, passed});
+  logger.warn("finalizeHostVerification: CLIENT-REPORTED verification (not server-verified)", {uid, passed, source: "client_ml_kit"});
 
   return {ok: true, passed};
 });
@@ -270,15 +287,33 @@ exports.promoteToHost = onCall(
     typeof d?.url === "string" &&
     d.url.length > 0,
   );
+  
+  // NOTE: verificationSource can be:
+  // - "cloud_function": Server-side verified (requires actual server ML verification implemented)
+  // - "client_reported": Client-side ML Kit results (NOT server-verified, use with caution)
+  // - undefined/other: Not verified
   const hasServerMlVerification =
     verificationStatus === "passed" && verificationSource === "cloud_function";
+  
+  const hasClientReportedVerification =
+    verificationStatus === "passed" && verificationSource === "client_reported";
 
-  if (!hasServerMlVerification && !hasIdPdf) {
+  // For now: Accept either server-verified or client-reported + manual ID review
+  // TODO: Transition to requiring true server-side ML verification
+  if (!hasServerMlVerification && !hasClientReportedVerification && !hasIdPdf) {
     throw new HttpsError(
         "failed-precondition",
-        "Verification not completed. Need server-verified ML or ID PDF.",
+        "Verification not completed. Need ML verification or ID PDF submission.",
     );
   }
+
+  logger.info("promoteToHost: verification check", {
+    uid,
+    hasServerMlVerification,
+    hasClientReportedVerification,
+    hasIdPdf,
+    verificationSource,
+  });
 
   // ── Promote ────────────────────────────────────────────────────────────
   const batch = db.batch();
