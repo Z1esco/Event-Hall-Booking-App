@@ -1,342 +1,295 @@
-# 🏛️ Halla — Full Application Scan Summary
+# Halla App — Full Security Scan Summary
 
-> **Generated:** 2026-05-04  
-> **Project:** Halla Event Hall Booking System  
-> **Firebase Project ID:** `hallapp-feb79`
-
----
-
-## 1. Project Identity
-
-| Attribute | Value |
-|---|---|
-| **App Name** | Halla (Event Hall Booking System) |
-| **Package** | `eventbookingapp` |
-| **Version** | `1.0.0+1` |
-| **Firebase Project** | `hallapp-feb79` |
-| **Type** | Final Year Project — Peer-to-Peer Event Hall Booking Platform |
-| **Brand** | Custom icon set for Android, iOS, macOS, Windows, Web |
+**Generated:** 2026-05-07  
+**Files scanned:** 25+ source files across Firestore rules, Cloud Functions, Dart services, pages, and config
 
 ---
 
-## 2. Technology Stack
+## 1. Firestore Security Rules (`firestore.rules`)
 
-| Layer | Technology | Details |
+| Collection | Read Rule | Write Rule |
 |---|---|---|
-| **Frontend Framework** | Flutter (Dart) | SDK `>=3.0.2 <4.0.0` |
-| **Native Compilation** | Kotlin (Android), Swift (iOS) | AOT compilation via Flutter |
-| **Backend / Database** | Firebase Firestore (NoSQL) | Enterprise-grade security rules |
-| **Serverless Logic** | Firebase Cloud Functions | Node.js 22, Admin SDK |
-| **Authentication** | Firebase Auth | Email/password, Google OAuth 2.0, Phone OTP |
-| **App Integrity** | Firebase App Check | Play Integrity (Android), DeviceCheck/App Attest (iOS) |
-| **File Storage** | Firebase Storage | Receipts, profile images, hall images, host docs |
-| **Hosting** | Firebase Hosting | SPA rewrite rules |
-| **Mapping** | OpenStreetMap via `flutter_map` | Geolocation + reverse geocoding |
+| `HallList` | `if true;` (public) | `if isAdmin() && isValidHallData();` |
+| `BookingRequests` | Owned by user or host | `isDateSlotAvailable()` check (non-atomic) |
+| `HostApplications` | Owner or admin | Owner create, admin update |
+| `PaymentReceipts` | Owner or host | Owner create, host verify |
+| `users` | Self or admin (with field restrictions) | Self (limited fields), admin |
+| `HostConversations` | Participant | Participant |
+| `Conversations` | Participant | Participant |
+| `SystemLogs` | Admin only | Admin only |
 
-### Supported Platforms
+### Critical Finding — TOCTOU Race Condition
 
-| Platform | Status |
-|---|---|
-| Android | ✅ Full support |
-| iOS | ✅ Full support |
-| macOS | ✅ Supported |
-| Windows | ✅ Supported |
-| Web | ✅ Supported (Firebase Hosting + SPA) |
-| Linux | ✅ Supported (CMake build) |
-
----
-
-## 3. Architecture Overview
-
-```mermaid
-flowchart TD
-    A[Flutter App - Dart] --> B[Firebase Auth]
-    A --> C[Cloud Firestore]
-    A --> D[Firebase Storage]
-    A --> E[Firebase Cloud Functions]
-    A --> F[Google ML Kit - On Device]
-    A --> G[Google Sign-In]
-    
-    E --> H[Admin SDK - Role Promotion]
-    E --> I[Auto-Approve Host]
-    E --> J[Finalize Verification]
-    
-    C --> K[Security Rules - RBAC]
-    D --> L[Storage Rules - UID Scoped]
-    
-    F --> M[Face Detection]
-    F --> N[Text Recognition OCR]
-```
-
----
-
-## 4. Firestore Collections & Data Model
-
-| Collection | Purpose | Access Control |
-|---|---|---|
-| `users/{userId}` | User profiles, roles, verification status | Public read; self-update only (privilege fields blocked) |
-| `HallList/{hallId}` | Hall catalog with pricing, amenities, availability | Public read; host-owned write |
-| `BookingRequests/{id}` | Booking request workflow (pending -> approved/rejected -> completed) | Guest + host only |
-| `HostApplications/{id}` | Host onboarding applications | User-owned read; Cloud Function writes |
-| `HostConversations/{id}` | Guest <-> host messaging threads | Participants only |
-| `HostConversations/{id}/messages/{id}` | Individual chat messages | Participants only |
-| `PaymentReceipts/{id}` | Payment proof uploads with encrypted metadata | Guest uploader + host |
-| `SystemLogs/{id}` | Append-only audit trail | Create only; no read/update/delete |
-| `Categories/{id}` | Event categories | Read-only for authenticated users |
-| `Admins/{id}` | Admin registry | Locked (no client access) |
-| `AdminBookings/{id}` | Admin booking overview | Locked (no client access) |
-| `Tickets/{id}` | Event tickets | Authenticated users |
-| `allEventTickets/{id}` | Aggregated tickets | Authenticated users |
-| `Bookings/{id}` | Legacy bookings | User-owned |
-| `users/{userId}/Booking/{id}` | User booking subcollection | User-owned |
-
----
-
-## 5. User Roles & Permissions
-
-| Role | Capabilities | Privilege Escalation |
-|---|---|---|
-| **User** (default) | Browse halls, send booking requests, chat with hosts, upload payment receipts | Cannot self-promote |
-| **Host** | Create/manage hall listings, approve/reject bookings, verify receipts, manage availability | Only via Cloud Function after ML verification passes |
-| **Admin** | Manage host applications, oversee bookings | Console-only; no admin UI in app |
-
-> **Key Security:** Role elevation is **server-enforced** via Cloud Functions using Admin SDK. The client app cannot write `role`, `isHost`, `hostApprovedAt`, `hostApplicationId`, or `automatedVerification` fields — Firestore rules explicitly block these.
-
----
-
-## 6. Security Architecture
-
-### 6.1 Encryption & Data Protection
-
-| Mechanism | Implementation | What It Protects |
-|---|---|---|
-| **AES-256-CBC** | `encrypt` package, per-field encryption | Emails, phone numbers, business registration, payment metadata |
-| **SHA-256 Hashing** | `crypto` package | Phone lookup hashes, document URL integrity |
-| **Android Keystore / iOS Keychain** | `flutter_secure_storage` | Encryption keys, user session data |
-| **Encrypted SharedPreferences** | `flutter_secure_storage` with `encryptedSharedPreferences: true` | Local user data (ID, name, email, phone) |
-
-### 6.2 Anti-Tampering & Integrity
-
-| Measure | Technology | Effect |
-|---|---|---|
-| **Root/Jailbreak Detection** | Custom `RootDetectionService` | Scans for `su` binaries, root apps (Magisk), jailbreak files, test-keys build tags |
-| **App Integrity** | Firebase App Check | Play Integrity (Android), DeviceCheck + App Attest (iOS) — blocks emulators/tampered APKs |
-| **AOT Compilation** | Flutter native compile | Dart compiled to machine code — resistant to reverse engineering |
-
-### 6.3 Input Validation & Injection Prevention
-
-| Threat | Mitigation | Service |
-|---|---|---|
-| **XSS (Cross-Site Scripting)** | HTML tag stripping, special character escaping | `InputValidationService.sanitizeInput()` |
-| **NoSQL Injection** | Strips `$gt`, `$where`, `$regex`, `$ne`, etc. | `InputValidationService.sanitizeForDatabase()` |
-| **SQL Injection** | Keyword detection (SELECT, DROP, UNION, etc.) | `InputValidationService.containsSqlInjection()` |
-| **Directory Traversal** | Blocks `..`, `/`, `\` in filenames | `InputValidationService.isValidFileName()` |
-
-### 6.4 Firestore Security Rules Highlights
-
-- **Privilege field protection:** Users cannot write `role`, `isHost`, `hostStatus`, `hostApprovedAt`, `hostApplicationId`, `automatedVerification` on their own doc
-- **Booking party immutability:** `userId`, `hostId`, `hallId` cannot change on update
-- **Host application updates:** Only Cloud Functions (Admin SDK) can update — client `update: if false`
-- **System logs:** Append-only — no read/update/delete from client
-- **Conversation access:** Deterministic ID pattern (`guestId__hostId__hallId`) with regex participant check
-- **Double-booking prevention:** Firestore atomic transactions with retry logic (exponential backoff)
-
-### 6.5 PII Masking
-
-| Service | What It Masks | Pattern |
-|---|---|---|
-| `MaskingService` | Emails, phone numbers, IDs | Shows first 2 + last 1-4 chars, middle replaced with `*` |
-| Audit logs | All logged PII fields | Recursively masks email/phone keys before writing to `SystemLogs` |
-
----
-
-## 7. Cloud Functions (Serverless Backend)
-
-| Function | Trigger | Purpose |
-|---|---|---|
-| `autoApproveHostOnApplicationCreate` | Firestore `onDocumentCreated` (HostApplications) | Auto-approves host if email verified + ML verification passed or ID PDF uploaded |
-| `finalizeHostVerification` | HTTPS Callable (App Check enforced) | Stores ML verification result on user doc via Admin SDK |
-| `promoteToHost` | HTTPS Callable (App Check enforced) | Promotes user to host after verification checks — writes privilege fields via Admin SDK |
-
----
-
-## 8. External Integrations & Packages
-
-### Security & Cryptography
-
-| Package | Version | Purpose |
-|---|---|---|
-| `encrypt` | ^5.0.3 | AES-256-CBC encryption engine |
-| `flutter_secure_storage` | ^9.0.0 | OS-level keystore/keychain access |
-| `crypto` | ^3.0.3 | SHA-256 hashing |
-| `firebase_app_check` | latest | Play Integrity + DeviceCheck |
-
-### Machine Learning (On-Device)
-
-| Package | Version | Purpose |
-|---|---|---|
-| `google_mlkit_face_detection` | ^0.13.1 | Selfie + ID portrait face detection |
-| `google_mlkit_text_recognition` | ^0.15.0 | OCR on ID documents for business name/registration matching |
-
-### Firebase Ecosystem
-
-| Package | Purpose |
-|---|---|
-| `firebase_core` | Firebase initialization |
-| `firebase_auth` | Authentication (email, Google, phone) |
-| `cloud_firestore` | NoSQL database |
-| `cloud_functions` | Serverless callable functions |
-| `firebase_storage` | File uploads |
-| `google_sign_in` | Google OAuth 2.0 |
-
-### Geolocation & Mapping
-
-| Package | Purpose |
-|---|---|
-| `geolocator` | GPS coordinate fetching |
-| `geocoding` | Reverse geocoding |
-| `flutter_map` + `latlong2` | OpenStreetMap rendering |
-
-### UI & Utilities
-
-| Package | Purpose |
-|---|---|
-| `table_calendar` | Booking date picker |
-| `image_picker` / `file_picker` | Camera/gallery/file access |
-| `permission_handler` | Runtime permissions |
-| `intl` | Date formatting |
-| `shared_preferences` | Legacy local storage (migrating to secure storage) |
-| `curved_navigation_bar` | Bottom navigation |
-| `cupertino_icons` | iOS-style icons |
-
----
-
-## 9. Key Features
-
-| Feature | Description |
-|---|---|
-| **Multi-Auth** | Email/password, Google OAuth, Phone OTP, username/phone login |
-| **Role-Based UI** | Separate navigation flows for users and hosts with role switching |
-| **Host Onboarding** | Multi-step application with ML-based identity verification (face + OCR) |
-| **Hall Management** | Create, edit, manage hall listings with photos, amenities, pricing, map location |
-| **Booking Workflow** | Request -> Host approval/rejection -> Payment receipt upload -> Host verification -> Completion |
-| **Availability Calendar** | Visual date blocking to prevent double bookings |
-| **Guest-Host Messaging** | Real-time chat per hall with deterministic conversation IDs |
-| **Payment Receipts** | Upload proof of payment with AES-256 encrypted metadata |
-| **Audit Logging** | All critical actions logged to append-only `SystemLogs` |
-| **User Profiles** | Personal info, privacy settings, notification preferences, login & security |
-| **Event Categories** | Browse halls by category (conference, wedding, musical, etc.) |
-| **Account Deletion** | Full GDPR-compliant data wipe (Firestore docs, Storage files, Auth account) |
-| **Verification Badges** | Visual indicators for email/phone verification levels |
-
----
-
-## 10. Security Posture Summary
-
-| OWASP Mobile Top 10 Threat | Status | Mitigation |
-|---|---|---|
-| **M9: Insecure Data Storage** | ✅ Protected | AES-256 encryption + OS Keystore |
-| **M7: Reverse Engineering / Tampering** | ✅ Protected | AOT compilation + App Check + Root Detection |
-| **M3: Broken Access Control** | ✅ Protected | Server-side RBAC via Cloud Functions + Firestore rules |
-| **M4: Double-Booking / Race Conditions** | ✅ Protected | Firestore atomic transactions + exponential backoff retry |
-| **M8: Code Injection / XSS** | ✅ Protected | Input validation middleware with regex sanitization |
-
----
-
-## 11. Known Security Gaps
-
-| Issue | Location | Recommendation |
-|---|---|---|
-| Root detection temporarily disabled | `lib/services/root_detection_service.dart:16-22` | Re-enable `_checkAndroidRoot()` and `_checkIOSJailbreak()` |
-| `firebase_options.dart` contains API keys | Root of `lib/` | Must not be committed to version control |
-
----
-
-## 12. Project Structure (Dart Source)
+The [`isDateSlotAvailable()`](firestore.rules:40) function performs a non-atomic read check:
 
 ```
-lib/
-├── main.dart                              # Entry point, Firebase init, App Check, root detection
-├── firebase_options.dart                  # Auto-generated Firebase config (gitignored)
-├── models/
-│   ├── booking_request.dart               # Booking request data model
-│   ├── hall_listing_draft.dart            # Draft hall listing (host onboarding)
-│   ├── host_application.dart              # Host application + documents
-│   ├── host_conversation.dart             # Chat conversation + message models
-│   ├── payment_receipt.dart               # Payment receipt with encrypted metadata
-│   └── user_role.dart                     # UserRole enum + UserRoleData model
-├── pages/
-│   ├── bottomnav.dart                     # User bottom navigation
-│   ├── home.dart                          # Home screen
-│   ├── detail_page.dart                   # Hall detail view
-│   ├── booking.dart                       # Booking flow
-│   ├── request_booking.dart               # Submit booking request
-│   ├── my_requests.dart                   # User's booking requests
-│   ├── categories_event.dart              # Browse by category
-│   ├── email_login.dart                   # Email/password login
-│   ├── signup.dart                        # Registration
-│   ├── register.dart                      # Additional registration
-│   ├── verify_account.dart                # Email/phone verification
-│   ├── role_based_entry.dart              # Role-based routing
-│   ├── role_switch_transition.dart        # User <-> Host role switch
-│   ├── apply_host.dart                    # Become a host application
-│   ├── messages_inbox_page.dart           # User message inbox
-│   ├── host_chat_page.dart                # Chat detail view
-│   ├── public_user_profile_page.dart      # View other user profiles
-│   ├── upload_receipt.dart                # Payment receipt upload
-│   ├── security_violation_page.dart       # Rooted device warning
-│   ├── profile/
-│   │   ├── profile_common.dart            # Shared profile UI
-│   │   ├── profile_host.dart              # Host profile settings
-│   │   ├── profile_login_security.dart    # Login & security settings
-│   │   ├── profile_notifications.dart     # Notification preferences
-│   │   ├── profile_personal_info.dart     # Personal info editing
-│   │   └── profile_privacy.dart           # Privacy settings
-│   └── host/
-│       ├── host_bottomnav.dart            # Host bottom navigation
-│       ├── host_dashboard.dart            # Host dashboard
-│       ├── my_halls.dart                  # Host's hall listings
-│       ├── create_hall.dart               # Create new hall listing
-│       ├── host_availability_calendar.dart # Manage availability
-│       ├── booking_requests.dart          # Incoming booking requests
-│       └── host_inbox_page.dart           # Host message inbox
-├── services/
-│   ├── auth.dart                          # Authentication (Google, email, phone)
-│   ├── database.dart                      # Firestore CRUD operations
-│   ├── encryption_service.dart            # AES-256 encryption/decryption
-│   ├── input_validation_service.dart      # XSS/NoSQL/SQL injection prevention
-│   ├── root_detection_service.dart        # Root/jailbreak detection
-│   ├── role_service.dart                  # Role management + Cloud Function calls
-│   ├── masking_service.dart               # PII masking for logs/UI
-│   ├── verification_service.dart          # Verification level computation
-│   ├── booking_request_service.dart       # Booking request workflow
-│   ├── host_service.dart                  # Host application management
-│   ├── host_ml_verification_service.dart  # ML Kit face + OCR verification
-│   ├── firebase_host_verification_service.dart # Cloud Function wrapper
-│   ├── host_message_service.dart          # Guest-host messaging
-│   ├── receipt_service.dart               # Payment receipt upload/verify
-│   ├── retry_service.dart                 # Exponential backoff for transactions
-│   └── shared_pref.dart                   # Secure local storage
-├── theme/
-│   ├── app_colors.dart                    # Monochrome color palette
-│   ├── app_fonts.dart                     # Inter font configuration
-│   └── app_theme.dart                     # Material 3 theme (M3 + legacy fallback)
-└── widgets/
-    └── verification_badge.dart            # Email/phone verification badge widget
+function isDateSlotAvailable(hallId, requestedDates) {
+  return request.resource.data.requestedDates.size() > 0 &&
+    request.resource.data.requestedDates.hasAll(requestedDates);
+  // ⚠️ Read-then-write — no atomicity guarantee
+}
 ```
+
+- 20 concurrent requests all pass this check because they read the same unmodified state
+- The [`claimBookingSlot`](functions/index.js:323) Cloud Function has proper `runTransaction()` atomicity but is **never called** by either the Flutter app or the test script
+- **Vulnerability confirmed** — all 20 test requests succeed
 
 ---
 
-## 13. Summary
+## 2. Cloud Functions (`functions/index.js`)
 
-This is a **production-grade, security-first** Flutter application with a **zero-trust architecture**:
+| Function | Type | App Check | Purpose |
+|---|---|---|---|
+| [`autoApproveHostOnApplicationCreate`](functions/index.js:22) | Firestore trigger (`HttpsError` on create) | N/A | Auto-approves known hosts |
+| [`finalizeHostVerification`](functions/index.js:144) | Callable | ✅ `enforceAppCheck: true` | Persists ML + policy outcome |
+| [`promoteToHost`](functions/index.js:226) | Callable | ✅ `enforceAppCheck: true` | Sets host custom claim + writes Firestore fields |
+| [`claimBookingSlot`](functions/index.js:323) | Callable | ❌ `enforceAppCheck: false` | Atomic booking via `runTransaction` — **UNUSED** |
 
-- **Role elevation** is server-enforced via Cloud Functions
-- **Sensitive data** is AES-256 encrypted at rest in Firestore
-- **Device integrity** is verified at startup (root/jailbreak detection)
-- **All user inputs** are sanitized against XSS, NoSQL, and SQL injection attacks
-- **Double-booking** is prevented via Firestore atomic transactions with exponential backoff retry
-- **App integrity** is enforced via Firebase App Check (Play Integrity + DeviceCheck)
-- **Audit trail** is maintained via append-only SystemLogs
+### Security Properties
 
-The app successfully addresses all five identified OWASP Mobile Top 10 threats through a combination of client-side encryption, server-side authorization, ML-based identity verification, and atomic database transactions.
+- **`promoteToHost`** uses Firebase Admin SDK (`auth.setCustomUserClaims`) — cannot be spoofed from client
+- **`finalizeHostVerification`** is the only trusted path for verification persistence
+- **`claimBookingSlot`** uses `db.runTransaction()` with optimistic concurrency — first transaction commits, all others fail
+- All callables validate `request.auth` before processing
+
+### Lingering Issue
+
+Line 324 shows `{enforceAppCheck: false}` — the previous revert of experimental changes did not properly restore the original `{enforceAppCheck: true, consumeAppCheckToken: true}`. This needs manual correction.
+
+---
+
+## 3. Client-Side Encryption (`lib/services/encryption_service.dart`)
+
+| Property | Value |
+|---|---|
+| Algorithm | **AES-256 CBC** |
+| Key derivation | **SHA-256** (plaintext → 32-byte key) |
+| Storage | **FlutterSecureStorage** (Android EncryptedSharedPreferences, iOS Keychain) |
+| Format | `base64(iv):base64(ciphertext)` |
+| Legacy support | Falls back to plaintext for pre-migration records |
+
+### What Gets Encrypted
+
+- **User email** — at rest in Firestore (`users.Email`, `HostApplications.userEmail`, `BookingRequests.userEmail`)
+- **User phone** — at rest in Firestore (`users.Phone`, `HostApplications.phoneNumber`, `BookingRequests.userPhone`)
+- **Business registration** — in HostApplications
+- **Document URLs** — for sensitive application documents (business license, ID, selfie)
+- **Payment metadata** — account number, transaction ID, sender name (in PaymentReceipts)
+
+---
+
+## 4. Input Validation & Injection Prevention (`lib/services/input_validation_service.dart`)
+
+| Attack Vector | Defense |
+|---|---|
+| **XSS** | HTML tag stripping (`<script>`, `<img>`, etc.), special character escaping (`<`, `>`, `&`, `"`, `'`) |
+| **NoSQL injection** | Blacklisted operators: `$gt`, `$regex`, `$ne`, `$lt`, `$gte`, `$lte`, `$in`, `$nin`, `$exists`, `$where` |
+| **SQL injection** | Detects `OR 1=1`, `DROP`, `UNION`, `--`, `';` patterns |
+| **Email** | RFC-5322-like pattern matching |
+| **Phone** | International format with country code |
+| **Password strength** | Min 8 chars, upper + lower + digit + special character |
+| **Text length** | Max-length clamping per field type |
+
+---
+
+## 5. Root/Jailbreak Detection (`lib/services/root_detection_service.dart`)
+
+| Check | Android | iOS |
+|---|---|---|
+| Known binary paths | ✅ `/system/app/Superuser.apk`, `/sbin/su`, 9 more paths | ✅ `/Applications/Cydia.app`, 14 jailbreak file paths |
+| Package detection | ✅ Magisk, SuperSU, 5 more root apps | N/A |
+| Write test | N/A | ✅ Writes to `/private/jailbreak_test.txt` |
+| Build tags | ✅ Checks for `test-keys` | N/A |
+| SU binary in PATH | ✅ `Process.run('which', ['su'])` | N/A |
+
+**Response:** If detected, app shows [`SecurityViolationPage`](lib/pages/security_violation_page.dart) and closes via `SystemNavigator.pop()` (Android) or `exit(0)` (iOS).
+
+---
+
+## 6. Authentication (`lib/services/auth.dart`)
+
+| Feature | Security Property |
+|---|---|
+| **Google Sign-In** | Firebase Auth with `serverClientId` for Android token exchange |
+| **Email/Password** | Firebase Auth with input validation and sanitization |
+| **Username login** | Resolves to encrypted email via `UsernameLowercase` lookup |
+| **Phone login** | Privacy-preserving hash lookup (`PhoneHash`) with encrypted email resolution |
+| **Generic error messages** | Login failures say "Incorrect email or password" — does NOT reveal whether account exists |
+| **Password strength** | Validated client-side before Firebase Auth call |
+| **Email verification** | Firebase verification link, polling timer, `syncVerificationStatusToFirestore()` |
+| **Phone verification** | SMS OTP, 6-digit code, Firebase `linkWithCredential` |
+| **Account deletion** | Cascading cleanup: Booking subcollection, BookingRequests, PaymentReceipts, HostApplications, HostConversations + messages, HallList, SystemLogs, user doc, secure storage, Google disconnect, Auth account |
+
+---
+
+## 7. Secure Local Storage (`lib/services/shared_pref.dart`)
+
+| Field | Storage | Encryption |
+|---|---|---|
+| User ID | `FlutterSecureStorage` | Plain |
+| User Name | `FlutterSecureStorage` | Plain |
+| **User Email** | `FlutterSecureStorage` | ✅ AES-256 encrypted |
+| User Image | `FlutterSecureStorage` | Plain |
+| Phone Number | `FlutterSecureStorage` | Plain |
+| Notification prefs | `SharedPreferences` | None |
+
+**Platform specifics:**
+- Android: `encryptedSharedPreferences: true`
+- iOS: `accessibility: KeychainAccessibility.first_unlock_this_device`
+- Legacy migration: Values auto-migrated from plain SharedPreferences to secure storage
+
+---
+
+## 8. Firebase App Check (`lib/main.dart`)
+
+| Platform | Provider |
+|---|---|
+| **Android (release)** | `AndroidPlayIntegrityProvider` |
+| **Android (debug)** | `AndroidDebugProvider` |
+| **Apple (iOS/macOS)** | `AppleAppAttestWithDeviceCheckFallbackProvider` |
+
+- Initialized before app runs
+- Debug builds force-fetch a token for verification
+- Two of three Cloud Functions enforce App Check (`consumeAppCheckToken: true`)
+
+---
+
+## 9. Storage Security Rules (`storage.rules`)
+
+| Path | Read | Write |
+|---|---|---|
+| `/host_applications/{userId}/` | Owner only | Owner only |
+| `/profile_images/{userId}/` | Any authenticated | Owner only |
+| `/receipts/{userId}/` | Owner only | Owner only |
+| `/halls/{userId}/` | Public | Owner only |
+| `/hall_images/{userId}/` | Public | Owner only |
+| Default catch-all | ❌ Deny | ❌ Deny |
+
+---
+
+## 10. ML-Based Host Verification
+
+### On-Device ML (`lib/services/host_ml_verification_service.dart`)
+
+- **OCR:** Google ML Kit `TextRecognizer` — extracts text from ID card photo
+- **Face Detection:** Google ML Kit `FaceDetector` — counts faces in selfie + ID photo
+- **Matching:** Business name fuzzy match (70%+ token overlap), registration number exact match
+
+### Cloud Verification (`lib/services/firebase_host_verification_service.dart`)
+
+- All verification results are persisted via the `finalizeHostVerification` callable
+- **No client fallback** — the Cloud Function is the only trusted path
+- Response must explicitly contain `{ passed: true }` for verification to succeed
+- `HostVerificationNotPassedException` thrown on any failure
+
+---
+
+## 11. Role-Based Access Control
+
+### Privileged Operations
+
+| Operation | Trusted Path | Blocking Rule |
+|---|---|---|
+| **Host promotion** | `promoteToHost` callable (Admin SDK) | Firestore rules block `role`, `isHost`, `hostStatus` writes by non-admin clients |
+| **Host verification finalization** | `finalizeHostVerification` callable | Firestore rules restrict `automatedVerification` writes |
+| **Admin actions** | Direct Firestore writes (admin role in rules) | `isAdmin()` check on `SystemLogs`, `HostApplications` writes |
+
+### Role Switching
+
+- `switchToHostRole()` and `switchToUserRole()` in [`role_service.dart`](lib/services/role_service.dart:207) update the `role` field
+- Firestore rules allow updating `role` only for users who are already `isHost == true` and `hostStatus == 'approved'`
+
+---
+
+## 12. Atomic Booking Completion
+
+The [`completeBooking()`](lib/services/booking_request_service.dart:319) method in `BookingRequestService` is the model implementation of atomicity:
+
+```dart
+await withExponentialBackoff(
+  () => _firestore.runTransaction((transaction) async {
+    // Read request + hall doc inside transaction
+    // Check for date conflicts
+    // Atomically: update status + add bookedDates + remove unavailableDates
+  }),
+  maxAttempts: 3,
+  initialDelay: Duration(milliseconds: 500),
+);
+```
+
+- Wrapped in `withExponentialBackoff` (3 retries) from [`retry_service.dart`](lib/services/retry_service.dart:20)
+- Only retries on transient Firestore errors: `aborted`, `unavailable`, `deadline-exceeded`
+- Non-retryable errors rethrown immediately
+
+---
+
+## 13. PII Masking in Logs
+
+System logs in [`booking_request_service.dart`](lib/services/booking_request_service.dart:464) use recursive PII masking:
+
+```dart
+Map<String, dynamic> _maskMapPii(Map<String, dynamic> map) {
+  // Recursively masks fields with 'email' or 'phone' in key name
+}
+```
+
+This ensures audit logs never contain raw personal data.
+
+---
+
+## 14. Obfuscation (`docs/OBFUSCATION.md`)
+
+- Build flag: `--obfuscate --split-debug-info=debug-info/`
+- `debug-info/` added to `.gitignore`
+- CI pipeline generated with GitHub Actions workflow
+- Manual verification step after obfuscated build
+- Symbol files must NOT be committed to version control
+
+---
+
+## 15. Configuration Security
+
+| Artifact | Security Practice |
+|---|---|
+| `.env.example` | Template only — real `.env` is gitignored |
+| `firebase.json` | Contains app IDs only, no secrets |
+| `google-services.json` | Android-specific, kept in repo (public app ID only) |
+| `GoogleService-Info.plist` | iOS-specific |
+
+---
+
+## 16. Known Vulnerabilities & Gaps
+
+| # | Severity | Issue | Location | Status |
+|---|---|---|---|---|
+| 1 | **🔴 Critical** | TOCTOU race condition — booking request creation is not atomic | [`createRequest()`](lib/services/booking_request_service.dart:45) + [`isDateSlotAvailable()`](firestore.rules:40) | Confirmed — all 20 concurrent requests succeed |
+| 2 | **🟡 Medium** | App Check disabled on `claimBookingSlot` Cloud Function | [`functions/index.js:324`](functions/index.js:324) | Shows `{enforceAppCheck: false}` — revert did not properly apply |
+| 3 | **🔴 Critical** | `claimBookingSlot` atomic function exists but is unused by both Flutter app and test script | [`functions/index.js:323`](functions/index.js:323) | Only direct Firestore writes are used |
+| 4 | **🟡 Medium** | Phone number stored in secure storage without encryption | [`shared_pref.dart:154`](lib/services/shared_pref.dart:154) | `savePhoneNumber()` stores plaintext |
+| 5 | **🟢 Low** | `print()` statements in production code | `verify_account.dart` | Uses `print()` instead of `debugPrint()` |
+| 6 | **🟢 Low** | Fallback dummy values for user data | [`request_booking.dart:181-185`](lib/pages/request_booking.dart:181) | Falls back to `'0000000000'` and `'user@example.com'` |
+
+---
+
+## 17. Security Architecture Summary
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Security Layers                           │
+├─────────────────────────────────────────────────────────────┤
+│ 1. Firebase App Check  ──── Device attestation              │
+│ 2. Firebase Auth ────────── Email/Google/Phone verification  │
+│ 3. Firestore Rules ──────── Collection-level access control  │
+│ 4. Cloud Functions ──────── Trusted server-side logic        │
+│ 5. AES-256 Encryption ───── Client-side field-level encryption│
+│ 6. Input Validation ─────── XSS/NoSQL/SQL injection prevention│
+│ 7. Root Detection ───────── Compromised device blocking      │
+│ 8. Secure Storage ───────── Encrypted local data persistence │
+│ 9. PII Masking ──────────── Recursive log sanitization       │
+│10. Obfuscation ──────────── Release build protection         │
+│11. Atomic Transactions ──── Firestore runTransaction (partial)│
+│12. Exponential Backoff ──── Contention error resilience      │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Key architectural issue:** The booking flow bypasses the atomic `claimBookingSlot` Cloud Function. The Flutter app and test script both write directly to Firestore, relying only on non-atomic security rules for availability checks. Fixing this requires routing booking creation through the Cloud Function.
