@@ -75,7 +75,9 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
         verification.status === "passed" &&
         verification.source === "cloud_function";
       
-      // Also accept client-reported verification (with manual ID PDF as backup)
+      // REQUIREMENT for auto-approval:
+      // MUST have server-verified result OR
+      // MUST have a client-reported ML result AND a PDF of ID (for fallback manual auditing)
       const hasClientReportedVerification =
         verification.status === "passed" &&
         verification.source === "client_reported";
@@ -83,9 +85,10 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
       const acceptableVerification = hasServerMlVerification || (hasClientReportedVerification && hasIdPdf);
 
       if (!acceptableVerification) {
-        logger.info("autoApproveHostOnApplicationCreate: skipped (verification)", {
+        logger.info("autoApproveHostOnApplicationCreate: missing verified proof; leaving for manual review", {
           uid,
           applicationId,
+          hasIdPdf,
           verificationSource: verification.source,
         });
         return;
@@ -298,16 +301,23 @@ exports.promoteToHost = onCall(
   const hasClientReportedVerification =
     verificationStatus === "passed" && verificationSource === "client_reported";
 
-  // For now: Accept either server-verified or client-reported + manual ID review
-  // TODO: Transition to requiring true server-side ML verification
-  if (!hasServerMlVerification && !hasClientReportedVerification && !hasIdPdf) {
+  // ── FINAL APPROVAL LOGIC ───────────────────────────────────────────────
+  // CRITICAL SECURITY: Do not allow promotion based solely on a client-reported
+  // flag OR just a PDF presence. 
+  // We require:
+  // 1. Server-side proof (source=cloud_function)
+  //    OR
+  // 2. Client reported success AND physical proof (PDF) for manual fallback
+  const isSufficientProof = hasServerMlVerification || (hasClientReportedVerification && hasIdPdf);
+
+  if (!isSufficientProof) {
     throw new HttpsError(
         "failed-precondition",
-        "Verification not completed. Need ML verification or ID PDF submission.",
+        "Insufficient proof for auto-promotion. Ensure ML verification is completed AND ID PDF is uploaded.",
     );
   }
 
-  logger.info("promoteToHost: verification check", {
+  logger.info("promoteToHost: valid proof detected", {
     uid,
     hasServerMlVerification,
     hasClientReportedVerification,

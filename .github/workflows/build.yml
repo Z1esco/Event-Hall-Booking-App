@@ -71,6 +71,18 @@ jobs:
           ls -la android/app/google-services.json || true
           head -c 120 android/app/google-services.json || true
 
+      - name: Create firebase_options.dart
+        env:
+          FIREBASE_OPTIONS_DART: ${{ secrets.FIREBASE_OPTIONS_DART }}
+        run: |
+          if [ -n "$FIREBASE_OPTIONS_DART" ]; then
+            echo "Creating lib/firebase_options.dart from secret"
+            printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+          else
+            echo "ERROR: FIREBASE_OPTIONS_DART secret is not set. Cannot build without firebase_options.dart."
+            exit 1
+          fi
+
       - name: Build APK
         timeout-minutes: 40
         env:
