@@ -57,11 +57,20 @@ jobs:
             cp android/app/src/main/google-services.json android/app/src/release/google-services.json
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "Committed file not found, using GOOGLE_SERVICES_JSON secret"
-            if [[ "$GOOGLE_SERVICES_JSON" == {* ]]; then
-              printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            # Step 1: Write secret as raw text
+            printf '%s' "$GOOGLE_SERVICES_JSON" > /tmp/gs_raw.json
+            # Step 2: Check if it's valid JSON as-is
+            if python3 -c "import json; json.load(open('/tmp/gs_raw.json','r'))" 2>/dev/null; then
+              echo "Secret is valid raw JSON"
+              cp /tmp/gs_raw.json android/app/google-services.json
             else
-              echo "Decoding Base64 secret..."
-              echo "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+              # Step 3: Try base64 decode (handle padding and whitespace)
+              echo "Raw JSON invalid, attempting Base64 decode..."
+              printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > android/app/google-services.json 2>/dev/null || {
+                echo "ERROR: Secret is neither valid JSON nor valid Base64."
+                echo "First 40 chars: $(printf '%s' "$GOOGLE_SERVICES_JSON" | head -c 40)"
+                exit 1
+              }
             fi
             cp android/app/google-services.json android/app/src/google-services.json
             cp android/app/google-services.json android/app/src/main/google-services.json
@@ -82,11 +91,17 @@ jobs:
         run: |
           if [ -n "$FIREBASE_OPTIONS_DART" ]; then
             echo "Creating lib/firebase_options.dart from secret"
-            if [[ "$FIREBASE_OPTIONS_DART" == import* || "$FIREBASE_OPTIONS_DART" == //* ]]; then
-              printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+            printf '%s' "$FIREBASE_OPTIONS_DART" > /tmp/fo_raw.dart
+            # Check if it looks like valid Dart source code
+            if head -c 20 /tmp/fo_raw.dart | grep -qE '(import|//|/\*)'; then
+              echo "Secret is valid Dart source"
+              cp /tmp/fo_raw.dart lib/firebase_options.dart
             else
-              echo "Decoding Base64 secret..."
-              echo "$FIREBASE_OPTIONS_DART" | base64 --decode > lib/firebase_options.dart
+              echo "Attempting Base64 decode..."
+              printf '%s' "$FIREBASE_OPTIONS_DART" | tr -d '[:space:]' | base64 -d > lib/firebase_options.dart 2>/dev/null || {
+                echo "ERROR: Secret is neither valid Dart nor valid Base64."
+                exit 1
+              }
             fi
           else
             echo "ERROR: FIREBASE_OPTIONS_DART secret is not set. Cannot build without firebase_options.dart."
