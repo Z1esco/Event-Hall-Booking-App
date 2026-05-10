@@ -13,6 +13,7 @@ import 'package:eventbookingapp/host/host_inbox_page.dart';
 import 'package:eventbookingapp/host/my_halls.dart';
 import 'package:eventbookingapp/pages/role_switch_transition.dart';
 import 'package:eventbookingapp/pages/signup.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/auth.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
@@ -177,7 +178,7 @@ class _ProfileState extends State<Profile> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to switch to host: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     } finally {
@@ -205,7 +206,7 @@ class _ProfileState extends State<Profile> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to pick image: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     }
@@ -243,7 +244,7 @@ class _ProfileState extends State<Profile> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Image upload failed: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     } finally {
@@ -313,7 +314,7 @@ class _ProfileState extends State<Profile> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error logging out: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     } finally {
@@ -919,8 +920,8 @@ class _ProfileState extends State<Profile> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color:
-                                    const Color(0xFF34A853).withValues(alpha: 0.12),
+                                color: const Color(0xFF34A853)
+                                    .withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: const Text(

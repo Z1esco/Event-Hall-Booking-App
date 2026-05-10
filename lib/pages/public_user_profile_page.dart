@@ -125,9 +125,11 @@ class PublicUserProfilePage extends StatelessWidget {
                 ),
               ),
               StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                // Only show active halls on public profiles
                 stream: FirebaseFirestore.instance
                     .collection('HallList')
                     .where('ownerId', isEqualTo: userId)
+                    .where('isActive', isEqualTo: true)
                     .snapshots(),
                 builder: (context, hallsSnap) {
                   if (hallsSnap.connectionState == ConnectionState.waiting) {

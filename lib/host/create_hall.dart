@@ -8,6 +8,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
@@ -794,7 +795,10 @@ class _CreateHallState extends State<CreateHall> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(AppErrorMessages.forUser(e)),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 
 class HostAvailabilityCalendar extends StatefulWidget {
@@ -186,7 +187,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error updating availability: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     }

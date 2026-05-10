@@ -58,7 +58,11 @@ class DatabaseMethods {
   // This is used to populate the main home screen list dynamically.
   Stream<QuerySnapshot<Map<String, dynamic>>> getallHalls() {
     try {
-      return _firestore.collection("HallList").snapshots();
+      // Only return halls that are active (visible to public listings)
+      return _firestore
+          .collection("HallList")
+          .where('isActive', isEqualTo: true)
+          .snapshots();
     } catch (e) {
       debugPrint("Error getting all halls stream: $e");
       return Stream.error(
@@ -69,9 +73,11 @@ class DatabaseMethods {
   Stream<QuerySnapshot<Map<String, dynamic>>> getHallCategories(
       String category) {
     try {
+      // Only include active halls in category listings
       return _firestore
           .collection("HallList")
           .where("Category", isEqualTo: category)
+          .where('isActive', isEqualTo: true)
           .snapshots();
     } catch (e) {
       debugPrint("Error getting hall categories: $e");
@@ -89,12 +95,14 @@ class DatabaseMethods {
         return _firestore
             .collection("HallList")
             .where("SearchKey", isEqualTo: "")
+            .where('isActive', isEqualTo: true)
             .get();
       }
       String searchKey = updatedName.substring(0, 1).toUpperCase();
       return _firestore
           .collection("HallList")
           .where("SearchKey", isEqualTo: searchKey)
+          .where('isActive', isEqualTo: true)
           .get();
     } catch (e) {
       debugPrint("Error searching halls: $e");

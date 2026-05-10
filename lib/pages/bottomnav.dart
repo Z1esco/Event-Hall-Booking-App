@@ -5,6 +5,7 @@ import 'package:eventbookingapp/pages/home.dart';
 import 'package:eventbookingapp/pages/messages_inbox_page.dart';
 import 'package:eventbookingapp/pages/profile.dart';
 import 'package:eventbookingapp/pages/role_switch_transition.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/role_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -49,7 +50,7 @@ class _BottomNavState extends State<BottomNav> {
   }
 
   // Switches the current user's active UI from 'User' to 'Host'.
-  // It updates their role claim in Firestore, forces a token refresh, 
+  // It updates their role claim in Firestore, forces a token refresh,
   // and redirects them to the Host Dashboard via a transition screen.
   Future<void> _switchToHost(String uid) async {
     if (_isSwitchingRole) return;
@@ -72,7 +73,7 @@ class _BottomNavState extends State<BottomNav> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to switch to host: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     } finally {

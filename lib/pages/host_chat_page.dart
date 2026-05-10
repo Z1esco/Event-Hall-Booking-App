@@ -1,5 +1,6 @@
 import 'package:eventbookingapp/models/host_conversation.dart';
 import 'package:eventbookingapp/pages/public_user_profile_page.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -107,7 +108,7 @@ class _HostChatPageState extends State<HostChatPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update archive: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     } finally {
@@ -133,7 +134,7 @@ class _HostChatPageState extends State<HostChatPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not send: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     } finally {
@@ -458,7 +459,9 @@ class _HostChatPageState extends State<HostChatPage> {
         maxWidth: MediaQuery.of(context).size.width * 0.82,
       ),
       decoration: BoxDecoration(
-        color: mine ? colorScheme.primaryContainer : colorScheme.surfaceContainerLowest,
+        color: mine
+            ? colorScheme.primaryContainer
+            : colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: accent.withValues(alpha: 0.45)),
       ),
@@ -506,7 +509,8 @@ class _HostChatPageState extends State<HostChatPage> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (message.hallImage != null && message.hallImage!.isNotEmpty) ...[
+                if (message.hallImage != null &&
+                    message.hallImage!.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
@@ -527,7 +531,8 @@ class _HostChatPageState extends State<HostChatPage> {
                     height: 1.35,
                   ),
                 ),
-                if (message.reason != null && message.reason!.trim().isNotEmpty) ...[
+                if (message.reason != null &&
+                    message.reason!.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
                     'Reason: ${message.reason!.trim()}',

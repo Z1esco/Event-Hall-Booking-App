@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
@@ -148,11 +149,18 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     _userName = await SharedpreferenceHelper().getUserName();
     _userEmail = await SharedpreferenceHelper().getUserEmail();
     _userPhone = await SharedpreferenceHelper().getPhoneNumber();
-    
+
     // Fetch from Firestore if missing
-    if (_userId != null && (_userEmail == null || _userEmail!.isEmpty || _userPhone == null || _userPhone!.isEmpty)) {
+    if (_userId != null &&
+        (_userEmail == null ||
+            _userEmail!.isEmpty ||
+            _userPhone == null ||
+            _userPhone!.isEmpty)) {
       try {
-        final userDoc = await FirebaseFirestore.instance.collection('users').doc(_userId).get();
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(_userId)
+            .get();
         if (userDoc.exists) {
           final data = userDoc.data() as Map<String, dynamic>;
           if (_userEmail == null || _userEmail!.isEmpty) {
@@ -164,7 +172,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
             }
           }
           if (_userPhone == null || _userPhone!.isEmpty) {
-            String rawPhone = data['Phone'] ?? data['phone'] ?? data['phoneNumber'] ?? '';
+            String rawPhone =
+                data['Phone'] ?? data['phone'] ?? data['phoneNumber'] ?? '';
             if (rawPhone.isNotEmpty && rawPhone.contains(':')) {
               _userPhone = EncryptionService().decrypt(rawPhone);
             } else {
@@ -176,7 +185,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         debugPrint('Error fetching user data from Firestore: $e');
       }
     }
-    
+
     // Fallback if still empty to prevent validation error
     if (_userPhone == null || _userPhone!.isEmpty) {
       _userPhone = '0000000000';
@@ -682,15 +691,19 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       try {
         String messageContent = _commentController.text.trim();
         if (messageContent.isEmpty) {
-          messageContent = 'Hi, I have requested to book this hall. Looking forward to your response!';
+          messageContent =
+              'Hi, I have requested to book this hall. Looking forward to your response!';
         } else {
-          messageContent = 'Hi, I have requested to book this hall.\n\nComment: $messageContent';
+          messageContent =
+              'Hi, I have requested to book this hall.\n\nComment: $messageContent';
         }
 
         final hostMsgSvc = HostMessageService();
-        final guestImageUrl = await SharedpreferenceHelper().getUserImage() ?? '';
-        final hostImageUrl = (hostDoc.data() as Map<String, dynamic>)['Image']?.toString() ?? '';
-        
+        final guestImageUrl =
+            await SharedpreferenceHelper().getUserImage() ?? '';
+        final hostImageUrl =
+            (hostDoc.data() as Map<String, dynamic>)['Image']?.toString() ?? '';
+
         final convoId = await hostMsgSvc.ensureConversation(
           guestId: _userId!,
           guestName: _userName ?? 'User',
@@ -701,7 +714,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
           hostName: hostName,
           hostImageUrl: hostImageUrl,
         );
-        
+
         await hostMsgSvc.sendMessage(
           conversationId: convoId,
           senderId: _userId!,
@@ -722,8 +735,12 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       }
     } catch (e) {
       if (mounted) {
+        final userMessage = e is FirebaseException &&
+                e.code == 'permission-denied'
+            ? 'These dates are no longer available. They may have been booked by someone else. Please try different dates.'
+            : AppErrorMessages.forUser(e);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text(userMessage), backgroundColor: Colors.red),
         );
       }
     } finally {

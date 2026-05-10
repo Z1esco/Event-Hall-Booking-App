@@ -9,6 +9,7 @@
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/pages/verify_account.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
@@ -192,8 +193,10 @@ class AuthMethods {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("An error occurred during sign-in: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(AppErrorMessages.forUser(e)),
+          backgroundColor: Colors.red,
+        ));
       }
     }
   }
@@ -334,8 +337,10 @@ class AuthMethods {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text("Error: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(AppErrorMessages.forUser(e)),
+          backgroundColor: Colors.red,
+        ));
       }
     }
   }
@@ -405,8 +410,10 @@ class AuthMethods {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text("Error: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(AppErrorMessages.forUser(e)),
+          backgroundColor: Colors.red,
+        ));
       }
     }
   }
@@ -578,7 +585,7 @@ class AuthMethods {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text("Error: $e")));
+            .showSnackBar(SnackBar(content: Text(AppErrorMessages.forUser(e))));
       }
     }
   }
@@ -591,7 +598,7 @@ class AuthMethods {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text("Error signing out: $e")));
+            .showSnackBar(SnackBar(content: Text(AppErrorMessages.forUser(e))));
       }
     }
   }
@@ -704,7 +711,7 @@ class AuthMethods {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error deleting account: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
       rethrow;

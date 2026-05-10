@@ -5,6 +5,7 @@
 // ===========================================================================
 
 import 'package:eventbookingapp/models/booking_request.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:flutter/material.dart';
@@ -407,8 +408,8 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Booking approved!'),
+          SnackBar(
+            content: Text(AppErrorMessages.bookingApproved),
             backgroundColor: Colors.green,
           ),
         );
@@ -416,7 +417,10 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(AppErrorMessages.forUser(e)),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }
@@ -428,8 +432,8 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Booking rejected'),
+          SnackBar(
+            content: Text(AppErrorMessages.bookingRejected),
             backgroundColor: Colors.orange,
           ),
         );
@@ -437,7 +441,10 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(AppErrorMessages.forUser(e)),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }

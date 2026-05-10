@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/pages/upload_receipt.dart';
@@ -398,7 +399,10 @@ class _MyRequestsState extends State<MyRequests>
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+            SnackBar(
+              content: Text(AppErrorMessages.forUser(e)),
+              backgroundColor: Colors.red,
+            ),
           );
         }
       }

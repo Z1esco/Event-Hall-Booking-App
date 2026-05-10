@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/services/auth.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -173,7 +174,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       print('[Verify] sendEmailVerification FAILED: $e');
       if (mounted) {
         setState(() {
-          _errorMessage = 'Failed to send verification email: $e';
+          _errorMessage = AppErrorMessages.forUser(e);
           _isLoading = false;
         });
       }
@@ -281,7 +282,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Failed to send verification code: $e';
+          _errorMessage = AppErrorMessages.forUser(e);
         });
       }
     }
@@ -320,7 +321,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Verification failed: $e';
+          _errorMessage = AppErrorMessages.forUser(e);
         });
       }
     }

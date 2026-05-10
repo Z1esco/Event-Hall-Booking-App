@@ -10,10 +10,10 @@ class RootDetectionService {
       RootDetectionService._internal();
   factory RootDetectionService() => _instance;
   RootDetectionService._internal();
-  
+
   /// Defense Against Dynamic Analysis
   /// Runs a heuristic check for known root/jailbreak artifacts (like Magisk or Cydia).
-  /// If detected, the application refuses to boot, preventing attackers from using 
+  /// If detected, the application refuses to boot, preventing attackers from using
   /// instrumentation tools (like Frida) to inspect runtime memory or bypass SSL pinning.
   /// Check if device is rooted (Android) or jailbroken (iOS)
   Future<bool> isDeviceRooted() async {

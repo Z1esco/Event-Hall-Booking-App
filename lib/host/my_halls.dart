@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/host/create_hall.dart';
 import 'package:eventbookingapp/host/hall_bookings_details.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
@@ -184,146 +186,173 @@ class _MyHallsState extends State<MyHalls> {
           );
         },
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Hall Image
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
-            child: Image.network(
-              data['image'] ?? '',
-              height: 180,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => Container(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Hall Image
+            ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(15)),
+              child: Image.network(
+                data['image'] ?? '',
                 height: 180,
-                color: Colors.grey.shade200,
-                child: Icon(Icons.image_not_supported,
-                    size: 60, color: Colors.grey.shade400),
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  height: 180,
+                  color: Colors.grey.shade200,
+                  child: Icon(Icons.image_not_supported,
+                      size: 60, color: Colors.grey.shade400),
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        data['name'] ?? 'Unnamed Hall',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+            Padding(
+              padding: const EdgeInsets.all(15),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          data['name'] ?? 'Unnamed Hall',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: isActive
-                            ? Colors.green.withValues(alpha: 0.1)
-                            : Colors.red.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? Colors.green.withValues(alpha: 0.1)
+                              : Colors.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          isActive ? 'Active' : 'Inactive',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isActive ? Colors.green : Colors.red,
+                          ),
+                        ),
                       ),
-                      child: Text(
-                        isActive ? 'Active' : 'Inactive',
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(Icons.location_on,
+                          size: 16, color: Colors.grey.shade600),
+                      const SizedBox(width: 4),
+                      Text(
+                        data['location'] ?? 'Unknown',
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isActive ? Colors.green : Colors.red,
+                            fontSize: 14, color: Colors.grey.shade600),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Icon(Icons.attach_money,
+                          size: 16, color: Colors.grey.shade600),
+                      Text(
+                        '${data['price']}/day',
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600),
+                      ),
+                      const Spacer(),
+                      Icon(Icons.event_available,
+                          size: 16, color: Colors.grey.shade600),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${bookedDates.length} bookings',
+                        style: TextStyle(
+                            fontSize: 14, color: Colors.grey.shade600),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              _toggleActiveStatus(hallId, !isActive),
+                          icon: Icon(isActive ? Icons.pause : Icons.play_arrow,
+                              size: 18),
+                          label: Text(isActive ? 'Deactivate' : 'Activate'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor:
+                                isActive ? Colors.red : Colors.green,
+                            side: BorderSide(
+                                color: isActive ? Colors.red : Colors.green),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(Icons.location_on,
-                        size: 16, color: Colors.grey.shade600),
-                    const SizedBox(width: 4),
-                    Text(
-                      data['location'] ?? 'Unknown',
-                      style:
-                          TextStyle(fontSize: 14, color: Colors.grey.shade600),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    Icon(Icons.attach_money,
-                        size: 16, color: Colors.grey.shade600),
-                    Text(
-                      '${data['price']}/day',
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
-                    const Spacer(),
-                    Icon(Icons.event_available,
-                        size: 16, color: Colors.grey.shade600),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${bookedDates.length} bookings',
-                      style:
-                          TextStyle(fontSize: 14, color: Colors.grey.shade600),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _toggleActiveStatus(hallId, !isActive),
-                        icon: Icon(isActive ? Icons.pause : Icons.play_arrow,
-                            size: 18),
-                        label: Text(isActive ? 'Deactivate' : 'Activate'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: isActive ? Colors.red : Colors.green,
-                          side: BorderSide(
-                              color: isActive ? Colors.red : Colors.green),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => CreateHall(
-                                existingHallId: hallId,
-                                existingHallData: data,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => CreateHall(
+                                  existingHallId: hallId,
+                                  existingHallData: data,
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.edit,
-                            size: 18, color: Colors.white),
-                        label: const Text('Edit',
-                            style: TextStyle(color: Colors.white)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                            );
+                          },
+                          icon: const Icon(Icons.edit,
+                              size: 18, color: Colors.white),
+                          label: const Text('Edit',
+                              style: TextStyle(color: Colors.white)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _showDeleteConfirmation(
+                          hallId, data['name'] ?? 'Unnamed Hall'),
+                      icon: const Icon(Icons.delete,
+                          size: 16, color: Color(0xFFDE350B)),
+                      label: const Text('Delete',
+                          style: TextStyle(
+                              color: Color(0xFFDE350B), fontSize: 13)),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFDE350B)),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 8, horizontal: 12),
+                      ),
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
     );
   }
 
   Future<void> _toggleActiveStatus(String hallId, bool newStatus) async {
     try {
+      // Force refresh auth token so Firestore rules can read isHost claim
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        await user.getIdToken(true);
+      }
+
       await _firestore.collection('HallList').doc(hallId).update({
         'isActive': newStatus,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -341,7 +370,60 @@ class _MyHallsState extends State<MyHalls> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(AppErrorMessages.forUser(e)),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showDeleteConfirmation(String hallId, String hallName) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Hall'),
+        content: Text(
+          'Are you sure you want to delete "$hallName"? This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _deleteHall(hallId, hallName);
+            },
+            child: const Text('Delete',
+                style: TextStyle(color: Color(0xFFDE350B))),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteHall(String hallId, String hallName) async {
+    try {
+      await _firestore.collection('HallList').doc(hallId).delete();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Hall "$hallName" deleted successfully'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppErrorMessages.forUser(e)),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }

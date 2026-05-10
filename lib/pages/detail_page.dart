@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/pages/host_chat_page.dart';
 import 'package:eventbookingapp/pages/request_booking.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
@@ -228,7 +229,7 @@ class _DetailPageState extends State<DetailPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open chat: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     }
@@ -1015,7 +1016,8 @@ class _DetailPageState extends State<DetailPage> {
                         } catch (e) {
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Error: $e')),
+                            SnackBar(
+                                content: Text(AppErrorMessages.forUser(e))),
                           );
                         }
                       },

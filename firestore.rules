@@ -12,8 +12,15 @@ service cloud.firestore {
     }
 
     /// Approved host (for HallList writes, booking actions, receipts).
+    /// Checks BOTH the auth token custom claim AND the Firestore user doc.
+    /// The Firestore doc is a reliable fallback because only the Admin SDK
+    /// (Cloud Function) can set `isHost: true` — clients are blocked by the
+    /// /users/{userId} update rule at line 148.
     function isApprovedHost() {
-      return isSignedIn() && request.auth.token.isHost == true;
+      return isSignedIn() && (
+        request.auth.token.isHost == true ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isHost == true
+      );
     }
 
     function bookingRequestData(brId) {
@@ -185,14 +192,22 @@ service cloud.firestore {
 
     // ── Hall catalog — hosts manage their own halls ────────────────────────
     match /HallList/{hallId} {
-      allow read: if true;
+      // Public visitors can only read active halls. Signed-in users can read
+      // the catalog so the app can render availability and host-owned lists.
+      // The client still filters public listings to `isActive == true`.
+      allow get: if resource.data.isActive == true ||
+        (isSignedIn() && request.auth.uid == resource.data.ownerId);
+
+      allow list: if isSignedIn() || resource.data.isActive == true;
+
       allow create: if isApprovedHost() &&
         request.resource.data.ownerId == request.auth.uid;
-      allow update: if (isApprovedHost() &&
-        resource.data.ownerId == request.auth.uid &&
-        request.resource.data.ownerId == resource.data.ownerId) ||
+      // Allow the document owner to update their own hall (e.g. toggle isActive),
+      // even if the isHost custom claim is not set on the account.
+      allow update: if resource.data.ownerId == request.auth.uid ||
         (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unavailableDates']));
-      allow delete: if isApprovedHost() && resource.data.ownerId == request.auth.uid;
+      // Allow owner to delete their hall
+      allow delete: if resource.data.ownerId == request.auth.uid;
     }
 
     match /Tickets/{ticketId} {

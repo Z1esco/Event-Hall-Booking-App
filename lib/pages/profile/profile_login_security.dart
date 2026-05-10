@@ -1,4 +1,5 @@
 import 'package:eventbookingapp/services/auth.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
@@ -254,7 +255,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('Failed to change password: $e'),
+                    content: Text(AppErrorMessages.forUser(e)),
                     backgroundColor: Colors.red,
                   ));
                 }

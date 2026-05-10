@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:eventbookingapp/models/hall_listing_draft.dart';
 import 'package:eventbookingapp/models/host_application.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/firebase_host_verification_service.dart'
     show FirebaseHostVerificationService, HostVerificationNotPassedException;
@@ -718,7 +719,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         } on FirebaseFunctionsException catch (e) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(e.message ?? e.code),
+              content: Text(AppErrorMessages.forUser(e)),
               backgroundColor: Colors.red,
             ));
           }
@@ -823,6 +824,22 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         postSubmitNotice =
             'Application submitted and pending auto-approval. Please refresh shortly.';
       }
+
+      // ── Ensure the auth token carries the isHost custom claim ──────────
+      // The auto-approve Cloud Function may have set {isHost: true} before
+      // promoteToHost ran, causing assignHostRole to throw "already-exists"
+      // before reaching its own getIdToken(true) refresh. We must refresh
+      // here so Firestore rules see request.auth.token.isHost == true.
+      try {
+        final currentUser = FirebaseAuth.instance.currentUser;
+        if (currentUser != null) {
+          await currentUser.getIdToken(true);
+          debugPrint('[ApplyHost] Token refreshed for ${currentUser.uid}');
+        }
+      } catch (tokenErr) {
+        debugPrint('[ApplyHost] Token refresh failed: $tokenErr');
+      }
+      // ───────────────────────────────────────────────────────────────────
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

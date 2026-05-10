@@ -1,4 +1,5 @@
 import 'package:eventbookingapp/services/database.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
@@ -172,7 +173,7 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Failed to update username: $e')),
+                    SnackBar(content: Text(AppErrorMessages.forUser(e))),
                   );
                 }
               }

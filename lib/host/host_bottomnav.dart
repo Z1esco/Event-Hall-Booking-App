@@ -7,6 +7,7 @@ import 'package:eventbookingapp/host/host_inbox_page.dart';
 import 'package:eventbookingapp/host/host_availability_calendar.dart';
 import 'package:eventbookingapp/pages/profile.dart';
 import 'package:eventbookingapp/pages/role_switch_transition.dart';
+import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -60,7 +61,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to switch to user: $e')),
+          SnackBar(content: Text(AppErrorMessages.forUser(e))),
         );
       }
     } finally {
