@@ -56,8 +56,13 @@ jobs:
             cp android/app/src/main/google-services.json android/app/src/google-services.json
             cp android/app/src/main/google-services.json android/app/src/release/google-services.json
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "Committed file not found, using raw GOOGLE_SERVICES_JSON secret"
-            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Committed file not found, using GOOGLE_SERVICES_JSON secret"
+            if [[ "$GOOGLE_SERVICES_JSON" == {* ]]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            else
+              echo "Decoding Base64 secret..."
+              echo "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+            fi
             cp android/app/google-services.json android/app/src/google-services.json
             cp android/app/google-services.json android/app/src/main/google-services.json
             cp android/app/google-services.json android/app/src/release/google-services.json
@@ -77,7 +82,12 @@ jobs:
         run: |
           if [ -n "$FIREBASE_OPTIONS_DART" ]; then
             echo "Creating lib/firebase_options.dart from secret"
-            printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+            if [[ "$FIREBASE_OPTIONS_DART" == import* || "$FIREBASE_OPTIONS_DART" == //* ]]; then
+              printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+            else
+              echo "Decoding Base64 secret..."
+              echo "$FIREBASE_OPTIONS_DART" | base64 --decode > lib/firebase_options.dart
+            fi
           else
             echo "ERROR: FIREBASE_OPTIONS_DART secret is not set. Cannot build without firebase_options.dart."
             exit 1
