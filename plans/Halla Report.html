@@ -1,4 +1,4 @@
-﻿&#65279;<!DOCTYPE html>
+&#65279;<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1328,6 +1328,26 @@
       <div class="value" style="color:var(--green);">6</div>
       <div class="desc">Android, iOS, Web, Win, macOS, Linux</div>
     </div>
+  </div>
+</section>
+
+<!-- 16. SAST (MOBSF) FINDINGS -->
+<section class="section">
+  <h2><span class="icon">🔬</span> 16. SAST (MobSF) Findings & Defensive Validation</h2>
+  <p style="color:var(--text2); margin-bottom:16px;">
+    The application underwent Static Application Security Testing (SAST) using MobSF (Mobile Security Framework). The findings below address the identified risks and validate the architecture's "Secure-by-Design" approach.
+  </p>
+
+  <h3 style="margin-bottom:8px;">16.1 Exposed API Keys (False Positive)</h3>
+  <div class="card" style="margin-bottom:20px;">
+    <strong>The Finding:</strong> MobSF extracted <code>google_api_key</code> and <code>google_crash_reporting_api_key</code> from the APK.<br><br>
+    <strong>The Defense:</strong> In the Firebase ecosystem, the client-side API key is <strong>not a secret</strong>. It is merely a public identifier used to route requests to the correct Firebase project. Actual data protection is mathematically enforced via <strong>Firestore Security Rules</strong> (using Custom Claims), and API abuse is blocked by <strong>Firebase App Check</strong> (which drops requests from non-genuine apps, even if the attacker has the API key).
+  </div>
+
+  <h3 style="margin-bottom:8px;">16.2 Unprotected Exported Components (Intended Configuration)</h3>
+  <div class="card">
+    <strong>The Finding:</strong> <code>GenericIdpActivity</code> and <code>RecaptchaActivity</code> are exported in the Android Manifest without strict permissions.<br><br>
+    <strong>The Defense:</strong> These activities are automatically injected by the official Google <code>firebase_auth</code> SDK during the build process. They must be explicitly exported (<code>android:exported="true"</code>) to listen for external intents, specifically the OAuth 2.0 redirect URL after a user logs in via Google Sign-In, and to handle reCAPTCHA verifications. The official Firebase SDK internally validates the incoming intents and state parameters to prevent Intent Spoofing. Modifying these would break authentication flows.
   </div>
 </section>
 
