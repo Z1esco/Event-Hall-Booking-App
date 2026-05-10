@@ -57,21 +57,35 @@ jobs:
             cp android/app/src/main/google-services.json android/app/src/release/google-services.json
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "Committed file not found, using GOOGLE_SERVICES_JSON secret"
-            # Step 1: Write secret as raw text
-            printf '%s' "$GOOGLE_SERVICES_JSON" > /tmp/gs_raw.json
-            # Step 2: Check if it's valid JSON as-is
-            if python3 -c "import json; json.load(open('/tmp/gs_raw.json','r'))" 2>/dev/null; then
-              echo "Secret is valid raw JSON"
-              cp /tmp/gs_raw.json android/app/google-services.json
-            else
-              # Step 3: Try base64 decode (handle padding and whitespace)
-              echo "Raw JSON invalid, attempting Base64 decode..."
-              printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > android/app/google-services.json 2>/dev/null || {
-                echo "ERROR: Secret is neither valid JSON nor valid Base64."
-                echo "First 40 chars: $(printf '%s' "$GOOGLE_SERVICES_JSON" | head -c 40)"
-                exit 1
-              }
-            fi
+            python3 << 'PYEOF'
+import json, base64, os, sys
+
+secret = os.environ["GOOGLE_SERVICES_JSON"]
+out = "android/app/google-services.json"
+
+# Try 1: raw JSON
+try:
+    parsed = json.loads(secret)
+    with open(out, "w") as f:
+        json.dump(parsed, f, indent=2)
+    print("Secret decoded as raw JSON")
+    sys.exit(0)
+except json.JSONDecodeError:
+    pass
+
+# Try 2: Base64 -> JSON
+try:
+    decoded = base64.b64decode(secret, validate=False).decode("utf-8")
+    parsed = json.loads(decoded)
+    with open(out, "w") as f:
+        json.dump(parsed, f, indent=2)
+    print("Secret decoded as Base64-encoded JSON")
+    sys.exit(0)
+except Exception as e:
+    print(f"ERROR: Could not decode secret. Base64 error: {e}")
+    print(f"First 40 chars: {secret[:40]}")
+    sys.exit(1)
+PYEOF
             cp android/app/google-services.json android/app/src/google-services.json
             cp android/app/google-services.json android/app/src/main/google-services.json
             cp android/app/google-services.json android/app/src/release/google-services.json
@@ -91,18 +105,30 @@ jobs:
         run: |
           if [ -n "$FIREBASE_OPTIONS_DART" ]; then
             echo "Creating lib/firebase_options.dart from secret"
-            printf '%s' "$FIREBASE_OPTIONS_DART" > /tmp/fo_raw.dart
-            # Check if it looks like valid Dart source code
-            if head -c 20 /tmp/fo_raw.dart | grep -qE '(import|//|/\*)'; then
-              echo "Secret is valid Dart source"
-              cp /tmp/fo_raw.dart lib/firebase_options.dart
-            else
-              echo "Attempting Base64 decode..."
-              printf '%s' "$FIREBASE_OPTIONS_DART" | tr -d '[:space:]' | base64 -d > lib/firebase_options.dart 2>/dev/null || {
-                echo "ERROR: Secret is neither valid Dart nor valid Base64."
-                exit 1
-              }
-            fi
+            python3 << 'PYEOF'
+import base64, os, sys
+
+secret = os.environ["FIREBASE_OPTIONS_DART"]
+out = "lib/firebase_options.dart"
+
+# Try 1: raw Dart source
+if secret.lstrip().startswith(("import", "//", "/*")):
+    with open(out, "w") as f:
+        f.write(secret)
+    print("Secret is raw Dart source")
+    sys.exit(0)
+
+# Try 2: Base64 -> Dart
+try:
+    decoded = base64.b64decode(secret, validate=False).decode("utf-8")
+    with open(out, "w") as f:
+        f.write(decoded)
+    print("Secret decoded as Base64-encoded Dart")
+    sys.exit(0)
+except Exception as e:
+    print(f"ERROR: Could not decode secret: {e}")
+    sys.exit(1)
+PYEOF
           else
             echo "ERROR: FIREBASE_OPTIONS_DART secret is not set. Cannot build without firebase_options.dart."
             exit 1
