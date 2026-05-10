@@ -70,9 +70,10 @@ jobs:
               sys.exit(0)
           except json.JSONDecodeError:
               pass
-          # Try Base64 decode
+          # Try Base64 decode (fix missing padding)
           try:
-              decoded = base64.b64decode(secret, validate=False).decode('utf-8')
+              padded = secret.strip() + '=' * (-len(secret.strip()) % 4)
+              decoded = base64.b64decode(padded).decode('utf-8')
               parsed = json.loads(decoded)
               with open(out, 'w') as f:
                   json.dump(parsed, f, indent=2)
@@ -112,9 +113,10 @@ jobs:
                   f.write(secret)
               print('Secret is raw Dart source')
               sys.exit(0)
-          # Try Base64 decode
+          # Try Base64 decode (fix missing padding)
           try:
-              decoded = base64.b64decode(secret, validate=False).decode('utf-8')
+              padded = secret.strip() + '=' * (-len(secret.strip()) % 4)
+              decoded = base64.b64decode(padded).decode('utf-8')
               with open(out, 'w') as f:
                   f.write(decoded)
               print('Secret decoded as Base64-encoded Dart')
