@@ -6,6 +6,10 @@ import 'package:flutter/foundation.dart';
 
 /// Centralized encryption service for securing sensitive data
 /// Uses AES-256 encryption with secure key storage
+/// Data Encryption Strategy
+/// PII (Personally Identifiable Information) such as emails and phone numbers 
+/// are encrypted at rest in Firestore using AES-256 in CBC mode. The encryption key 
+/// is securely stored in the device's hardware-backed keystore/keychain.
 class EncryptionService {
   static final EncryptionService _instance = EncryptionService._internal();
   factory EncryptionService() => _instance;
@@ -107,6 +111,9 @@ class EncryptionService {
 
   /// Hash sensitive data using SHA-256 (one-way, for passwords)
   /// This is irreversible - use for password storage
+  /// Cryptographic Hashing
+  /// Uses SHA-256 hashing for querying encrypted fields (like phone numbers) 
+  /// without exposing the plaintext data to the database or network.
   String hash(String input) {
     if (input.isEmpty) return '';
 

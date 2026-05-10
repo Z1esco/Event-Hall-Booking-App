@@ -60,6 +60,8 @@ class _DetailPageState extends State<DetailPage> {
       _totalAmount = 0;
     }
     _galleryImages = widget.image.isNotEmpty ? [widget.image] : [];
+    // Initialize the page by parsing the total amount and fetching remote data.
+    // We load the current user's data and the hall's host data concurrently.
     _loadUserData();
     _loadHallHost();
   }
@@ -70,6 +72,8 @@ class _DetailPageState extends State<DetailPage> {
     super.dispose();
   }
 
+  // Parses and extracts gallery images from the raw Firestore document data.
+  // It handles both single-image and multi-image list formats for backward compatibility.
   List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
     final raw = hallData['images'] ?? hallData['Images'];
     if (raw is List) {

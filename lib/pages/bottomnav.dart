@@ -48,15 +48,24 @@ class _BottomNavState extends State<BottomNav> {
     });
   }
 
+  // Switches the current user's active UI from 'User' to 'Host'.
+  // It updates their role claim in Firestore, forces a token refresh, 
+  // and redirects them to the Host Dashboard via a transition screen.
   Future<void> _switchToHost(String uid) async {
     if (_isSwitchingRole) return;
+    final resolvedUid = FirebaseAuth.instance.currentUser?.uid ?? uid;
+    if (resolvedUid.isEmpty) return;
     setState(() => _isSwitchingRole = true);
     try {
-      await _roleService.switchToHostRole(uid);
+      await _roleService.switchToHostRole(resolvedUid);
+      await FirebaseAuth.instance.currentUser?.getIdToken(true);
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
-          builder: (_) => const RoleSwitchTransitionPage(),
+          builder: (_) => const RoleSwitchTransitionPage(
+            target: RoleSwitchTarget.host,
+            message: 'Switching to host',
+          ),
         ),
         (Route<dynamic> route) => false,
       );
@@ -71,6 +80,9 @@ class _BottomNavState extends State<BottomNav> {
     }
   }
 
+  // Builds the floating "Switch to Host" button.
+  // It listens to the user's Firestore document in real-time. The button only
+  // appears if `isHost` == true and `hostStatus` == 'approved'.
   Widget _buildRoleSwitchButton() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null || uid.isEmpty) {

@@ -22,15 +22,20 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Initialize encryption service for AES-256 encryption
+  // Core Security Initialization
+  // Initializes AES-256 encryption before any secure storage operations can occur.
   await EncryptionService().initialize();
 
-  // Check for root/jailbreak (security check)
+  // Root Detection Mechanism
+  // Actively scans for rooted (Android) or jailbroken (iOS) environments
+  // to prevent dynamic analysis or unauthorized hooks.
   final bool isRootedOrJailbroken =
       await RootDetectionService().checkAndWarnIfRooted();
 
   // Launch Flutter app
-  // Firebase App Check is required if Storage enforcement is enabled.
+  // API Abuse Prevention
+  // Firebase App Check ensures requests are originating from an authentic version
+  // of the app, defending against botnets and custom API clients.
   await FirebaseAppCheck.instance.activate(
     // Use strong attestation in release and debug provider only for local dev.
     providerAndroid: kReleaseMode
@@ -66,6 +71,8 @@ class MyApp extends StatelessWidget {
       title: 'Halla',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(useMaterial3Refresh: _useMaterial3Refresh),
+      // Hardened Entry Route
+      // If a root violation was detected, the user is locked out entirely.
       home:
           isRooted ? const SecurityViolationPage() : const WelcomeSplashGate(),
     );

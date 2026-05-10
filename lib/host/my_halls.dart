@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/host/create_hall.dart';
+import 'package:eventbookingapp/host/hall_bookings_details.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class MyHalls extends StatefulWidget {
@@ -167,7 +168,22 @@ class _MyHallsState extends State<MyHalls> {
       margin: const EdgeInsets.only(bottom: 15),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
       elevation: 2,
-      child: Column(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () {
+          if (_hostId == null) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => HallBookingsDetailsPage(
+                hallId: hallId,
+                hallName: (data['name'] ?? 'Unnamed Hall').toString(),
+                hostId: _hostId!,
+              ),
+            ),
+          );
+        },
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Hall Image
@@ -302,6 +318,7 @@ class _MyHallsState extends State<MyHalls> {
           ),
         ],
       ),
+    ),
     );
   }
 

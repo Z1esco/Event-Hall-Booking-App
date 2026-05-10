@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/pages/detail_page.dart'; // Make sure DetailPage expects Hall/Venue data
 import 'package:eventbookingapp/services/database.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:intl/intl.dart';
 
@@ -361,9 +362,9 @@ class _CategoriesEventState extends State<CategoriesEvent> {
       builder: (context,
           AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return Center(
-              child: CircularProgressIndicator(
-                  color: Theme.of(context).colorScheme.primary));
+          return const SingleChildScrollView(
+            child: SkeletonCategoryList(count: 3),
+          );
         }
         if (snapshot.hasError) {
           return Center(child: Text("Error: ${snapshot.error}"));

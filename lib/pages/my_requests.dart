@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
@@ -35,7 +36,7 @@ class _MyRequestsState extends State<MyRequests>
     final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Booking Requests'),
+        title: const Text('My Booking'),
         backgroundColor: colorScheme.surface,
         foregroundColor: colorScheme.onSurface,
         surfaceTintColor: Colors.transparent,
@@ -54,7 +55,7 @@ class _MyRequestsState extends State<MyRequests>
         ),
       ),
       body: _userId == null
-          ? Center(child: CircularProgressIndicator(color: colorScheme.primary))
+          ? const SkeletonBookingRequestsList(count: 3)
           : TabBarView(
               controller: _tabController,
               children: [
@@ -72,7 +73,7 @@ class _MyRequestsState extends State<MyRequests>
       stream: _bookingService.getUserRequests(_userId!),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const SkeletonBookingRequestsList(count: 3);
         }
 
         if (!snapshot.hasData || snapshot.data!.isEmpty) {

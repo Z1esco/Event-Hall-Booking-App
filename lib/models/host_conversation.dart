@@ -77,12 +77,24 @@ class HostChatMessage {
     required this.senderId,
     required this.text,
     required this.createdAt,
+    this.type = 'text',
+    this.bookingStatus,
+    this.hallName,
+    this.hallImage,
+    this.reason,
+    this.bookingRequestId,
   });
 
   final String id;
   final String senderId;
   final String text;
   final DateTime? createdAt;
+  final String type;
+  final String? bookingStatus;
+  final String? hallName;
+  final String? hallImage;
+  final String? reason;
+  final String? bookingRequestId;
 
   factory HostChatMessage.fromDoc(
     DocumentSnapshot<Map<String, dynamic>> doc,
@@ -96,6 +108,12 @@ class HostChatMessage {
       senderId: m['senderId']?.toString() ?? '',
       text: m['text']?.toString() ?? '',
       createdAt: at,
+      type: m['type']?.toString() ?? 'text',
+      bookingStatus: m['bookingStatus']?.toString(),
+      hallName: m['hallName']?.toString(),
+      hallImage: m['hallImage']?.toString(),
+      reason: m['reason']?.toString(),
+      bookingRequestId: m['bookingRequestId']?.toString(),
     );
   }
 }

@@ -160,7 +160,6 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
           .doc(_selectedHallId)
           .update({
         'unavailableDates': dateStrings,
-        'updatedAt': FieldValue.serverTimestamp(),
       });
 
       setState(() {});

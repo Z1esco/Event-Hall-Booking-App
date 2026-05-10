@@ -23,6 +23,7 @@ import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 
@@ -142,21 +143,33 @@ class _ProfileState extends State<Profile> {
   }
 
   Future<void> _switchToHost() async {
-    if (_userId == null) return;
+    final uid = _userId ?? FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please sign in again and retry.')),
+        );
+      }
+      return;
+    }
 
     setState(() => _isSwitching = true);
     try {
-      await _roleService.switchToHostRole(_userId!);
+      await _roleService.switchToHostRole(uid);
+      await FirebaseAuth.instance.currentUser?.getIdToken(true);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Switched to host mode. Reloading...')),
+          const SnackBar(content: Text('Switched to host mode.')),
         );
 
-        // Show the branded switch animation before reloading the app shell.
+        // Show branded transition then enter host shell directly.
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
-            builder: (_) => const RoleSwitchTransitionPage(),
+            builder: (_) => const RoleSwitchTransitionPage(
+              target: RoleSwitchTarget.host,
+              message: 'Switching to host',
+            ),
           ),
           (Route<dynamic> route) => false,
         );
@@ -165,37 +178,6 @@ class _ProfileState extends State<Profile> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to switch to host: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSwitching = false);
-    }
-  }
-
-  Future<void> _switchToUser() async {
-    if (_userId == null) return;
-
-    setState(() => _isSwitching = true);
-    try {
-      await _roleService.switchToUserRole(_userId!);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Switched to user mode. Reloading...')),
-        );
-
-        // Show the branded switch animation before reloading the app shell.
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (_) => const RoleSwitchTransitionPage(),
-          ),
-          (Route<dynamic> route) => false,
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to switch to user: $e')),
         );
       }
     } finally {
@@ -976,7 +958,8 @@ class _ProfileState extends State<Profile> {
                 color: const Color(0xFF34A853),
                 tooltip: 'Switch to Host',
                 style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFF34A853).withValues(alpha: 0.1),
+                  backgroundColor:
+                      const Color(0xFF34A853).withValues(alpha: 0.1),
                 ),
               ),
             ),
@@ -1070,81 +1053,22 @@ class _ProfileState extends State<Profile> {
     );
   }
 
-  Widget _buildRoleSwitcher() {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    final isHost = _currentRole == UserRole.host;
-    final showSwitchToHost = _isApprovedHostAccount && !isHost;
-
-    if (!isHost && !showSwitchToHost) {
-      return const SizedBox.shrink();
-    }
-
-    final buttonLabel = isHost ? 'Switch to User' : 'Switch to Host';
-    final buttonIcon = isHost ? Icons.person : Icons.storefront;
-    final onPressed = isHost ? _switchToUser : _switchToHost;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colorScheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.primary.withValues(alpha: 0.12),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: _isSwitching ? null : onPressed,
-          borderRadius: BorderRadius.circular(999),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  buttonIcon,
-                  color: colorScheme.primary,
-                  size: 16,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  buttonLabel,
-                  style: TextStyle(
-                    color: colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     if (_isLoadingProfile) {
       return Scaffold(
         backgroundColor: colorScheme.surface,
-        body: Center(
-          child: CircularProgressIndicator(color: colorScheme.primary),
+        body: const SafeArea(
+          child: SingleChildScrollView(
+            child: SkeletonProfilePage(),
+          ),
         ),
       );
     }
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      floatingActionButton: _buildRoleSwitcher() is SizedBox ? null : _buildRoleSwitcher(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       body: Stack(
         children: [
           CustomScrollView(

@@ -14,6 +14,7 @@ class BookingRequestService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final EncryptionService _encryption = EncryptionService();
   final InputValidationService _validator = InputValidationService();
+  static const String _hostConversationCollection = 'HostConversations';
 
   Future<int> _getUserVerificationLevel(String userId) async {
     try {
@@ -197,11 +198,29 @@ class BookingRequestService {
   Future<void> approveRequest(String requestId, String hostId,
       {String? message}) async {
     try {
+      final requestDoc =
+          await _firestore.collection('BookingRequests').doc(requestId).get();
+      if (!requestDoc.exists) {
+        throw Exception('Request not found');
+      }
+      final data = requestDoc.data() as Map<String, dynamic>;
+      final responseMessage = (message != null && message.trim().isNotEmpty)
+          ? message.trim()
+          : 'Your booking has been accepted.';
+
       await _firestore.collection('BookingRequests').doc(requestId).update({
         'status': 'approved',
         'hostRespondedAt': FieldValue.serverTimestamp(),
-        'hostResponseMessage': message ?? 'Your booking has been approved!',
+        'hostResponseMessage': responseMessage,
       });
+
+      await _sendBookingDecisionMessage(
+        requestId: requestId,
+        hostId: hostId,
+        requestData: data,
+        approved: true,
+        message: responseMessage,
+      );
 
       debugPrint('[BookingRequestService] Approved request $requestId');
 
@@ -227,6 +246,7 @@ class BookingRequestService {
       if (!requestDoc.exists) {
         throw Exception('Request not found');
       }
+      final data = requestDoc.data() as Map<String, dynamic>;
 
       await _firestore.collection('BookingRequests').doc(requestId).update({
         'status': 'rejected',
@@ -234,8 +254,16 @@ class BookingRequestService {
         'hostResponseMessage': reason,
       });
 
+      await _sendBookingDecisionMessage(
+        requestId: requestId,
+        hostId: hostId,
+        requestData: data,
+        approved: false,
+        message: 'Your booking has been rejected.',
+        reason: reason.trim(),
+      );
+
       // Free the dates in HallList
-      final data = requestDoc.data() as Map<String, dynamic>;
       final hallId = data['hallId'];
       final requestedDate = data['requestedDate'];
       final requestedEndDate = data['requestedEndDate'] as String?;
@@ -258,6 +286,62 @@ class BookingRequestService {
       debugPrint('[BookingRequestService] Error rejecting request: $e');
       rethrow;
     }
+  }
+
+  Future<void> _sendBookingDecisionMessage({
+    required String requestId,
+    required String hostId,
+    required Map<String, dynamic> requestData,
+    required bool approved,
+    required String message,
+    String? reason,
+  }) async {
+    final String guestId = (requestData['userId'] ?? '').toString();
+    final String hallId = (requestData['hallId'] ?? '').toString();
+    if (guestId.isEmpty || hallId.isEmpty) return;
+
+    final String conversationId = '${guestId}__${hostId}__$hallId';
+    final convRef =
+        _firestore.collection(_hostConversationCollection).doc(conversationId);
+    final msgRef = convRef.collection('messages').doc();
+
+    final String hallName = (requestData['hallName'] ?? 'Hall').toString();
+    final String hallImage = (requestData['hallImage'] ?? '').toString();
+    final String hostName = (requestData['hostName'] ?? 'Host').toString();
+    final String guestName = (requestData['userName'] ?? 'Guest').toString();
+    final String plainText = approved
+        ? '$hostName accepted your booking for $hallName.'
+        : '$hostName rejected your booking for $hallName.';
+
+    final payload = <String, dynamic>{
+      'senderId': hostId,
+      'text': message,
+      'type': 'booking_decision',
+      'bookingStatus': approved ? 'approved' : 'rejected',
+      'hallName': hallName,
+      'hallImage': hallImage,
+      'bookingRequestId': requestId,
+      'createdAt': FieldValue.serverTimestamp(),
+      if (!approved && reason != null && reason.isNotEmpty) 'reason': reason,
+    };
+
+    final batch = _firestore.batch();
+    batch.set(convRef, {
+      'guestId': guestId,
+      'hostId': hostId,
+      'hallId': hallId,
+      'hallName': hallName,
+      'hostName': hostName,
+      'guestName': guestName,
+      'lastMessage': plainText,
+      'lastMessageAt': FieldValue.serverTimestamp(),
+      'guestArchived': false,
+      'hostArchived': false,
+      'updatedAt': FieldValue.serverTimestamp(),
+      'createdAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    batch.set(msgRef, payload);
+    await batch.commit();
   }
 
   /// Cancel booking request (by user)
@@ -316,6 +400,10 @@ class BookingRequestService {
   /// to prevent double-booking race conditions.
   /// Automatically retries up to 3 times with exponential backoff
   /// on transient Firestore contention errors (ABORTED / UNAVAILABLE).
+  /// Race Condition & Double-Booking Prevention
+  /// Uses Firestore Atomic Transactions here. If two users successfully pay for 
+  /// the exact same date simultaneously, the database locks the HallList document.
+  /// The second transaction will fail, rollback, and prevent a double-booking anomaly.
   Future<void> completeBooking(String requestId) async {
     try {
       final requestRef =
@@ -461,6 +549,10 @@ class BookingRequestService {
   }
 
   /// Recursively masks email and phone fields in a map
+  /// Audit Log Data Minimization
+  /// Retains SystemLogs for administrative auditing, but applies PII Masking
+  /// (e.g. converting john@doe.com to j***n@d**.com) before logging. This limits
+  /// data exposure in case the logs are ever exported or compromised.
   Map<String, dynamic> _maskMapPii(Map<String, dynamic> map) {
     map.forEach((key, value) {
       if (value is Map<String, dynamic>) {

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 class DatabaseMethods {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  // Creates or merges user details into the 'users' collection in Firestore.
+  // SetOptions(merge: true) ensures we don't overwrite existing fields if they already exist.
   Future<void> addUserDetail(
       Map<String, dynamic> userInfoMap, String id) async {
     try {
@@ -52,6 +54,8 @@ class DatabaseMethods {
     }
   }
 
+  // Returns a real-time stream of all available halls from the database.
+  // This is used to populate the main home screen list dynamically.
   Stream<QuerySnapshot<Map<String, dynamic>>> getallHalls() {
     try {
       return _firestore.collection("HallList").snapshots();
@@ -76,6 +80,8 @@ class DatabaseMethods {
     }
   }
 
+  // Performs a prefix search on halls based on the first letter of the search query.
+  // This powers the real-time search functionality on the home screen.
   Future<QuerySnapshot<Map<String, dynamic>>> searchHalls(
       String updatedName) async {
     try {
@@ -113,8 +119,10 @@ class DatabaseMethods {
     }
   }
 
-  /// Transaction-based booking to prevent double bookings
-  /// Returns a map with 'success' (bool) and 'message' (String)
+  // Transaction-based booking to prevent double bookings.
+  // If two users try to book the same hall on the same date exactly at the same time,
+  // the transaction will lock the document, process the first request, and reject the second.
+  // Returns a map with 'success' (bool) and 'message' (String).
   Future<Map<String, dynamic>> addUserBookingWithTransaction(
       Map<String, dynamic> bookingInfoMap,
       String userId,

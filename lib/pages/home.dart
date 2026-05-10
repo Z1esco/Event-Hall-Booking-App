@@ -14,6 +14,7 @@ import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
@@ -54,6 +55,7 @@ class _HomeState extends State<Home> {
       _loadUserDetails();
     });
     _onViewLoad();
+    // Listen to changes in the search text field to trigger our debounced search function
     _searchController.addListener(_onSearchChanged);
   }
 
@@ -66,6 +68,8 @@ class _HomeState extends State<Home> {
     super.dispose();
   }
 
+  // Loads the user's display name from local device storage (Shared Preferences)
+  // This allows the greeting to render instantly without waiting for a network request.
   Future<void> _loadUserDetails() async {
     setState(() => _isLoadingUserDetails = true);
     _displayNameFromSharedPref = await SharedpreferenceHelper().getUserName();
@@ -74,6 +78,8 @@ class _HomeState extends State<Home> {
     }
   }
 
+  // Requests location permissions from the OS and uses reverse-geocoding
+  // to translate the user's current GPS coordinates into a human-readable city name.
   Future<void> _getCurrentCity() async {
     setState(() => _isLoadingLocation = true);
     try {
@@ -190,10 +196,7 @@ class _HomeState extends State<Home> {
 
   Widget _allHallsWidget() {
     if (_isLoadingHalls && _allHallsData.isEmpty) {
-      return const Center(
-          child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 20.0),
-              child: CircularProgressIndicator()));
+      return const SkeletonHallList(count: 2);
     }
 
     if (!_isLoadingHalls && _allHallsData.isEmpty) {
@@ -467,7 +470,27 @@ class _HomeState extends State<Home> {
     if (isAppStillLoading &&
         _currentUser == null &&
         _authStream.isBroadcast == false) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        body: Container(
+          width: screenWidth,
+          height: screenHeight,
+          decoration: const BoxDecoration(
+              gradient: LinearGradient(colors: [
+            Color(0xFFFBFAF8),
+            Color(0xFFF3F0EC),
+            Color(0xFFEDE9E4),
+          ], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 0.0),
+              child: const SingleChildScrollView(
+                child: SkeletonHomePage(),
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     return Scaffold(

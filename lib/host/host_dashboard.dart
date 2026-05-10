@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/host/booking_requests.dart';
 import 'package:eventbookingapp/host/create_hall.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
@@ -21,6 +23,7 @@ class _HostDashboardState extends State<HostDashboard> {
   @override
   void initState() {
     super.initState();
+    // Initialize dashboard by fetching the current host's ID and then loading their specific statistics.
     _loadHostData();
   }
 
@@ -31,6 +34,8 @@ class _HostDashboardState extends State<HostDashboard> {
     }
   }
 
+  // Fetches aggregated statistics for the host dashboard.
+  // It queries Firestore to calculate total halls owned, pending booking requests, and completed bookings.
   Future<void> _loadStats() async {
     // Get total halls
     QuerySnapshot hallsSnapshot = await _firestore
@@ -68,8 +73,8 @@ class _HostDashboardState extends State<HostDashboard> {
       backgroundColor: colorScheme.surface,
       body: SafeArea(
         child: _hostId == null
-            ? Center(
-                child: CircularProgressIndicator(color: colorScheme.primary),
+            ? const SingleChildScrollView(
+                child: SkeletonHostDashboard(),
               )
             : RefreshIndicator(
                 onRefresh: _loadStats,
@@ -188,7 +193,13 @@ class _HostDashboardState extends State<HostDashboard> {
                         '$_pendingRequests pending approval',
                         Icons.request_page,
                         () {
-                          // Switch to requests tab
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const HostBookingRequests(showBackButton: true),
+                            ),
+                          ).then((_) => _loadStats());
                         },
                       ),
                       const SizedBox(height: 30),
@@ -310,7 +321,21 @@ class _HostDashboardState extends State<HostDashboard> {
           .snapshots(),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          return ShimmerLoading(
+            child: Column(
+              children: List.generate(
+                3,
+                (_) => const Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: SkeletonBox(
+                    width: double.infinity,
+                    height: 60,
+                    borderRadius: 10,
+                  ),
+                ),
+              ),
+            ),
+          );
         }
 
         final docs = [...snapshot.data!.docs];

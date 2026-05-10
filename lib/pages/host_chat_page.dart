@@ -296,68 +296,73 @@ class _HostChatPageState extends State<HostChatPage> {
                     final time = m.createdAt != null
                         ? DateFormat.jm().format(m.createdAt!.toLocal())
                         : '';
+                    final bool isDecisionCard = m.type == 'booking_decision';
                     return Align(
                       alignment:
                           mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.78,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: mine
-                              ? colorScheme.primary
-                              : colorScheme.surfaceContainerLowest,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(16),
-                            topRight: const Radius.circular(16),
-                            bottomLeft: Radius.circular(mine ? 16 : 4),
-                            bottomRight: Radius.circular(mine ? 4 : 16),
-                          ),
-                          border: mine
-                              ? null
-                              : Border.all(color: colorScheme.outlineVariant),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.06),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              m.text,
-                              style: TextStyle(
+                      child: isDecisionCard
+                          ? _buildBookingDecisionCard(m, mine, colorScheme)
+                          : Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.of(context).size.width * 0.78,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
                                 color: mine
-                                    ? colorScheme.onPrimary
-                                    : colorScheme.onSurface,
-                                fontSize: 15,
-                                height: 1.35,
+                                    ? colorScheme.primary
+                                    : colorScheme.surfaceContainerLowest,
+                                borderRadius: BorderRadius.only(
+                                  topLeft: const Radius.circular(16),
+                                  topRight: const Radius.circular(16),
+                                  bottomLeft: Radius.circular(mine ? 16 : 4),
+                                  bottomRight: Radius.circular(mine ? 4 : 16),
+                                ),
+                                border: mine
+                                    ? null
+                                    : Border.all(
+                                        color: colorScheme.outlineVariant),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    m.text,
+                                    style: TextStyle(
+                                      color: mine
+                                          ? colorScheme.onPrimary
+                                          : colorScheme.onSurface,
+                                      fontSize: 15,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                  if (time.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      time,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: mine
+                                            ? colorScheme.onPrimary
+                                                .withValues(alpha: 0.78)
+                                            : colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                            if (time.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                time,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: mine
-                                      ? colorScheme.onPrimary
-                                          .withValues(alpha: 0.78)
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
                     );
                   },
                 );
@@ -426,6 +431,112 @@ class _HostChatPageState extends State<HostChatPage> {
                         )
                       : const Icon(Icons.send_rounded),
                 ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBookingDecisionCard(
+    HostChatMessage message,
+    bool mine,
+    ColorScheme colorScheme,
+  ) {
+    final bool approved = message.bookingStatus == 'approved';
+    final Color accent = approved ? Colors.green : Colors.red;
+    final String headline = approved ? 'Booking accepted' : 'Booking rejected';
+    final String hallTitle =
+        (message.hallName != null && message.hallName!.isNotEmpty)
+            ? message.hallName!
+            : widget.threadSubtitle;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.of(context).size.width * 0.82,
+      ),
+      decoration: BoxDecoration(
+        color: mine ? colorScheme.primaryContainer : colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(16),
+                topRight: Radius.circular(16),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  approved ? Icons.check_circle : Icons.cancel,
+                  size: 16,
+                  color: accent,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  headline,
+                  style: TextStyle(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hallTitle,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (message.hallImage != null && message.hallImage!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(
+                      message.hallImage!,
+                      height: 96,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  message.text,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontSize: 14,
+                    height: 1.35,
+                  ),
+                ),
+                if (message.reason != null && message.reason!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Reason: ${message.reason!.trim()}',
+                    style: TextStyle(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

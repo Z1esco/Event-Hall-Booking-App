@@ -54,6 +54,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
+    await AuthMethods().syncVerificationStatusToFirestore(reload: true);
     await user.reload();
     final refreshed = FirebaseAuth.instance.currentUser;
 

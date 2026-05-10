@@ -45,6 +45,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   String? _selectedMethod;
   bool _isLoading = false;
   String? _errorMessage;
+  bool _emailAlreadyVerified = false;
+  bool _phoneAlreadyVerified = false;
 
   // Email verification
   bool _emailSent = false;
@@ -63,6 +65,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   void initState() {
     super.initState();
     _phoneController = TextEditingController(text: widget.phone);
+    _loadCurrentVerificationState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -94,6 +97,34 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     });
   }
 
+  Future<void> _loadCurrentVerificationState() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    await user.reload();
+    final refreshed = FirebaseAuth.instance.currentUser;
+    if (!mounted || refreshed == null) return;
+
+    final emailVerified = refreshed.emailVerified;
+    final phoneVerified =
+        refreshed.phoneNumber != null && refreshed.phoneNumber!.isNotEmpty;
+
+    setState(() {
+      _emailAlreadyVerified = emailVerified;
+      _phoneAlreadyVerified = phoneVerified;
+    });
+
+    final needsEmail = widget.allowEmailMethod && widget.email.isNotEmpty;
+    final needsPhone = widget.allowPhoneMethod;
+    final hasPendingVerification =
+        (needsEmail && !emailVerified) || (needsPhone && !phoneVerified);
+
+    if (!hasPendingVerification) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _navigateToHome();
+      });
+    }
+  }
+
   @override
   void dispose() {
     _emailCheckTimer?.cancel();
@@ -112,6 +143,11 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   // ════════════════════════════════════════════════════════════════════════════
 
   Future<void> _sendEmailVerification() async {
+    if (_emailAlreadyVerified) {
+      _navigateToHome();
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -159,6 +195,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     setState(() => _isLoading = true);
     bool verified = await AuthMethods().isEmailVerified();
     if (verified && mounted) {
+      setState(() => _emailAlreadyVerified = true);
       _emailCheckTimer?.cancel();
       _navigateToHome();
     } else if (mounted) {
@@ -173,7 +210,15 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
   // Phone verification flow
   // ════════════════════════════════════════════════════════════════════════════
 
+  // Initiates SMS-based phone verification using Firebase Auth.
+  // It triggers a 6-digit OTP to be sent to the user's phone number.
+  // On Android, if the SIM card is present, it may auto-verify without manual entry.
   Future<void> _sendPhoneVerification() async {
+    if (_phoneAlreadyVerified) {
+      _navigateToHome();
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -242,6 +287,8 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     }
   }
 
+  // Validates the 6-digit OTP entered by the user against the Firebase Auth backend.
+  // Upon success, it permanently links the phone credential to the current user's account.
   Future<void> _verifyOtp() async {
     String otp = _otpControllers.map((c) => c.text).join();
     if (otp.length != 6) {
@@ -261,6 +308,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
         phoneNumber: _phoneToVerify,
       );
       if (success && mounted) {
+        setState(() => _phoneAlreadyVerified = true);
         _navigateToHome();
       } else if (mounted) {
         setState(() {
@@ -460,8 +508,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
 
   Widget _buildMethodChooser() {
     final colorScheme = Theme.of(context).colorScheme;
-    final canShowEmail = widget.allowEmailMethod && widget.email.isNotEmpty;
-    final canShowPhone = widget.allowPhoneMethod;
+    final canShowEmail = widget.allowEmailMethod &&
+        widget.email.isNotEmpty &&
+        !_emailAlreadyVerified;
+    final canShowPhone = widget.allowPhoneMethod && !_phoneAlreadyVerified;
 
     if (!canShowEmail && !canShowPhone) {
       return Container(

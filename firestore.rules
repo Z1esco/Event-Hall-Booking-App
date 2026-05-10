@@ -2,6 +2,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Zero-Trust Security Architecture
+    // These Firestore rules act as a backend firewall. Even if the Flutter client 
+    // is compromised or bypassed, the database itself mathematically enforces RBAC
+    // (Role-Based Access Control) using custom claims and document validation.
     // ── Helpers ───────────────────────────────────────────────────────────
     function isSignedIn() {
       return request.auth != null;
@@ -137,6 +141,10 @@ service cloud.firestore {
 
       // Users update their own doc, cannot touch privilege fields.
       // Privilege fields written only by Cloud Functions (Admin SDK).
+      // Privilege Escalation Prevention
+      // Explicitly locks down fields like 'role', 'isHost', and 'hostStatus'. 
+      // This stops a malicious user from sending a direct API request to 
+      // upgrade their own account to 'Host' status.
       allow update: if isSignedIn() && request.auth.uid == userId && (
         (
           !request.resource.data.diff(resource.data).affectedKeys()

@@ -6,6 +6,7 @@ import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:intl/intl.dart';
 
 /// Host inbox: guest inquiries by hall.
@@ -176,11 +177,7 @@ class _HostInboxPageState extends State<HostInboxPage> {
                     );
                   }
                   if (!snapshot.hasData) {
-                    return const Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.primary,
-                      ),
-                    );
+                    return const SkeletonInboxList(count: 5);
                   }
                   final filtered = _filterForHost(snapshot.data!);
                   if (filtered.isEmpty) {

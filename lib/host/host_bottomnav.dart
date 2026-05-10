@@ -50,7 +50,10 @@ class _HostBottomNavState extends State<HostBottomNav> {
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
-          builder: (_) => const RoleSwitchTransitionPage(),
+          builder: (_) => const RoleSwitchTransitionPage(
+            target: RoleSwitchTarget.user,
+            message: 'Switching to user',
+          ),
         ),
         (Route<dynamic> route) => false,
       );

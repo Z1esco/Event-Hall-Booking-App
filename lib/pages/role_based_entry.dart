@@ -9,6 +9,7 @@ import 'package:eventbookingapp/models/user_role.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/pages/signup.dart';
 import 'package:eventbookingapp/pages/verify_account.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -61,8 +62,20 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
       await firebaseUser.reload();
       final refreshedUser = FirebaseAuth.instance.currentUser;
 
-      // If email not verified, redirect to verification page
-      if (refreshedUser != null && !refreshedUser.emailVerified) {
+      bool isEmailVerified = refreshedUser?.emailVerified ?? false;
+      if (!isEmailVerified && refreshedUser != null) {
+        try {
+          final userDoc = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(refreshedUser.uid)
+              .get();
+          final data = userDoc.data();
+          isEmailVerified = data?['emailVerified'] == true;
+        } catch (_) {}
+      }
+
+      // If email still not verified, redirect to verification page
+      if (!isEmailVerified) {
         final email = await SharedpreferenceHelper().getUserEmail() ?? '';
         final phone = await SharedpreferenceHelper().getPhoneNumber() ?? '';
         setState(() {

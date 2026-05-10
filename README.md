@@ -55,6 +55,7 @@ These integrations power the automated "Verification Gateway" to ensure Hosts ar
 *   `firebase_auth` & `google_sign_in`: Manages user sessions, OAuth 2.0 Google logins, and SMS-based Multi-Factor Authentication (MFA).
 *   `table_calendar (^3.0.9)`: Manages complex booking dates, seamlessly tying into Firestore Atomic Transactions.
 *   `image_picker` & `file_picker`: Securely interfaces with the device camera and gallery for document uploads.
+*   **Custom Skeleton UI Engine**: A zero-dependency, highly performant `AnimationController` based shimmer effect used across the app to improve perceived loading speeds without bloating the application bundle size.
 
 ---
 

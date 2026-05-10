@@ -125,6 +125,9 @@ class AuthMethods {
     return auth.currentUser;
   }
 
+  // Handles Google OAuth Sign-in.
+  // It retrieves an ID token from Google and exchanges it for a Firebase Auth Credential.
+  // Then, it syncs the basic user details into Firestore.
   Future<void> signInWithGoogle(BuildContext context) async {
     try {
       final GoogleSignInAccount? googleSignInAccount =
@@ -195,7 +198,9 @@ class AuthMethods {
     }
   }
 
-  /// Register with Email, Password, Username and Phone
+  // Register with Email, Password, Username and Phone.
+  // It first runs strict input validation (Regex) to ensure valid formats.
+  // Then it creates the user in Firebase Auth and stores an encrypted version of their PII in Firestore.
   Future<void> registerWithEmail({
     required String email,
     required String password,
@@ -591,11 +596,11 @@ class AuthMethods {
     }
   }
 
-  /// Permanently delete user account and ALL associated data.
-  ///
-  /// Deletes: Firestore user doc + subcollections, booking requests,
-  /// host applications, payment receipts, conversations, Storage files,
-  /// and the Firebase Auth account.
+  // Permanently delete user account and ALL associated data.
+  // Deletes: Firestore user doc + subcollections, booking requests,
+  // host applications, payment receipts, conversations, Storage files,
+  // and finally drops the Firebase Auth account.
+  // This complies with GDPR "Right to be Forgotten" requirements.
   Future<void> deleteuser(BuildContext context) async {
     try {
       final User? user = auth.currentUser;
@@ -795,6 +800,15 @@ class AuthMethods {
 
         return true;
       }
+      return false;
+    } on FirebaseAuthException catch (e) {
+      // Treat already-linked phone as success so MFA screens stop re-prompting.
+      if (e.code == 'provider-already-linked' ||
+          e.code == 'credential-already-in-use') {
+        await syncVerificationStatusToFirestore(reload: true);
+        return true;
+      }
+      debugPrint('Error linking phone credential: ${e.code} ${e.message}');
       return false;
     } catch (e) {
       debugPrint('Error linking phone credential: $e');

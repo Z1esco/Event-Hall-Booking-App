@@ -8,10 +8,16 @@ import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
 
 class HostBookingRequests extends StatefulWidget {
-  const HostBookingRequests({Key? key}) : super(key: key);
+  const HostBookingRequests({
+    Key? key,
+    this.showBackButton = false,
+  }) : super(key: key);
+
+  final bool showBackButton;
 
   @override
   State<HostBookingRequests> createState() => _HostBookingRequestsState();
@@ -49,6 +55,12 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
               padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
               child: Row(
                 children: [
+                  if (widget.showBackButton)
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+                    ),
                   Text(
                     'Booking Requests',
                     style: TextStyle(
@@ -73,10 +85,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
             ),
             Expanded(
               child: _hostId == null
-                  ? Center(
-                      child:
-                          CircularProgressIndicator(color: colorScheme.primary),
-                    )
+                  ? const SkeletonBookingRequestsList(count: 3)
                   : TabBarView(
                       controller: _tabController,
                       children: [
@@ -97,7 +106,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
       stream: _bookingService.getHostRequests(_hostId!),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const SkeletonBookingRequestsList(count: 3);
         }
 
         if (!snapshot.hasData || snapshot.data!.isEmpty) {

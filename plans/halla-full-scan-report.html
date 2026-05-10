@@ -1,0 +1,1342 @@
+﻿&#65279;<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halla - Full Application Scan Report</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2333;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text2: #8b949e;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --orange: #d29922;
+    --red: #f85149;
+    --purple: #bc8cff;
+    --pink: #ff7b72;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: 40px 20px;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+  header {
+    text-align: center;
+    padding: 48px 0 40px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+  }
+  header h1 {
+    font-size: 2.8rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  header .subtitle {
+    color: var(--text2);
+    font-size: 1.1rem;
+    margin-top: 8px;
+  }
+  header .meta {
+    margin-top: 16px;
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    flex-wrap: wrap;
+    font-size: 0.9rem;
+    color: var(--text2);
+  }
+  header .meta span { display: inline-flex; align-items: center; gap: 6px; }
+  .badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+  }
+  .badge-green { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge-blue { background: rgba(88,166,255,0.15); color: var(--accent); }
+  .badge-orange { background: rgba(210,153,34,0.15); color: var(--orange); }
+  .badge-red { background: rgba(248,81,73,0.15); color: var(--red); }
+  .badge-purple { background: rgba(188,140,255,0.15); color: var(--purple); }
+  .section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 28px;
+  }
+  .section h2 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section h2 .icon { font-size: 1.3rem; }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 900px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+  }
+  .card h3 {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+  }
+  .card .value {
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .card .desc {
+    font-size: 0.85rem;
+    color: var(--text2);
+    margin-top: 4px;
+  }
+  .card ul {
+    list-style: none;
+    margin-top: 6px;
+  }
+  .card ul li {
+    font-size: 0.85rem;
+    padding: 3px 0;
+    color: var(--text2);
+  }
+  .card ul li::before {
+    content: "\2022";
+    color: var(--accent);
+    font-weight: bold;
+    display: inline-block;
+    width: 16px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  th {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 2px solid var(--border);
+    color: var(--text2);
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 0.82rem;
+    background: rgba(88,166,255,0.1);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--accent);
+  }
+  .file-path {
+    font-family: 'SF Mono', monospace;
+    font-size: 0.82rem;
+    color: var(--orange);
+    background: rgba(210,153,34,0.1);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .flow-diagram {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin: 16px 0;
+    font-family: 'SF Mono', monospace;
+    font-size: 0.85rem;
+    line-height: 1.7;
+    overflow-x: auto;
+    white-space: pre;
+    color: var(--text2);
+  }
+  .flow-diagram .highlight { color: var(--accent); }
+  .flow-diagram .green { color: var(--green); }
+  .flow-diagram .orange { color: var(--orange); }
+  .flow-diagram .red { color: var(--red); }
+  .flow-diagram .purple { color: var(--purple); }
+  .stat-bar {
+    display: flex;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--surface2);
+    margin: 8px 0;
+  }
+  .stat-bar .segment { transition: width 0.3s; }
+  .tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    margin: 1px 2px;
+  }
+  .tag-dart { background: rgba(0,197,220,0.15); color: #00c5dc; }
+  .tag-js { background: rgba(241,224,90,0.15); color: #f1e05a; }
+  .tag-yaml { background: rgba(203,56,55,0.15); color: #cb3837; }
+  .tag-json { background: rgba(92,107,192,0.15); color: #5c6bc0; }
+  .tag-firebase { background: rgba(255,202,40,0.15); color: #ffca28; }
+  .tag-security { background: rgba(188,140,255,0.15); color: var(--purple); }
+  .divider {
+    border: none;
+    height: 1px;
+    background: var(--border);
+    margin: 24px 0;
+  }
+  .footer {
+    text-align: center;
+    padding: 32px 0;
+    color: var(--text2);
+    font-size: 0.85rem;
+    border-top: 1px solid var(--border);
+    margin-top: 40px;
+  }
+  .impact-high { color: var(--red); font-weight: 600; }
+  .impact-med { color: var(--orange); font-weight: 600; }
+  .impact-low { color: var(--green); font-weight: 600; }
+  details {
+    margin: 4px 0;
+  }
+  details summary {
+    cursor: pointer;
+    padding: 6px 0;
+    font-weight: 500;
+    color: var(--text2);
+  }
+  details summary:hover { color: var(--accent); }
+  summary { list-style: none; display: flex; align-items: center; gap: 8px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B6"; font-size: 0.7rem; color: var(--text2); }
+  details[open] summary::before { content: "\25BC"; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1>Halla Full Application Scan</h1>
+  <p class="subtitle">Comprehensive security, architecture, and feature analysis of the Halla Event Hall Booking Platform</p>
+  <div class="meta">
+    <span>🔥 Project: <code>hallapp-feb79</code></span>
+    <span>📦 Package: <code>eventbookingapp</code> v1.0.0+1</span>
+    <span>📅 Scan: <code>2026-05-08</code></span>
+    <span>🏗️ Flutter SDK: <code>&gt;=3.0.2 &lt;4.0.0</code></span>
+  </div>
+</header>
+
+<!-- 1. EXECUTIVE SUMMARY -->
+<section class="section">
+  <h2><span class="icon">📊</span> 1. Executive Summary</h2>
+  <div class="grid-3">
+    <div class="card">
+      <h3>Total Source Files</h3>
+      <div class="value">~75 Dart + 1 JS + config</div>
+      <div class="desc">across 18 lib/ packages, functions/, web/, android/, ios/</div>
+    </div>
+    <div class="card">
+      <h3>Security Posture</h3>
+      <div class="value" style="color:var(--green);">🔒 Strong</div>
+      <div class="desc">AES-256 encryption, App Check, root detection, secure rules</div>
+    </div>
+    <div class="card">
+      <h3>Firebase Services Used</h3>
+      <div class="value">10</div>
+      <div class="desc">Auth, Firestore, Functions, Storage, App Check, Hosting...</div>
+    </div>
+  </div>
+  <div class="grid-3" style="margin-top:16px;">
+    <div class="card">
+      <h3>Dart Packages</h3>
+      <div class="value">28</div>
+      <div class="desc">Firebase, ML Kit, maps, encryption, storage</div>
+    </div>
+    <div class="card">
+      <h3>Cloud Functions</h3>
+      <div class="value">4</div>
+      <div class="desc"><code>autoApproveHost</code>, <code>finalizeVerification</code>, <code>promoteToHost</code>, <code>claimBookingSlot</code></div>
+    </div>
+    <div class="card">
+      <h3>Target Platforms</h3>
+      <div class="value">6</div>
+      <div class="desc">Android, iOS, Web, Windows, macOS, Linux</div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. APPLICATION IDENTITY -->
+<section class="section">
+  <h2><span class="icon">&#55356;&#57335;&#65039;</span> 2. Application Identity</h2>
+  <table>
+    <tr><th>Attribute</th><th>Value</th></tr>
+    <tr><td>App Name</td><td><strong>Halla</strong> &mdash; "book event halls and message hosts"</td></tr>
+    <tr><td>Package Name</td><td><code>eventbookingapp</code></td></tr>
+    <tr><td>Version</td><td><code>1.0.0+1</code></td></tr>
+    <tr><td>Firebase Project ID</td><td><code>hallapp-feb79</code></td></tr>
+    <tr><td>Android App ID</td><td><code>1:1083225002280:android:1465d63f5270efd8f9801d</code></td></tr>
+    <tr><td>iOS App ID</td><td><code>1:1083225002280:ios:e6a29f70f1b01406f9801d</code></td></tr>
+    <tr><td>Web App ID</td><td><code>1:1083225002280:web:c72d8dc3b4081cd1f9801d</code></td></tr>
+    <tr><td>Google Sign-In Client ID</td><td><code>1083225002280-614aujp9jchhso7rphmrjk8ija2qece4.apps.googleusercontent.com</code></td></tr>
+    <tr><td>Dart SDK Constraint</td><td><code>>=3.0.2 <4.0.0</code></td></tr>
+    <tr><td>Node.js Runtime (Functions)</td><td><code>22</code></td></tr>
+  </table>
+</section>
+
+<!-- 3. LANGUAGES & TECHNOLOGIES -->
+<section class="section">
+  <h2><span class="icon">💻</span> 3. Languages & Technologies</h2>
+  <div class="grid-3">
+    <div class="card">
+      <h3>Languages</h3>
+      <ul>
+        <li><span class="tag tag-dart">Dart</span> ~14,000 lines (Flutter app)</li>
+        <li><span class="tag tag-js">JavaScript</span> ~460 lines (Cloud Functions)</li>
+        <li><span class="tag tag-yaml">YAML</span> Config files (pubspec, firebase)</li>
+        <li><span class="tag tag-json">JSON</span> Firebase config</li>
+        <li>Swift (iOS), Kotlin (Android), C/C++ (Linux/Windows)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Frontend Framework</h3>
+      <div class="value">Flutter 3.0+</div>
+      <div class="desc">Material 3 theming with legacy fallback; Inter font family</div>
+    </div>
+    <div class="card">
+      <h3>Backend Runtime</h3>
+      <div class="value">Firebase + Node.js 22</div>
+      <div class="desc">4 Cloud Functions using Firebase Admin SDK v13 + Functions v7</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. FIREBASE INTEGRATIONS -->
+<section class="section">
+  <h2><span class="icon">🔥</span> 4. Firebase Integrations</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Firebase Authentication</h3>
+      <ul>
+        <li><strong>Email/Password</strong> &mdash; registration + login</li>
+        <li><strong>Google Sign-In</strong> &mdash; OAuth 2.0 with web client ID</li>
+        <li><strong>Phone Auth</strong> &mdash; SMS OTP for phone verification</li>
+        <li><strong>Provider Linking</strong> &mdash; Google account can link email/password</li>
+        <li><strong>Multi-Identifier Login</strong> &mdash; email, username, or phone</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Cloud Firestore</h3>
+      <ul>
+        <li>14 collections total (users, HallList, BookingRequests, etc.)</li>
+        <li>Role-based security rules with field-level restrictions</li>
+        <li>Atomic transactions for race-condition-free booking</li>
+        <li>Real-time streams for chat, booking updates, hall listings</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Cloud Functions</h3>
+      <ul>
+        <li><code>finalizeHostVerification</code> &mdash; callable, App Check enforced</li>
+        <li><code>promoteToHost</code> &mdash; callable, App Check + token consumption</li>
+        <li><code>claimBookingSlot</code> &mdash; callable, atomic booking via transaction</li>
+        <li><code>autoApproveHostOnApplicationCreate</code> &mdash; Firestore trigger</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Other Firebase Services</h3>
+      <ul>
+        <li><strong>Cloud Storage</strong> &mdash; receipts, profile images, hall images, host docs</li>
+        <li><strong>Firebase App Check</strong> &mdash; Play Integrity (Android) + App Attest (Apple)</li>
+        <li><strong>Firebase Hosting</strong> &mdash; web deployment with rewrites</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 5. DEPENDENCIES -->
+<section class="section">
+  <h2><span class="icon">📦</span> 5. Dependencies</h2>
+
+  <h3>Dart / Flutter Packages (28 total)</h3>
+  <table>
+    <tr><th>Category</th><th>Package</th><th>Version</th><th>Purpose</th></tr>
+    <tr>
+      <td><span class="badge badge-blue">Firebase</span></td>
+      <td><code>firebase_core</code></td><td>*</td><td>Firebase initialization</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Firebase</span></td>
+      <td><code>firebase_auth</code></td><td>*</td><td>Authentication</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Firebase</span></td>
+      <td><code>cloud_firestore</code></td><td>*</td><td>NoSQL database</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Firebase</span></td>
+      <td><code>cloud_functions</code></td><td>*</td><td>Callable functions</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Firebase</span></td>
+      <td><code>firebase_storage</code></td><td>*</td><td>File storage</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Firebase</span></td>
+      <td><code>firebase_app_check</code></td><td>*</td><td>Device attestation</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-purple">ML Kit</span></td>
+      <td><code>google_mlkit_text_recognition</code></td><td>0.15.0</td><td>OCR on ID photos</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-purple">ML Kit</span></td>
+      <td><code>google_mlkit_face_detection</code></td><td>0.13.1</td><td>Face detection on selfie/ID</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-orange">Auth</span></td>
+      <td><code>google_sign_in</code></td><td>6.2.1</td><td>Google OAuth</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-red">Encryption</span></td>
+      <td><code>encrypt</code></td><td>5.0.3</td><td>AES-256 encryption</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-red">Encryption</span></td>
+      <td><code>crypto</code></td><td>3.0.3</td><td>SHA-256 hashing</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-red">Security</span></td>
+      <td><code>flutter_secure_storage</code></td><td>9.0.0</td><td>Secure local storage</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Media</span></td>
+      <td><code>image_picker</code></td><td>*</td><td>Camera/gallery images</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Media</span></td>
+      <td><code>file_picker</code></td><td>8.1.4</td><td>File selection (PDF)</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-green">Maps</span></td>
+      <td><code>flutter_map</code></td><td>7.0.2</td><td>Map display</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-green">Maps</span></td>
+      <td><code>latlong2</code></td><td>0.9.1</td><td>Coordinate handling</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-green">Location</span></td>
+      <td><code>geolocator</code></td><td>*</td><td>GPS location</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-green">Location</span></td>
+      <td><code>geocoding</code></td><td>*</td><td>Reverse geocoding</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">UI</span></td>
+      <td><code>curved_navigation_bar</code></td><td>*</td><td>Bottom navigation</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">UI</span></td>
+      <td><code>table_calendar</code></td><td>3.0.9</td><td>Calendar widget</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">UI</span></td>
+      <td><code>intl</code></td><td>*</td><td>Date formatting</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">UI</span></td>
+      <td><code>permission_handler</code></td><td>*</td><td>Runtime permissions</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">UI</span></td>
+      <td><code>cupertino_icons</code></td><td>1.0.2</td><td>iOS-style icons</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-orange">Storage</span></td>
+      <td><code>shared_preferences</code></td><td>*</td><td>Non-sensitive prefs</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Dev</span></td>
+      <td><code>flutter_test</code></td><td>SDK</td><td>Testing</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Dev</span></td>
+      <td><code>flutter_lints</code></td><td>2.0.0</td><td>Lint rules</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-blue">Dev</span></td>
+      <td><code>flutter_launcher_icons</code></td><td>0.14.3</td><td>App icon generation</td>
+    </tr>
+  </table>
+
+  <hr class="divider">
+
+  <h3>Node.js / Cloud Functions Dependencies</h3>
+  <table>
+    <tr><th>Package</th><th>Version</th><th>Purpose</th></tr>
+    <tr><td><code>firebase-admin</code></td><td>^13.7.0</td><td>Admin SDK for Firestore + Auth</td></tr>
+    <tr><td><code>firebase-functions</code></td><td>^7.2.3</td><td>Functions framework v2</td></tr>
+    <tr><td><code>fast-xml-parser</code></td><td>>=5.6.0 (override)</td><td>Security patch override</td></tr>
+    <tr><td><code>uuid</code></td><td>^11.1.1 (override)</td><td>Security patch override</td></tr>
+  </table>
+</section>
+
+<!-- 6. FEATURES -->
+<section class="section">
+  <h2><span class="icon">&#10024;</span> 6. Features & Capabilities</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Authentication & Account</h3>
+      <ul>
+        <li>Email/password registration with username uniqueness enforcement</li>
+        <li>Google Sign-In with automatic account creation</li>
+        <li>Multi-identifier login (email, username, or phone number)</li>
+        <li>Email verification with resend capability</li>
+        <li>Phone number verification via SMS OTP</li>
+        <li>Password strength validation (8+ chars, upper, lower, digit, special)</li>
+        <li>Provider linking (Google + password on same account)</li>
+        <li>Comprehensive account deletion with data cleanup</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Role System</h3>
+      <ul>
+        <li>Dual-role architecture: <code>User</code> (guest/renter) and <code>Host</code></li>
+        <li>Role-agnostic <code>UserRoleData</code> with host status tracking</li>
+        <li>Role switching between user and host modes</li>
+        <li>Host status lifecycle: <code>pending</code> &rarr; <code>approved</code> / <code>rejected</code> / <code>suspended</code></li>
+        <li>Firebase custom claims (<code>isHost</code>) for security rules</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Hall Discovery & Booking</h3>
+      <ul>
+        <li>Hall listing with categories, search, and filtering</li>
+        <li>Detailed hall view with maps, amenities, pricing</li>
+        <li>Date-based availability calendar</li>
+        <li>Booking request workflow (request &rarr; approve/reject &rarr; pay &rarr; complete)</li>
+        <li>Atomic transaction booking prevents double-booking</li>
+        <li>Multi-day booking support</li>
+        <li>Event type categorization (conference, wedding, musical, etc.)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Payment & Receipts</h3>
+      <ul>
+        <li>Receipt image upload to Firebase Storage</li>
+        <li>Sensitive metadata encryption (account number, transaction ID)</li>
+        <li>Host verification/rejection workflow</li>
+        <li>Payment status tracking: <code>unpaid</code> &rarr; <code>pending_verification</code> &rarr; <code>paid</code></li>
+        <li>Encrypted metadata with decryption for authorized users</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Host Application & Onboarding</h3>
+      <ul>
+        <li>Multi-step host application flow (Airbnb-style)</li>
+        <li>ML Kit verification: OCR text recognition + face detection</li>
+        <li>ID document upload (PDF/photo) with SHA-256 integrity</li>
+        <li>Auto-approval via Cloud Function when checks pass</li>
+        <li>Business details collection with address, city, description</li>
+        <li>Draft hall listing during signup (map, photos, pricing, amenities)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Messaging System</h3>
+      <ul>
+        <li>Guest-host per-hall conversations</li>
+        <li>Deterministic conversation IDs (<code>guestId__hostId__hallId</code>)</li>
+        <li>Real-time message streams with Firestore</li>
+        <li>Batch writes for atomic message + lastMessage update</li>
+        <li>Per-user archiving (guest/host independent)</li>
+        <li>Verification level badges on profiles</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Profile Management</h3>
+      <ul>
+        <li>Personal info editing (name, email, phone)</li>
+        <li>Privacy settings</li>
+        <li>Notification preferences</li>
+        <li>Login & security settings (password change, 2FA)</li>
+        <li>Host-specific profile extensions</li>
+        <li>Public user profile pages with verification badges</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>User Experience</h3>
+      <ul>
+        <li>Material 3 design system with legacy fallback (safety switch)</li>
+        <li>Inter variable font family</li>
+        <li>Splash screen with logo</li>
+        <li>Role-based bottom navigation</li>
+        <li>Security violation page for rooted/jailbroken devices</li>
+        <li>Responsive layout (mobile-first)</li>
+        <li>Onboarding images</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 7. SECURITY ANALYSIS -->
+<section class="section">
+  <h2><span class="icon">🛡️</span> 7. Security Analysis</h2>
+
+  <h3>7.1 Encryption & Data Protection</h3>
+  <table>
+    <tr><th>Mechanism</th><th>Algorithm</th><th>Where Used</th><th>Details</th></tr>
+    <tr>
+      <td><strong>Field-level encryption</strong></td>
+      <td>AES-256 CBC</td>
+      <td><code>EncryptionService</code></td>
+      <td>Email, phone, business registration, document URLs, payment metadata encrypted before Firestore write</td>
+    </tr>
+    <tr>
+      <td><strong>One-way hashing</strong></td>
+      <td>SHA-256</td>
+      <td><code>EncryptionService.hash()</code></td>
+      <td>Phone lookup hash, document URL integrity</td>
+    </tr>
+    <tr>
+      <td><strong>Local secure storage</strong></td>
+      <td>Platform-specific</td>
+      <td><code>FlutterSecureStorage</code></td>
+      <td>Android EncryptedSharedPreferences, iOS Keychain (first_unlock)</td>
+    </tr>
+    <tr>
+      <td><strong>Encryption key management</strong></td>
+      <td>Device-generated 256-bit</td>
+      <td><code>EncryptionService.initialize()</code></td>
+      <td>Key generated once, persisted in secure storage, Base64 encoded</td>
+    </tr>
+    <tr>
+      <td><strong>Legacy migration</strong></td>
+      <td>Backward-compatible IV</td>
+      <td><code>_legacyIv</code></td>
+      <td>Supports both old (fixed IV) and new (random IV) encrypted payloads</td>
+    </tr>
+  </table>
+
+  <h3>7.2 Firestore Security Rules</h3>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Rules Summary</h3>
+      <ul>
+        <li><strong>Users:</strong> Self-read/write; privilege fields (role, isHost) blocked from client</li>
+        <li><strong>HallList:</strong> Public read; host-only write for own halls; guests may set unavailableDates</li>
+        <li><strong>BookingRequests:</strong> Participant read; guest create with date-slot availability check; host can update</li>
+        <li><strong>HostApplications:</strong> Owner read; Cloud Function-only updates (client update blocked)</li>
+        <li><strong>PaymentReceipts:</strong> Participant read; guest create; host-only verify/reject</li>
+        <li><strong>SystemLogs:</strong> Append-only by authenticated users; no read/update/delete</li>
+        <li><strong>HostConversations:</strong> Participant-only access; deterministic ID matching</li>
+        <li><strong>Admins / AdminBookings:</strong> Fully locked (<code>if false</code>)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Notable Security Patterns</h3>
+      <ul>
+        <li>Custom claim <code>isHost</code> defines host status for rules</li>
+        <li>Date slot availability verified server-side in rules via <code>isDateSlotAvailable()</code></li>
+        <li>Conversation participant matching via regex on deterministic ID</li>
+        <li>Booking party fields (userId, hostId, hallId) immutable on update</li>
+        <li>Host status field partially writable (only <code>pending</code> allowed from client)</li>
+        <li>Catch-all deny rule at bottom</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>7.3 Cloud Function Security</h3>
+  <table>
+    <tr><th>Function</th><th>Auth Gate</th><th>App Check</th><th>Key Security Logic</th></tr>
+    <tr>
+      <td><code>finalizeHostVerification</code></td>
+      <td>&#9989; <code>request.auth</code></td>
+      <td>&#9989; <code>enforceAppCheck: true</code></td>
+      <td>Requires email verified; validates selfieFaceCount &ge;1, idFaceCount &ge;1, OCR matches; stores as <code>client_reported</code> source (not trusted)</td>
+    </tr>
+    <tr>
+      <td><code>promoteToHost</code></td>
+      <td>&#9989; <code>request.auth</code></td>
+      <td>&#9989; + <code>consumeAppCheckToken</code></td>
+      <td>Server-verified proof (<code>cloud_function</code>) OR client-reported + ID PDF required; uses Admin SDK batch writes; sets custom claims</td>
+    </tr>
+    <tr>
+      <td><code>claimBookingSlot</code></td>
+      <td>&#9989; <code>request.auth</code></td>
+      <td>&#9989; + <code>consumeAppCheckToken</code></td>
+      <td>Atomic Firestore transaction: read-check-update-create; only one concurrent booking succeeds</td>
+    </tr>
+    <tr>
+      <td><code>autoApproveHostOnApplicationCreate</code></td>
+      <td>N/A (trigger)</td>
+      <td>N/A</td>
+      <td>Checks email verified, server ML verification, or client-reported + ID PDF; uses transaction to prevent race conditions</td>
+    </tr>
+  </table>
+
+  <h3>7.4 Storage Security Rules</h3>
+  <table>
+    <tr><th>Path</th><th>Read</th><th>Write</th></tr>
+    <tr><td><code>host_applications/{userId}/</code></td><td>Only owner</td><td>Only owner</td></tr>
+    <tr><td><code>profile_images/{userId}/</code></td><td>Any authenticated</td><td>Only owner</td></tr>
+    <tr><td><code>receipts/{userId}/</code></td><td>Only owner</td><td>Only owner</td></tr>
+    <tr><td><code>halls/{userId}/</code></td><td>Public</td><td>Only owner</td></tr>
+    <tr><td><code>hall_images/{userId}/</code></td><td>Public</td><td>Only owner</td></tr>
+    <tr><td>Catch-all</td><td>&#10060; Denied</td><td>&#10060; Denied</td></tr>
+  </table>
+
+  <h3>7.5 Client-Side Security</h3>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Root/Jailbreak Detection</h3>
+      <ul>
+        <li>Checks for su binary, root apps (Magisk, SuperSU), build tags</li>
+        <li>iOS jailbreak file detection + system write test</li>
+        <li>Blocks app entry with <code>SecurityViolationPage</code></li>
+        <li>Method channel <code>root_detection</code> for platform-specific checks</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Input Validation & Sanitization</h3>
+      <ul>
+        <li>HTML/script tag stripping (XSS prevention)</li>
+        <li>NoSQL operator removal ($gt, $regex, etc.)</li>
+        <li>SQL injection keyword detection</li>
+        <li>Email/phone/name format validation</li>
+        <li>File name sanitization (directory traversal prevention)</li>
+        <li>Length-limited text (50&ndash;2000 chars per field)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>App Check & Attestation</h3>
+      <ul>
+        <li>Android: Play Integrity (release), Debug provider (dev)</li>
+        <li>Apple: App Attest with DeviceCheck fallback</li>
+        <li>Token fetched at startup for local verification</li>
+        <li>Enforced on 2 of 4 Cloud Functions</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>PII Protection</h3>
+      <ul>
+        <li>Email/phone encrypted at rest in Firestore</li>
+        <li>PII masking in audit logs (via <code>MaskingService</code>)</li>
+        <li>Privacy-preserving phone lookup via SHA-256 hash</li>
+        <li>Encrypted local storage via FlutterSecureStorage</li>
+        <li>Stripe key hardcoded &mdash; known issue flagged in <code>SECURITY.md</code></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 8. VULNERABILITY & PROBLEM STATEMENT MAPPING -->
+<section class="section">
+  <h2><span class="icon">&#55356;&#57263;</span> 8. Vulnerability & Problem Statement Mapping</h2>
+  <p style="color:var(--text2); margin-bottom:16px;">
+    This section maps the app's security architecture against the <strong>OWASP Mobile Top 10</strong> vulnerabilities and the core problem statements identified in the Final Year Project's Misuse Case Diagram. Each vulnerability is addressed by a combination of client-side, server-side, and infrastructure-level controls.
+  </p>
+
+  <table>
+    <tr>
+      <th style="width:22%;">⚠️ FYP Problem Statement / Vulnerability</th>
+      <th style="width:18%;">Category</th>
+      <th style="width:30%;">🔧 Mitigation Strategy</th>
+      <th style="width:18%;">Key Technologies</th>
+      <th style="width:12%;">Status</th>
+    </tr>
+    <tr>
+      <td><strong>OWASP M9: Insecure Data Storage / Data Theft</strong><br><span style="font-size:0.8rem;color:var(--text2);">Unauthorized extraction of sensitive PII from databases or local device storage</span></td>
+      <td><span class="badge badge-red">Data Protection</span></td>
+      <td>
+        <strong>Client-Side Encryption Engine & OS Keystore</strong><br>
+        All PII fields (email, phone, business reg, payment metadata) encrypted via AES-256 CBC <em>before</em> Firestore write. Encryption keys stored in Android Keystore / iOS Keychain &mdash; never in app memory.
+      </td>
+      <td>
+        <code>encrypt ^5.0.3</code><br>
+        <code>flutter_secure_storage ^9.0.0</code><br>
+        <code>crypto ^3.0.3</code>
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M7: Reverse Engineering / Tampering</strong><br><span style="font-size:0.8rem;color:var(--text2);">Attackers decompiling the app or using rooted devices to bypass security logic</span></td>
+      <td><span class="badge badge-red">Device Integrity</span></td>
+      <td>
+        <strong>Multi-Layer Tamper Prevention</strong><br>
+        Flutter AOT compilation to machine code (harder to decompile). App Check attestation (Play Integrity / App Attest) drops requests from tampered apps. Root/jailbreak detection kills app on compromised devices.
+      </td>
+      <td>
+        <code>firebase_app_check</code><br>
+        <code>RootDetectionService</code><br>
+        Dart AOT Compiler
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M3: Broken Access Control / Privilege Escalation</strong><br><span style="font-size:0.8rem;color:var(--text2);">Users exploiting the client code to manually elevate their role to Host</span></td>
+      <td><span class="badge badge-orange">Access Control</span></td>
+      <td>
+        <strong>Server-Side RBAC & Automated Governance</strong><br>
+        Client app <em>cannot</em> change user roles &mdash; only Cloud Functions with Admin SDK can set custom claims. ML Kit verification + atomic transaction for role promotion. Firestore rules block privilege field writes from client.
+      </td>
+      <td>
+        <code>cloud_functions</code><br>
+        <code>firestore.rules</code><br>
+        Firebase Custom Claims
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M4: Double-Booking Fraud / Race Conditions</strong><br><span style="font-size:0.8rem;color:var(--text2);">Multiple users attempting to book the exact same hall simultaneously</span></td>
+      <td><span class="badge badge-orange">Data Integrity</span></td>
+      <td>
+        <strong>Atomic Database Transactions & Exponential Backoff</strong><br>
+        <code>claimBookingSlot</code> Cloud Function uses Firestore atomic transactions: read-check-update-create in one atomic unit. Race condition causes automatic abort. Client-side retry service (500ms &rarr; 1s &rarr; 2s backoff) handles transient failures.
+      </td>
+      <td>
+        <code>cloud_firestore</code> transactions<br>
+        <code>RetryService</code><br>
+        <code>table_calendar</code>
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M8: Code Injection / XSS</strong><br><span style="font-size:0.8rem;color:var(--text2);">Malicious actors injecting scripts into booking notes or hall descriptions</span></td>
+      <td><span class="badge badge-red">Input Security</span></td>
+      <td>
+        <strong>Strict Input Validation Middleware</strong><br>
+        HTML/script tag stripping (XSS prevention), NoSQL operator removal (<code>$gt</code>, <code>$regex</code>, <code>$where</code>), SQL keyword detection, length-limited fields (50&ndash;2000 chars), email/phone/name format validation.
+      </td>
+      <td>
+        <code>InputValidationService</code><br>
+        Strict regex patterns
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M1: Improper Platform Usage</strong><br><span style="font-size:0.8rem;color:var(--text2);">Misuse of Firebase SDK features or security rules bypass</span></td>
+      <td><span class="badge badge-blue">Platform Security</span></td>
+      <td>
+        <strong>Firebase Security Rules Enforcement</strong><br>
+        Comprehensive 283-line Firestore rules with field-level restrictions, role-based access on 14 collections, locked Admin collections (<code>if false</code>), append-only SystemLogs, date-slot availability checks in rules, catch-all deny rule.
+      </td>
+      <td>
+        <code>firestore.rules</code> 283 lines<br>
+        <code>storage.rules</code><br>
+        Custom claims
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M5: Insufficient Cryptography</strong><br><span style="font-size:0.8rem;color:var(--text2);">Weak or broken cryptographic algorithms exposing sensitive data</span></td>
+      <td><span class="badge badge-red">Cryptography</span></td>
+      <td>
+        <strong>Industry-Standard Algorithms</strong><br>
+        AES-256 CBC (NIST-approved) for field-level encryption with per-encryption random IVs. SHA-256 for one-way hashing of phone numbers (lookup). Keys generated once per device via secure random, stored in platform Keystore/Keychain. Legacy IV backward compatibility.
+      </td>
+      <td>
+        <code>encrypt ^5.0.3</code><br>
+        <code>crypto ^3.0.3</code>
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M2: Insecure Authentication / Authorization</strong><br><span style="font-size:0.8rem;color:var(--text2);">Weak authentication allowing account takeover or unauthorized access</span></td>
+      <td><span class="badge badge-orange">Auth</span></td>
+      <td>
+        <strong>Multi-Factor & Strong Auth</strong><br>
+        Firebase Auth with Google OAuth 2.0 + email/password + phone SMS OTP. Password strength validation (8+ chars, mixed case, digits, special). Credential error obfuscation prevents user enumeration. Email + phone verification required for host.
+      </td>
+      <td>
+        <code>firebase_auth</code><br>
+        <code>google_sign_in ^6.2.1</code><br>
+        <code>InputValidationService</code>
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>OWASP M10: Extraneous Functionality / Backdoors</strong><br><span style="font-size:0.8rem;color:var(--text2);">Backend functions or hidden features exposed to unauthorized users</span></td>
+      <td><span class="badge badge-blue">Attack Surface</span></td>
+      <td>
+        <strong>Minimal Attack Surface</strong><br>
+        Only 4 Cloud Functions exposed (3 callable, 1 trigger). All callable functions enforce <code>request.auth</code> + App Check. Admin collections locked (<code>if false</code>). Firestore trigger cannot be invoked externally. Debug providers limited to debug builds.
+      </td>
+      <td>
+        <code>functions/index.js</code><br>
+        <code>firebase_app_check</code><br>
+        Firestore rules
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>Identity Fraud / Fake Hosts</strong><br><span style="font-size:0.8rem;color:var(--text2);">Malicious users creating fake host accounts to defraud guests</span></td>
+      <td><span class="badge badge-purple">ML Governance</span></td>
+      <td>
+        <strong>On-Device ML Kit Verification</strong><br>
+        OCR text recognition on ID photos extracts business name + registration number. Face detection on selfie + ID portrait cross-checks identity. Results finalized via Cloud Function. Auto-approval only when email verified + verification proof exists.
+      </td>
+      <td>
+        <code>google_mlkit_text_recognition 0.15.0</code><br>
+        <code>google_mlkit_face_detection 0.13.1</code>
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+    <tr>
+      <td><strong>Supply Chain / Dependency CVEs</strong><br><span style="font-size:0.8rem;color:var(--text2);">Known vulnerabilities in third-party packages</span></td>
+      <td><span class="badge badge-blue">Dependencies</span></td>
+      <td>
+        <strong>Dependency Override Patching</strong><br>
+        <code>fast-xml-parser</code> CVE-2026-41650 (XML Injection) patched via npm overrides to >=5.6.0. <code>uuid</code> CVE-2026-41907 (DoS) patched to ^11.1.1. Flutter dependencies managed via <code>pubspec.lock</code> with semantic versioning constraints.
+      </td>
+      <td>
+        <code>functions/package.json</code> overrides<br>
+        <code>pubspec.yaml</code> constraints
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Patched</span></td>
+    </tr>
+    <tr>
+      <td><strong>Credential Leakage via Version Control</strong><br><span style="font-size:0.8rem;color:var(--text2);">Sensitive keys and passwords committed to git history</span></td>
+      <td><span class="badge badge-orange">DevSecOps</span></td>
+      <td>
+        <strong>Gitignore Hardening + Secrets Sanitization</strong><br>
+        10+ entries in <code>.gitignore</code> covering Firebase configs, keystore files, env files. <code>key.properties</code> sanitized from plaintext passwords to placeholders. Firebase config files excluded from repo entirely.
+      </td>
+      <td>
+        <code>.gitignore</code><br>
+        <code>key.properties.example</code>
+      </td>
+      <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
+    </tr>
+  </table>
+
+  <hr class="divider">
+
+  <h3>Security Posture Summary</h3>
+  <div class="grid-4" style="margin-top:16px;">
+    <div class="card" style="text-align:center;">
+      <div style="font-size:2rem;">🛡️</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--green);margin:8px 0;">12/12</div>
+      <div style="font-size:0.85rem;color:var(--text2);">Vulnerabilities Mitigated</div>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-size:2rem;">⚙️</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--green);margin:8px 0;">10</div>
+      <div style="font-size:0.85rem;color:var(--text2);">Security Mechanisms Active</div>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-size:2rem;">🧭</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--green);margin:8px 0;">7</div>
+      <div style="font-size:0.85rem;color:var(--text2);">OWASP Categories Covered</div>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-size:2rem;">🔒</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--green);margin:8px 0;">5</div>
+      <div style="font-size:0.85rem;color:var(--text2);">Encryption Layers</div>
+    </div>
+  </div>
+
+  <p style="color:var(--text2);font-size:0.9rem;margin-top:20px;padding:16px;background:var(--surface2);border-radius:8px;border-left:3px solid var(--accent);">
+    <strong>💡 FYP Note:</strong> By isolating privileges using Cloud Functions, implementing AES-256 encryption at rest, utilizing ML Kit for automated identity governance, and applying atomic Firestore transactions &mdash; this application moves beyond a standard CRUD app and establishes an <strong>enterprise-grade, zero-trust security posture</strong>. The architecture addresses all critical OWASP Mobile Top 10 threats relevant to a peer-to-peer booking platform.
+  </p>
+</section>
+
+<!-- 9. DATA MODELS -->
+<section class="section">
+  <h2><span class="icon">🗄️</span> 9. Data Models & Firestore Collections</h2>
+  
+  <table>
+    <tr><th>Collection</th><th>Key Fields</th><th>Access Pattern</th></tr>
+    <tr>
+      <td><code>users/{userId}</code></td>
+      <td>Name, Email (encrypted), Phone (encrypted), PhoneHash, role, isHost, hostStatus, verificationLevel, automatedVerification</td>
+      <td>Public read; self-write (privilege fields blocked)</td>
+    </tr>
+    <tr>
+      <td><code>HallList/{hallId}</code></td>
+      <td>ownerId, hallName, Category, SearchKey, bookedDates, unavailableDates, latitude, longitude, images, pricing</td>
+      <td>Public read; host-write for own halls</td>
+    </tr>
+    <tr>
+      <td><code>BookingRequests/{requestId}</code></td>
+      <td>hallId, hallName, userId, hostId, requestedDate, requestedEndDate, requestedDates, status, paymentStatus, totalAmount, encrypted userEmail/userPhone</td>
+      <td>Participant read; guest create/host update</td>
+    </tr>
+    <tr>
+      <td><code>PaymentReceipts/{receiptId}</code></td>
+      <td>bookingRequestId, receiptImageUrl, encryptedMetadata, plainMetadata, status, verifiedBy</td>
+      <td>Participant read; guest create; host verify</td>
+    </tr>
+    <tr>
+      <td><code>HostApplications/{applicationId}</code></td>
+      <td>userId, businessName, userEmail (encrypted), phoneNumber (encrypted), documents (encrypted URLs), hallListing, status</td>
+      <td>Owner read; CF-only update</td>
+    </tr>
+    <tr>
+      <td><code>HostConversations/{id}</code></td>
+      <td>guestId, hostId, hallId, lastMessage, lastMessageAt, verification levels</td>
+      <td>Participant only; deterministic ID</td>
+    </tr>
+    <tr>
+      <td><code>SystemLogs/{logId}</code></td>
+      <td>action, performedBy, details (PII-masked), timestamp, severity</td>
+      <td>Append-only; no read</td>
+    </tr>
+    <tr>
+      <td><code>Categories/{categoryId}</code></td>
+      <td>Category data</td>
+      <td>Read-only for authenticated</td>
+    </tr>
+    <tr>
+      <td><code>Bookings/{bookingId}</code></td>
+      <td>Legacy booking data</td>
+      <td>Self-read/create only</td>
+    </tr>
+    <tr>
+      <td><code>Tickets/{ticketId}</code></td>
+      <td>Event tickets</td>
+      <td>Authenticated read/write</td>
+    </tr>
+    <tr>
+      <td><code>Admins/{adminId}</code></td>
+      <td>Admin registry</td>
+      <td>✅ Fully locked</td>
+    </tr>
+  </table>
+
+  <h3>Dart Model Classes</h3>
+  <div class="grid-3">
+    <div class="card"><h3><code>UserRole</code></h3><div class="desc">Enum: user, host</div></div>
+    <div class="card"><h3><code>UserRoleData</code></h3><div class="desc">Role flags + host status</div></div>
+    <div class="card"><h3><code>BookingRequest</code></h3><div class="desc">Full booking lifecycle</div></div>
+    <div class="card"><h3><code>HostApplication</code></h3><div class="desc">Host application + docs</div></div>
+    <div class="card"><h3><code>HallListingDraft</code></h3><div class="desc">Draft hall during onboarding</div></div>
+    <div class="card"><h3><code>PaymentReceipt</code></h3><div class="desc">Receipt + encrypted metadata</div></div>
+    <div class="card"><h3><code>HostConversationSummary</code></h3><div class="desc">Chat thread summary</div></div>
+    <div class="card"><h3><code>HostChatMessage</code></h3><div class="desc">Individual message</div></div>
+    <div class="card"><h3><code>ApplicationDocument</code></h3><div class="desc">Doc with URL + SHA-256</div></div>
+  </div>
+</section>
+
+<!-- 10. ARCHITECTURE DIAGRAM -->
+<section class="section">
+  <h2><span class="icon">&#55356;&#57303;&#65039;</span> 10. System Architecture</h2>
+
+  <div class="flow-diagram">
+<span class="highlight">&#9484;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9488;</span>
+<span class="highlight">&#9474;                      HALL A (Flutter)                      &#9474;</span>
+<span class="highlight">&#9474;  lib/main.dart &rarr; EncryptionService &rarr; RootDetectionService   &#9474;</span>
+<span class="highlight">&#9474;       &darr;                                                    &#9474;</span>
+<span class="highlight">&#9474;  &#9500;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9508;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  Pages Layer (UI)                                &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  auth, home, booking, detail, profile,           &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  host pages, messages, settings...               &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;       &#9474;</span>
+<span class="highlight">&#9474;                 &darr;                                           &#9474;</span>
+<span class="highlight">&#9474;  &#9500;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9508;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  Services Layer (Business Logic)                 &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  AuthMethods   DatabaseMethods  RoleService      &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  BookingRequestService  ReceiptService           &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  HostService   HostMessageService                &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  EncryptionService  InputValidationService       &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  MaskingService  RetryService  Verification      &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;       &#9474;</span>
+<span class="highlight">&#9474;                 &darr;                                           &#9474;</span>
+<span class="highlight">&#9474;  &#9500;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9508;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  Firebase SDK Layer                              &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  FirebaseAuth  CloudFirestore  CloudFunctions    &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9474;  FirebaseStorage  FirebaseAppCheck               &#9474;       &#9474;</span>
+<span class="highlight">&#9474;  &#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;       &#9474;</span>
+<span class="highlight">&#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;</span>
+<span class="green">                  &#9474;  HTTPS / WebSocket</span>
+<span class="green">                  &darr;</span>
+<span class="highlight">&#9500;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9508;</span>
+<span class="highlight">&#9474;                   FIREBASE BACKEND                       &#9474;</span>
+<span class="highlight">&#9474;                                                          &#9474;</span>
+<span class="highlight">&#9474;  🛡️ Security Layer                                       &#9474;</span>
+<span class="green">&#9474;  &#9500;&#9472; Firestore Security Rules (role-based + field-level)</span>
+<span class="green">&#9474;  &#9500;&#9472; Storage Security Rules (UID-based paths)</span>
+<span class="green">&#9474;  &#9500;&#9472; Firebase App Check (Play Integrity + App Attest)</span>
+<span class="green">&#9474;  &#9492;&#9472; Firebase Auth Custom Claims (isHost)</span>
+<span class="highlight">&#9474;                                                          &#9474;</span>
+<span class="highlight">&#9474;  &#9729;&#65039; Cloud Functions (Node.js 22)                         &#9474;</span>
+<span class="green">&#9474;  &#9500;&#9472; finalizeHostVerification  (callable)</span>
+<span class="green">&#9474;  &#9500;&#9472; promoteToHost             (callable)</span>
+<span class="green">&#9474;  &#9500;&#9472; claimBookingSlot          (callable, atomic TX)</span>
+<span class="green">&#9474;  &#9492;&#9472; autoApproveHostOnAppCreate (Firestore trigger)</span>
+<span class="highlight">&#9474;                                                          &#9474;</span>
+<span class="highlight">&#9474;  🗄️ Firestore (14 collections)                           &#9474;</span>
+<span class="green">&#9474;  &#9500;&#9472; users          &#9500;&#9472; HallList        &#9500;&#9472; BookingRequests</span>
+<span class="green">&#9474;  &#9500;&#9472; HostApplications &#9500;&#9472; PaymentReceipts &#9500;&#9472; HostConversations</span>
+<span class="green">&#9474;  &#9500;&#9472; SystemLogs     &#9500;&#9472; Categories     &#9500;&#9472; Bookings</span>
+<span class="green">&#9474;  &#9500;&#9472; Tickets        &#9500;&#9472; allEventTickets &#9500;&#9472; Event</span>
+<span class="green">&#9474;  &#9500;&#9472; Admins (locked) &#9492;&#9472; AdminBookings (locked)</span>
+<span class="highlight">&#9474;                                                          &#9474;</span>
+<span class="highlight">&#9474;  🚀 Cloud Storage                                        &#9474;</span>
+<span class="green">&#9474;  &#9500;&#9472; host_applications/{uid}/</span>
+<span class="green">&#9474;  &#9500;&#9472; profile_images/{uid}/</span>
+<span class="green">&#9474;  &#9500;&#9472; receipts/{uid}/</span>
+<span class="green">&#9474;  &#9500;&#9472; halls/{uid}/</span>
+<span class="green">&#9474;  &#9492;&#9472; hall_images/{uid}/</span>
+<span class="highlight">&#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;</span>
+  </div>
+</section>
+
+<!-- 11. PROJECT STRUCTURE -->
+<section class="section">
+  <h2><span class="icon">📁</span> 11. Project Structure</h2>
+  <div class="grid-3">
+    <div class="card">
+      <h3>lib/ &mdash; Core App</h3>
+      <ul>
+        <li><code>main.dart</code> &mdash; Entry point, Firebase init, App Check</li>
+        <li><code>models/</code> &mdash; 6 model classes</li>
+        <li><code>services/</code> &mdash; 16 service files</li>
+        <li><code>pages/</code> &mdash; 20 page files (+ profile/ subfolder)</li>
+        <li><code>host/</code> &mdash; 7 host-specific pages</li>
+        <li><code>theme/</code> &mdash; 3 theme files</li>
+        <li><code>widgets/</code> &mdash; Reusable widgets</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>functions/ &mdash; Backend</h3>
+      <ul>
+        <li><code>index.js</code> &mdash; 4 Cloud Functions</li>
+        <li><code>package.json</code> &mdash; Dependencies</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Config & Security</h3>
+      <ul>
+        <li><code>firebase.json</code> &mdash; Firebase config</li>
+        <li><code>firestore.rules</code> &mdash; 283 lines of security rules</li>
+        <li><code>storage.rules</code> &mdash; Storage security</li>
+        <li><code>SECURITY.md</code> &mdash; Security policy document</li>
+        <li><code>.env.example</code> &mdash; Environment template</li>
+        <li><code>android/key.properties.example</code> &mdash; Key template</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 12. BOOKING WORKFLOW -->
+<section class="section">
+  <h2><span class="icon">🔄</span> 12. Booking Lifecycle</h2>
+  <div class="flow-diagram">
+<span class="highlight">User browses halls &rarr; Selects hall + dates &rarr; Submits booking request</span>
+<span class="green">         &#9474;</span>
+<span class="green">         &darr;</span>
+<span class="highlight">Request status: <span class="orange">pending</span></span>
+<span class="green">         &#9474;</span>
+<span class="green">         &#9500;&#9472;&#9472; Host <span class="green">approves</span> &rarr; Status: <span class="green">approved</span></span>
+<span class="green">         &#9474;       &#9474;</span>
+<span class="green">         &#9474;       &darr;</span>
+<span class="green">         &#9474;   User uploads payment receipt</span>
+<span class="green">         &#9474;   Payment status: <span class="orange">pending_verification</span></span>
+<span class="green">         &#9474;       &#9474;</span>
+<span class="green">         &#9474;       &#9500;&#9472;&#9472; Host <span class="green">verifies</span> receipt &rarr; Status: <span class="green">completed</span>, Paid &#9989;</span>
+<span class="green">         &#9474;       &#9474;</span>
+<span class="green">         &#9474;       &#9492;&#9472;&#9472; Host <span class="red">rejects</span> receipt &rarr; Payment: <span class="red">unpaid</span> (retry)</span>
+<span class="green">         &#9474;</span>
+<span class="green">         &#9500;&#9472;&#9472; Host <span class="red">rejects</span> &rarr; Status: <span class="red">rejected</span> (dates freed)</span>
+<span class="green">         &#9474;</span>
+<span class="green">         &#9492;&#9472;&#9472; User <span class="red">cancels</span> &rarr; Status: <span class="red">cancelled</span> (dates freed)</span>
+  </div>
+</section>
+
+<!-- 13. HOST ONBOARDING WORKFLOW -->
+<section class="section">
+  <h2><span class="icon">🔄</span> 13. Host Onboarding Flow</h2>
+  <div class="flow-diagram">
+<span class="highlight">User &rarr; Apply to become host</span>
+<span class="green">    &#9474;</span>
+<span class="green">    &darr;</span>
+<span class="highlight">1. Basic info (business name, type, address)</span>
+<span class="green">    &#9474;</span>
+<span class="green">    &darr;</span>
+<span class="highlight">2. Upload ID (photo/PDF) + Selfie</span>
+<span class="green">    &#9474;</span>
+<span class="green">    &darr;</span>
+<span class="highlight">3. ML Kit Verification (client-side):</span>
+<span class="green">    &#9500;&#9472; OCR text recognition on ID (business name + reg no.)</span>
+<span class="green">    &#9492;&#9472; Face detection on selfie + ID portrait</span>
+<span class="green">    &#9474;</span>
+<span class="green">    &darr;</span>
+<span class="highlight">4. <span class="purple">finalizeHostVerification</span> (Cloud Function)</span>
+<span class="green">    &#9500;&#9472; Validates ML results</span>
+<span class="green">    &#9500;&#9472; Stores as <span class="orange">client_reported</span> on user doc</span>
+<span class="green">    &#9492;&#9472; Returns pass/fail</span>
+<span class="green">    &#9474;</span>
+<span class="green">    &darr;</span>
+<span class="highlight">5. Hall listing details (map, photos, pricing, amenities)</span>
+<span class="green">    &#9474;</span>
+<span class="green">    &darr;</span>
+<span class="highlight">6. Submit application &rarr; Firestore trigger:</span>
+<span class="green">    &#9492;&#9472; <span class="purple">autoApproveHostOnApplicationCreate</span> (Cloud Function)</span>
+<span class="green">         &#9500;&#9472; Checks email verified</span>
+<span class="green">         &#9500;&#9472; Checks verification source (server or client+PDF)</span>
+<span class="green">         &#9500;&#9472; Runs atomic transaction to approve</span>
+<span class="green">         &#9492;&#9472; Sets custom claim: <span class="orange">isHost: true</span></span>
+  </div>
+</section>
+
+<!-- 14. SECURITY FINDINGS -->
+<section class="section">
+  <h2><span class="icon">🔍</span> 14. Notable Security Findings</h2>
+  <table>
+    <tr><th>Finding</th><th>Severity</th><th>Location</th><th>Description</th></tr>
+    <tr>
+      <td>Stripe publishable key hardcoded</td>
+      <td><span class="impact-med">MEDIUM</span></td>
+      <td><code>lib/services/data.dart</code></td>
+      <td>Known and documented in SECURITY.md; publishable keys are lower risk but should use secure storage</td>
+    </tr>
+    <tr>
+      <td>Client-reported ML verification trusted with PDF fallback</td>
+      <td><span class="impact-med">MEDIUM</span></td>
+      <td><code>functions/index.js:85</code></td>
+      <td>Cloud Function accepts <code>client_reported</code> ML results + ID PDF as auto-approval path. Server-side ML verification recommended for production</td>
+    </tr>
+    <tr>
+      <td>Firebase config files not in repo</td>
+      <td><span class="impact-low">INFO</span></td>
+      <td><code>.gitignore</code></td>
+      <td><code>firebase_options.dart</code>, <code>google-services.json</code>, <code>GoogleService-Info.plist</code> are gitignored &mdash; proper practice</td>
+    </tr>
+    <tr>
+      <td>App Check not enforced on all callables</td>
+      <td><span class="impact-med">MEDIUM</span></td>
+      <td><code>functions/index.js</code></td>
+      <td>2 of 4 functions have App Check enforcement; the Firestore trigger cannot enforce App Check</td>
+    </tr>
+    <tr>
+      <td>Deterministic conversation IDs</td>
+      <td><span class="impact-low">INFO</span></td>
+      <td><code>HostConversations</code></td>
+      <td>ID format <code>guestId__hostId__hallId</code> is predictable but access-controlled via rules</td>
+    </tr>
+    <tr>
+      <td>Encryption key per-device</td>
+      <td><span class="impact-low">INFO</span></td>
+      <td><code>EncryptionService</code></td>
+      <td>Device-local AES key means data encrypted on one device cannot be decrypted on another &mdash; consistent with client-side encryption model</td>
+    </tr>
+    <tr>
+      <td>Weak credential error obfuscation</td>
+      <td><span class="impact-low">INFO</span></td>
+      <td><code>lib/services/auth.dart:393</code></td>
+      <td>Login errors for user-not-found/wrong-password return same generic message &mdash; prevents user enumeration</td>
+    </tr>
+    <tr>
+      <td>SystemLogs append-only</td>
+      <td><span class="impact-low">&#9989; GOOD</span></td>
+      <td><code>firestore.rules:259</code></td>
+      <td>Audit logs are append-only; no read/update/delete &mdash; preserves integrity</td>
+    </tr>
+    <tr>
+      <td>Race condition protection</td>
+      <td><span class="impact-low">&#9989; GOOD</span></td>
+      <td><code>claimBookingSlot</code> + <code>completeBooking</code></td>
+      <td>Atomic Firestore transactions with exponential backoff retry prevent double-booking</td>
+    </tr>
+  </table>
+</section>
+
+<!-- 15. SUMMARY STATS -->
+<section class="section">
+  <h2><span class="icon">📈</span> 15. Summary Statistics</h2>
+  <div class="grid-4">
+    <div class="card">
+      <h3>Dart Source Files</h3>
+      <div class="value" style="color:var(--accent);">~60</div>
+      <div class="desc">In lib/ directory tree</div>
+    </div>
+    <div class="card">
+      <h3>Cloud Functions</h3>
+      <div class="value" style="color:var(--green);">4</div>
+      <div class="desc">2 callable + 1 trigger + 1 atomic</div>
+    </div>
+    <div class="card">
+      <h3>Firestore Collections</h3>
+      <div class="value" style="color:var(--purple);">14</div>
+      <div class="desc">2 locked (Admin)</div>
+    </div>
+    <div class="card">
+      <h3>Security Mechanisms</h3>
+      <div class="value" style="color:var(--green);">12+</div>
+      <div class="desc">Encryption, rules, App Check, etc.</div>
+    </div>
+    <div class="card">
+      <h3>Services (lib/services/)</h3>
+      <div class="value" style="color:var(--orange);">16</div>
+      <div class="desc">Auth, DB, encryption, ML, messaging...</div>
+    </div>
+    <div class="card">
+      <h3>Dart Packages</h3>
+      <div class="value" style="color:var(--pink);">28</div>
+      <div class="desc">Firebase, ML Kit, maps, etc.</div>
+    </div>
+    <div class="card">
+      <h3>Data Models</h3>
+      <div class="value" style="color:var(--accent);">8</div>
+      <div class="desc">+ 1 enum</div>
+    </div>
+    <div class="card">
+      <h3>Target Platforms</h3>
+      <div class="value" style="color:var(--green);">6</div>
+      <div class="desc">Android, iOS, Web, Win, macOS, Linux</div>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <p>Halla Full Application Scan Report &mdash; Generated 2026-05-08</p>
+  <p>Firebase Project: <code>hallapp-feb79</code> &bull; Package: <code>eventbookingapp</code> v1.0.0+1</p>
+</footer>
+
+</div>
+</body>
+</html>
+

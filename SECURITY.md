@@ -143,6 +143,12 @@ exit 0
 - PII: Encrypted at rest in Firestore
 - Audit logs: Retained for security analysis
 
+### Advanced Mitigations
+
+- **Root/Jailbreak Detection**: The app refuses to boot on compromised OS environments to prevent memory hooking and dynamic analysis (e.g., using Frida).
+- **Firebase App Check**: Validates the application’s Play Integrity / DeviceCheck attestation before allowing backend interaction, dropping requests from bots or tampered APKs.
+- **Custom Claims (RBAC)**: Role assignment (e.g., granting Host status) is restricted to server-side Cloud Functions. Clients cannot artificially elevate their own privileges.
+
 ## 📋 Firestore Security Rules
 
 Located in `firestore.rules`:

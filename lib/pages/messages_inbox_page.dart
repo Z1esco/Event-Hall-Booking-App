@@ -5,6 +5,7 @@ import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:intl/intl.dart';
 
 /// Guest inbox: threads with hosts (Airbnb-style Messages tab).
@@ -182,11 +183,7 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                     );
                   }
                   if (!snapshot.hasData) {
-                    return Center(
-                      child: CircularProgressIndicator(
-                        color: colorScheme.primary,
-                      ),
-                    );
+                    return const SkeletonInboxList(count: 5);
                   }
                   final filtered = _filterForGuest(snapshot.data!);
                   if (filtered.isEmpty) {

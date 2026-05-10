@@ -1,10 +1,21 @@
 import 'dart:async';
 
+import 'package:eventbookingapp/host/host_bottomnav.dart';
+import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/pages/role_based_entry.dart';
 import 'package:flutter/material.dart';
 
+enum RoleSwitchTarget { host, user, auto }
+
 class RoleSwitchTransitionPage extends StatefulWidget {
-  const RoleSwitchTransitionPage({super.key});
+  const RoleSwitchTransitionPage({
+    super.key,
+    this.target = RoleSwitchTarget.auto,
+    this.message,
+  });
+
+  final RoleSwitchTarget target;
+  final String? message;
 
   @override
   State<RoleSwitchTransitionPage> createState() =>
@@ -38,8 +49,20 @@ class _RoleSwitchTransitionPageState extends State<RoleSwitchTransitionPage>
 
     _timer = Timer(const Duration(seconds: 2), () {
       if (!mounted) return;
+      final Widget destination;
+      switch (widget.target) {
+        case RoleSwitchTarget.host:
+          destination = const HostBottomNav();
+          break;
+        case RoleSwitchTarget.user:
+          destination = const BottomNav();
+          break;
+        case RoleSwitchTarget.auto:
+          destination = const RoleBasedEntry();
+          break;
+      }
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const RoleBasedEntry()),
+        MaterialPageRoute(builder: (_) => destination),
         (Route<dynamic> route) => false,
       );
     });
@@ -75,7 +98,7 @@ class _RoleSwitchTransitionPageState extends State<RoleSwitchTransitionPage>
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'Switching...',
+                  widget.message ?? 'Switching...',
                   style: TextStyle(
                     color: colorScheme.onSurface,
                     fontSize: 18,
