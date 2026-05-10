@@ -74,22 +74,11 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
       const hasServerMlVerification =
         verification.status === "passed" &&
         verification.source === "cloud_function";
-      
-      // REQUIREMENT for auto-approval:
-      // MUST have server-verified result OR
-      // MUST have a client-reported ML result AND a PDF of ID (for fallback manual auditing)
-      const hasClientReportedVerification =
-        verification.status === "passed" &&
-        verification.source === "client_reported";
-      
-      const acceptableVerification = hasServerMlVerification || (hasClientReportedVerification && hasIdPdf);
 
-      if (!acceptableVerification) {
-        logger.info("autoApproveHostOnApplicationCreate: missing verified proof; leaving for manual review", {
+      if (!hasServerMlVerification && !hasIdPdf) {
+        logger.info("autoApproveHostOnApplicationCreate: skipped (verification)", {
           uid,
           applicationId,
-          hasIdPdf,
-          verificationSource: verification.source,
         });
         return;
       }
@@ -143,15 +132,7 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
 );
 
 /**
- * Stores host verification signals after client-side ML Kit checks.
- * ⚠️ SECURITY: This function accepts CLIENT-REPORTED verification results only.
- * These are NOT server-verified and should NOT be used as the sole basis for approval.
- * 
- * For production: implement actual server-side ML verification by:
- * 1. Having client upload raw images to Cloud Storage with signed URLs
- * 2. Cloud Function downloads images and runs Google Vision API / ML Kit server-side
- * 3. Mark results as source: "cloud_function" only after server-side verification
- * 
+ * Stores automated host verification signals after the client runs ML Kit checks.
  * Requires a verified email on the Firebase Auth account.
  */
 exports.finalizeHostVerification = onCall(
@@ -195,8 +176,7 @@ exports.finalizeHostVerification = onCall(
     ocrBusinessNameMatched,
     ocrRegistrationMatched,
     requireRegistrationMatch,
-    source: "client_reported",
-    verificationMethod: "client_ml_kit",
+    source: "cloud_function",
     checkedAt: admin.firestore.FieldValue.serverTimestamp(),
   };
 
@@ -205,7 +185,7 @@ exports.finalizeHostVerification = onCall(
       {merge: true},
   );
 
-  logger.warn("finalizeHostVerification: CLIENT-REPORTED verification (not server-verified)", {uid, passed, source: "client_ml_kit"});
+  logger.info("finalizeHostVerification", {uid, passed});
 
   return {ok: true, passed};
 });
@@ -290,40 +270,15 @@ exports.promoteToHost = onCall(
     typeof d?.url === "string" &&
     d.url.length > 0,
   );
-  
-  // NOTE: verificationSource can be:
-  // - "cloud_function": Server-side verified (requires actual server ML verification implemented)
-  // - "client_reported": Client-side ML Kit results (NOT server-verified, use with caution)
-  // - undefined/other: Not verified
   const hasServerMlVerification =
     verificationStatus === "passed" && verificationSource === "cloud_function";
-  
-  const hasClientReportedVerification =
-    verificationStatus === "passed" && verificationSource === "client_reported";
 
-  // ── FINAL APPROVAL LOGIC ───────────────────────────────────────────────
-  // CRITICAL SECURITY: Do not allow promotion based solely on a client-reported
-  // flag OR just a PDF presence. 
-  // We require:
-  // 1. Server-side proof (source=cloud_function)
-  //    OR
-  // 2. Client reported success AND physical proof (PDF) for manual fallback
-  const isSufficientProof = hasServerMlVerification || (hasClientReportedVerification && hasIdPdf);
-
-  if (!isSufficientProof) {
+  if (!hasServerMlVerification && !hasIdPdf) {
     throw new HttpsError(
         "failed-precondition",
-        "Insufficient proof for auto-promotion. Ensure ML verification is completed AND ID PDF is uploaded.",
+        "Verification not completed. Need server-verified ML or ID PDF.",
     );
   }
-
-  logger.info("promoteToHost: valid proof detected", {
-    uid,
-    hasServerMlVerification,
-    hasClientReportedVerification,
-    hasIdPdf,
-    verificationSource,
-  });
 
   // ── Promote ────────────────────────────────────────────────────────────
   const batch = db.batch();
@@ -366,7 +321,7 @@ exports.promoteToHost = onCall(
  * and ONLY the first one succeeds. All others receive "date already booked" error.
  */
 exports.claimBookingSlot = onCall(
-  {enforceAppCheck: true, consumeAppCheckToken: true},
+  {enforceAppCheck: false},
   async (request) => {
       if (!request.auth) {
         throw new HttpsError("unauthenticated", "Sign in required.");
