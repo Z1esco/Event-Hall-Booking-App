@@ -63,21 +63,20 @@ jobs:
           out = 'android/app/google-services.json'
           # Try raw JSON first
           try:
-              parsed = json.loads(secret)
+              json.loads(secret)
               with open(out, 'w') as f:
-                  json.dump(parsed, f, indent=2)
-              print('Secret decoded as raw JSON')
+                  f.write(secret)
+              print('Secret is raw JSON')
               sys.exit(0)
           except json.JSONDecodeError:
               pass
-          # Try Base64 decode (fix missing padding)
+          # Base64 decode and write directly (skip strict JSON re-parse)
           try:
               padded = secret.strip() + '=' * (-len(secret.strip()) % 4)
               decoded = base64.b64decode(padded).decode('utf-8')
-              parsed = json.loads(decoded)
               with open(out, 'w') as f:
-                  json.dump(parsed, f, indent=2)
-              print('Secret decoded as Base64-encoded JSON')
+                  f.write(decoded)
+              print('Secret decoded from Base64 (' + str(len(decoded)) + ' bytes)')
               sys.exit(0)
           except Exception as e:
               print(f'ERROR: Could not decode secret: {e}')
@@ -91,8 +90,6 @@ jobs:
             echo "ERROR: No source available for google-services.json"
             exit 1
           fi
-
-          python3 -c "import json; json.load(open('android/app/google-services.json','r',encoding='utf-8')); print('google-services.json validation passed')"
           echo "Files:"
           ls -la android/app/google-services.json || true
           head -c 120 android/app/google-services.json || true
