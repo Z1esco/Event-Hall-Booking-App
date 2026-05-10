@@ -53,6 +53,7 @@ build/symbols/
 # Firebase Configuration - Contains API keys and credentials
 lib/firebase_options.dart
 android/app/google-services.json
+android/app/src/main/google-services.json
 ios/Runner/GoogleService-Info.plist
 google-services-base64.txt
 google-services-base64-clean.txt
