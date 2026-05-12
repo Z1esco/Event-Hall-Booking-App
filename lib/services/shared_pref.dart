@@ -9,6 +9,7 @@ class SharedpreferenceHelper {
   static String userEmailKey = 'USEREMAILKEY';
   static String userImageKey = 'USERIMAGEKEY';
   static String userPhoneKey = 'USER_PHONE';
+  static const String _readNotificationsPrefix = 'READ_NOTIFICATIONS_';
 
   static const String _secureUserIdKey = 'secure_user_id';
   static const String _secureUserNameKey = 'secure_user_name';
@@ -149,6 +150,34 @@ class SharedpreferenceHelper {
     debugPrint(
         "[Prefs] Retrieved notification pref '$key': ${value ?? defaultValue}");
     return value ?? defaultValue;
+  }
+
+  Future<Set<String>> getReadNotificationIds(String userId) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String key = '$_readNotificationsPrefix$userId';
+    final List<String> ids = prefs.getStringList(key) ?? const <String>[];
+    return ids.toSet();
+  }
+
+  Future<bool> markNotificationRead(
+      String userId, String notificationId) async {
+    if (notificationId.isEmpty) return true;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String key = '$_readNotificationsPrefix$userId';
+    final Set<String> ids = await getReadNotificationIds(userId);
+    ids.add(notificationId);
+    return prefs.setStringList(key, ids.toList());
+  }
+
+  Future<bool> markAllNotificationsRead(
+    String userId,
+    Iterable<String> notificationIds,
+  ) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String key = '$_readNotificationsPrefix$userId';
+    final Set<String> ids = await getReadNotificationIds(userId);
+    ids.addAll(notificationIds.where((id) => id.isNotEmpty));
+    return prefs.setStringList(key, ids.toList());
   }
 
   Future<bool> savePhoneNumber(String phone) async {

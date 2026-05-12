@@ -1,102 +1,21 @@
-# Miscellaneous
-*.class
-*.log
-*.pyc
-*.swp
-.DS_Store
-.atom/
-.buildlog/
-.history
-.svn/
-migrate_working_dir/
+# =============================================================================
+# Flutter / Dart — Build Artifacts & Generated Files
+# =============================================================================
 
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
+/build/
 .dart_tool/
-.flutter-plugins
-.flutter-plugins-dependencies
-.packages
 .pub-cache/
 .pub/
-/build/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+**/doc/api/
+**/ios/Flutter/.last_build_id
 
-# Symbolication related
+# Symbolication & Obfuscation
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
-
-# split-debug-info symbols (do not commit symbol maps)
 build/symbols/
-
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# ============================================================================
-# SECURITY: Sensitive Files & Credentials - NEVER COMMIT THESE
-# ============================================================================
-
-# Firebase Configuration - Contains API keys and credentials
-lib/firebase_options.dart
-android/app/google-services.json
-android/app/src/main/google-services.json
-ios/Runner/GoogleService-Info.plist
-google-services-base64.txt
-google-services-base64-clean.txt
-
-# Android Local Configuration - Machine-specific paths
-android/local.properties
-
-# Environment Variables & Secrets
-.env
-.env.local
-.env.*.local
-.env.production
-.env.development
-
-# API Keys & Credentials
-lib/config/secrets.dart
-lib/constants/api_keys.dart
-
-# Private Keys & Certificates
-*.p12
-*.pem
-*.key
-*.jks
-*.keystore
-
-# ============================================================================
-# Dependencies - Regenerated from package.json/pubspec.yaml
-# ============================================================================
-
-# Node dependencies (Firebase Cloud Functions)
-functions/node_modules/
-functions/package-lock.json
-functions/.npm/
-functions/.eslintcache
-
-# iOS dependencies
-ios/Pods/
-ios/Podfile.lock
-
-# Build directories - Large artifacts
-ios/build/
-android/build/
-android/build/reports/
 
 # Generated platform registrant files
 linux/flutter/generated_plugin_registrant.cc
@@ -104,64 +23,153 @@ linux/flutter/generated_plugin_registrant.h
 macos/Flutter/GeneratedPluginRegistrant.swift
 windows/flutter/generated_plugin_registrant.cc
 windows/flutter/generated_plugin_registrant.h
+generated_plugin_registrant.dart
 
-# ============================================================================
-# Development & IDE Configuration
-# ============================================================================
+# =============================================================================
+# Firebase — Configuration, Logs & Runtime
+# =============================================================================
 
-# macOS
-.DS_Store
-.AppleDouble
-.LSOverride
-*.swp
-*~
+# Firebase configuration (contains API keys / credentials)
+lib/firebase_options.dart
+android/app/google-services.json
+android/app/src/main/google-services.json
+ios/Runner/GoogleService-Info.plist
+google-services-base64.txt
+google-services-base64-clean.txt
 
-# Windows
-Thumbs.db
-Desktop.ini
+# Firebase runtime & debug files
+firebase-debug.log
+.runtimeconfig.json
 
-# RunTime
-*.swp
-*~.nib
+# Cloud Functions
+functions/node_modules/
+functions/package-lock.json
+functions/.npm/
+functions/.eslintcache
 
-# Secrets
+# =============================================================================
+# Secrets & Credentials — NEVER COMMIT
+# =============================================================================
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+
+# API keys & Dart config files
+lib/config/secrets.dart
+lib/constants/api_keys.dart
 secrets.dart
 config/secrets.json
 
-# ============================================================================
-# OS & IDE Generated Files
-# ============================================================================
+# Service accounts (Firebase Admin, Google Cloud, etc.)
+service-account*.json
+serviceAccount*.json
 
-# VS Code
+# Private keys, certificates & keystores
+*.key
+*.key.properties
+*.p12
+*.pem
+*.jks
+*.keystore
+
+# =============================================================================
+# Android — Platform Build Artifacts
+# =============================================================================
+
+android/local.properties
+android/app/debug
+android/app/profile
+android/app/release
+android/build/
+android/build/reports/
+android/.gradle/
+android/gradle-wrapper.jar
+android/captures/
+android/key.properties
+
+# =============================================================================
+# iOS / macOS — Platform Build Artifacts
+# =============================================================================
+
+ios/Pods/
+ios/Podfile.lock
+ios/.symlinks/
+ios/build/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+macos/Pods/
+macos/Podfile.lock
+macos/.symlinks/
+
+# Xcode user data
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/xcshareddata/
+DerivedData/
+
+# =============================================================================
+# IDE / Editor — User-Specific Configuration
+# =============================================================================
+
+# IntelliJ / Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# VS Code — uncomment to ignore all VS Code settings
+# .vscode/
+
+# VS Code — specific user files (recommended)
 .vscode/settings.json
 .vscode/launch.json
 .vscode/extensions.json
 .vscode/*.log
 
-# Android Studio
-*.gradle
-local.properties
-gradlew.bat
-gradlew
-gradle/
+# =============================================================================
+# OS-Specific Junk Files
+# =============================================================================
 
-# Xcode
-*.xcworkspace/xcuserdata/
-*.xcodeproj/xcuserdata/
-*.xcodeproj/xcshareddata/
-DerivedData/
+# macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+*~
 
-# Generated files
-generated_plugin_registrant.dart
-.flutter-plugins*
+# Windows
+Thumbs.db
+Desktop.ini
+ehthumbs.db
 
-# ============================================================================
-# Production Builds - Use CI/CD instead
-# ============================================================================
+# Linux
+*.swp
+*.swo
+*~
+
+# =============================================================================
+# Miscellaneous — Logs, Caches & Temporary Files
+# =============================================================================
+
+*.class
+*.log
+*.pyc
+*.swp
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+*~.nib
+
+# =============================================================================
+# Production Build Output — Use CI/CD Instead
+# =============================================================================
 
 *.apk
 *.app
 *.ipa
 *.aab
-

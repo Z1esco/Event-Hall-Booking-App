@@ -5,11 +5,12 @@ import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/receipt_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/user_display.dart';
 
 class UploadReceiptPage extends StatefulWidget {
   final BookingRequest request;
 
-  const UploadReceiptPage({Key? key, required this.request}) : super(key: key);
+  const UploadReceiptPage({super.key, required this.request});
 
   @override
   State<UploadReceiptPage> createState() => _UploadReceiptPageState();
@@ -47,7 +48,8 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
 
   Future<void> _loadUserData() async {
     _userId = await SharedpreferenceHelper().getUserId();
-    _userName = await SharedpreferenceHelper().getUserName();
+    _userName = await UserDisplay.preferredUsernameForCurrentUser() ??
+        await SharedpreferenceHelper().getUserName();
     setState(() {});
   }
 
@@ -98,7 +100,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
                     const SizedBox(height: 15),
                     _buildTextField(
                       controller: _accountNumberController,
-                      label: 'Account Number (Encrypted)',
+                      label: 'Account Number',
                       hint: 'This will be encrypted',
                       icon: Icons.credit_card,
                       validator: (v) => v!.isEmpty ? 'Required' : null,
@@ -107,7 +109,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
                     const SizedBox(height: 15),
                     _buildTextField(
                       controller: _transactionIdController,
-                      label: 'Transaction ID (Encrypted)',
+                      label: 'Transaction ID',
                       hint: 'This will be encrypted',
                       icon: Icons.receipt_long,
                       validator: (v) => v!.isEmpty ? 'Required' : null,
@@ -115,7 +117,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
                     const SizedBox(height: 15),
                     _buildTextField(
                       controller: _senderNameController,
-                      label: 'Sender Name (Encrypted)',
+                      label: 'Sender Name',
                       hint: 'Name on account',
                       icon: Icons.person,
                       validator: (v) => v!.isEmpty ? 'Required' : null,
@@ -161,7 +163,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Amount: \$${widget.request.totalAmount.toStringAsFixed(2)}',
+              'Amount: RM ${widget.request.totalAmount.toStringAsFixed(2)}',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
@@ -332,6 +334,7 @@ class _UploadReceiptPageState extends State<UploadReceiptPage> {
       await _receiptService.uploadReceipt(
         receiptImage: _receiptImage!,
         bookingRequestId: widget.request.requestId!,
+        hostId: widget.request.hostId,
         uploadedBy: _userId!,
         uploadedByName: _userName ?? 'User',
         accountNumber: _accountNumberController.text.trim(),

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class PaymentReceipt {
   final String? receiptId;
   final String bookingRequestId;
+  final String hostId;
   final String uploadedBy;
   final String uploadedByName;
   final String receiptImageUrl;
@@ -20,6 +21,7 @@ class PaymentReceipt {
   PaymentReceipt({
     this.receiptId,
     required this.bookingRequestId,
+    required this.hostId,
     required this.uploadedBy,
     required this.uploadedByName,
     required this.receiptImageUrl,
@@ -36,6 +38,7 @@ class PaymentReceipt {
   Map<String, dynamic> toMap() {
     return {
       'bookingRequestId': bookingRequestId,
+      'hostId': hostId,
       'uploadedBy': uploadedBy,
       'uploadedByName': uploadedByName,
       'receiptImageUrl': receiptImageUrl,
@@ -54,6 +57,7 @@ class PaymentReceipt {
     return PaymentReceipt(
       receiptId: receiptId,
       bookingRequestId: map['bookingRequestId'] ?? '',
+      hostId: map['hostId'] ?? '',
       uploadedBy: map['uploadedBy'] ?? '',
       uploadedByName: map['uploadedByName'] ?? '',
       receiptImageUrl: map['receiptImageUrl'] ?? '',
@@ -79,6 +83,7 @@ class PaymentReceipt {
     return PaymentReceipt(
       receiptId: receiptId,
       bookingRequestId: bookingRequestId,
+      hostId: hostId,
       uploadedBy: uploadedBy,
       uploadedByName: uploadedByName,
       receiptImageUrl: receiptImageUrl,

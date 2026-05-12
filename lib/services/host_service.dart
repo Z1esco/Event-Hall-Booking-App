@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-import 'package:eventbookingapp/models/hall_listing_draft.dart';
 import 'package:eventbookingapp/models/host_application.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
@@ -58,32 +57,6 @@ class HostService {
     }
   }
 
-  HallListingDraft? _sanitizeHallListing(HallListingDraft? hl) {
-    if (hl == null) return null;
-    return HallListingDraft(
-      hallType: _validator.sanitizeText(hl.hallType, maxLength: 80),
-      latitude: hl.latitude,
-      longitude: hl.longitude,
-      placeAddress: _validator.sanitizeText(hl.placeAddress, maxLength: 300),
-      toiletCount: hl.toiletCount.clamp(0, 9999),
-      prayerRoomCount: hl.prayerRoomCount.clamp(0, 999),
-      maxGuests: hl.maxGuests.clamp(1, 100000),
-      amenities: hl.amenities
-          .map((a) => _validator.sanitizeText(a, maxLength: 60))
-          .toList(),
-      photoUrls: List<String>.from(hl.photoUrls),
-      hallTitle: _validator.sanitizeText(hl.hallTitle, maxLength: 50),
-      highlights: hl.highlights
-          .take(2)
-          .map((h) => _validator.sanitizeText(h, maxLength: 40))
-          .toList(),
-      hallDescription:
-          _validator.sanitizeText(hl.hallDescription, maxLength: 2000),
-      weekdayPriceRm: hl.weekdayPriceRm.clamp(0, 1e7),
-      weekendPriceRm: hl.weekendPriceRm.clamp(0, 1e7),
-    );
-  }
-
   /// Create a new host application
   Future<String> createApplication(HostApplication application) async {
     try {
@@ -124,8 +97,6 @@ class HostService {
       String? encryptedBizReg =
           sanitizedBizReg != null ? _encryption.encrypt(sanitizedBizReg) : null;
 
-      final HallListingDraft? safeHall =
-          _sanitizeHallListing(application.hallListing);
       final int userVerificationLevel =
           await _getUserVerificationLevel(application.userId);
 
@@ -141,7 +112,6 @@ class HostService {
         address: sanitizedAddress,
         city: sanitizedCity,
         description: sanitizedDescription,
-        hallListing: safeHall,
         documents: _protectDocuments(application.documents),
         appliedAt: application.appliedAt,
       );
@@ -195,7 +165,6 @@ class HostService {
         address: app.address,
         city: app.city,
         description: app.description,
-        hallListing: app.hallListing,
         documents: _revealDocuments(app.documents),
         status: app.status,
         appliedAt: app.appliedAt,
@@ -237,7 +206,6 @@ class HostService {
           address: app.address,
           city: app.city,
           description: app.description,
-          hallListing: app.hallListing,
           documents: _revealDocuments(app.documents),
           status: app.status,
           appliedAt: app.appliedAt,
@@ -379,7 +347,6 @@ class HostService {
           address: app.address,
           city: app.city,
           description: app.description,
-          hallListing: app.hallListing,
           documents: _revealDocuments(app.documents),
           status: app.status,
           appliedAt: app.appliedAt,

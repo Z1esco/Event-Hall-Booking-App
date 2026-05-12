@@ -10,11 +10,11 @@ class DatabaseMethods {
       Map<String, dynamic> userInfoMap, String id) async {
     try {
       await _firestore
-          .collection("users")
+          .collection('users')
           .doc(id)
           .set(userInfoMap, SetOptions(merge: true));
     } catch (e) {
-      debugPrint("Error adding user detail: $e");
+      debugPrint('Error adding user detail: $e');
       rethrow;
     }
   }
@@ -22,9 +22,9 @@ class DatabaseMethods {
   Future<void> updateUserProfile(
       String userId, Map<String, dynamic> userInfoMap) async {
     try {
-      await _firestore.collection("users").doc(userId).update(userInfoMap);
+      await _firestore.collection('users').doc(userId).update(userInfoMap);
     } catch (e) {
-      debugPrint("Error updating user profile in Firestore: $e");
+      debugPrint('Error updating user profile in Firestore: $e');
       rethrow;
     }
   }
@@ -32,24 +32,24 @@ class DatabaseMethods {
   Future<DocumentSnapshot?> getUserInfo(String userId) async {
     try {
       DocumentSnapshot documentSnapshot =
-          await _firestore.collection("users").doc(userId).get();
+          await _firestore.collection('users').doc(userId).get();
       if (documentSnapshot.exists) {
         return documentSnapshot;
       } else {
-        debugPrint("User document does not exist for ID: $userId");
+        debugPrint('User document does not exist for ID: $userId');
         return null;
       }
     } catch (e) {
-      debugPrint("Error getting user info from Firestore: $e");
+      debugPrint('Error getting user info from Firestore: $e');
       return null;
     }
   }
 
   Future<void> addHall(Map<String, dynamic> hallInfoMap, String hallId) async {
     try {
-      await _firestore.collection("HallList").doc(hallId).set(hallInfoMap);
+      await _firestore.collection('HallList').doc(hallId).set(hallInfoMap);
     } catch (e) {
-      debugPrint("Error adding hall: $e");
+      debugPrint('Error adding hall: $e');
       rethrow;
     }
   }
@@ -60,11 +60,11 @@ class DatabaseMethods {
     try {
       // Only return halls that are active (visible to public listings)
       return _firestore
-          .collection("HallList")
+          .collection('HallList')
           .where('isActive', isEqualTo: true)
           .snapshots();
     } catch (e) {
-      debugPrint("Error getting all halls stream: $e");
+      debugPrint('Error getting all halls stream: $e');
       return Stream.error(
           FirebaseException(plugin: 'Firestore', message: e.toString()));
     }
@@ -75,37 +75,53 @@ class DatabaseMethods {
     try {
       // Only include active halls in category listings
       return _firestore
-          .collection("HallList")
-          .where("Category", isEqualTo: category)
+          .collection('HallList')
+          .where('category', isEqualTo: category)
           .where('isActive', isEqualTo: true)
           .snapshots();
     } catch (e) {
-      debugPrint("Error getting hall categories: $e");
+      debugPrint('Error getting hall categories: $e');
       return Stream.error(
           FirebaseException(plugin: 'Firestore', message: e.toString()));
     }
   }
 
-  // Performs a prefix search on halls based on the first letter of the search query.
-  // This powers the real-time search functionality on the home screen.
-  Future<QuerySnapshot<Map<String, dynamic>>> searchHalls(
-      String updatedName) async {
+  /// Searches halls by matching keywords using Firestore's array-contains.
+  /// The query is split into individual words and matched against the
+  /// 'keywords' field stored on each hall document.
+  Future<QuerySnapshot<Map<String, dynamic>>> searchHalls(String query) async {
     try {
-      if (updatedName.isEmpty) {
+      if (query.trim().isEmpty) {
         return _firestore
-            .collection("HallList")
-            .where("SearchKey", isEqualTo: "")
+            .collection('HallList')
             .where('isActive', isEqualTo: true)
             .get();
       }
-      String searchKey = updatedName.substring(0, 1).toUpperCase();
+
+      // Split query into individual lowercase keywords
+      final words = query
+          .toLowerCase()
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .toList();
+
+      if (words.isEmpty) {
+        return _firestore
+            .collection('HallList')
+            .where('isActive', isEqualTo: true)
+            .get();
+      }
+
+      // Use the first keyword with array-contains (Firestore limitation:
+      // array-contains matches a single value). This is a significant
+      // improvement over the old single-letter prefix search.
       return _firestore
-          .collection("HallList")
-          .where("SearchKey", isEqualTo: searchKey)
+          .collection('HallList')
+          .where('keywords', arrayContains: words.first)
           .where('isActive', isEqualTo: true)
           .get();
     } catch (e) {
-      debugPrint("Error searching halls: $e");
+      debugPrint('Error searching halls: $e');
       rethrow;
     }
   }
@@ -117,12 +133,12 @@ class DatabaseMethods {
       updatedBookingInfoMap['BookingTimestamp'] = FieldValue.serverTimestamp();
 
       await _firestore
-          .collection("users")
+          .collection('users')
           .doc(userId)
-          .collection("Booking")
+          .collection('Booking')
           .add(updatedBookingInfoMap);
     } catch (e) {
-      debugPrint("Error adding user booking: $e");
+      debugPrint('Error adding user booking: $e');
       rethrow;
     }
   }
@@ -138,7 +154,7 @@ class DatabaseMethods {
       String selectedDate) async {
     try {
       // Reference to the hall document
-      DocumentReference hallRef = _firestore.collection("HallList").doc(hallId);
+      DocumentReference hallRef = _firestore.collection('HallList').doc(hallId);
 
       // Use transaction to prevent race conditions
       return await _firestore
@@ -146,7 +162,7 @@ class DatabaseMethods {
         DocumentSnapshot hallSnapshot = await transaction.get(hallRef);
 
         if (!hallSnapshot.exists) {
-          throw Exception("Hall not found");
+          throw Exception('Hall not found');
         }
 
         // Get existing bookings for this hall
@@ -172,9 +188,9 @@ class DatabaseMethods {
 
         // Add booking to user's collection
         DocumentReference bookingRef = _firestore
-            .collection("users")
+            .collection('users')
             .doc(userId)
-            .collection("Booking")
+            .collection('Booking')
             .doc(); // Auto-generate ID
 
         transaction.set(bookingRef, updatedBookingInfoMap);
@@ -185,7 +201,7 @@ class DatabaseMethods {
         transaction.update(hallRef, {'bookedDates': updatedBookedDates});
 
         debugPrint(
-            "Transaction completed: Booked $hallId for $selectedDate by user $userId");
+            'Transaction completed: Booked $hallId for $selectedDate by user $userId');
 
         return {
           'success': true,
@@ -194,7 +210,7 @@ class DatabaseMethods {
         };
       });
     } catch (e) {
-      debugPrint("Error adding user booking with transaction: $e");
+      debugPrint('Error adding user booking with transaction: $e');
       if (e.toString().contains('already booked')) {
         return {
           'success': false,
@@ -210,10 +226,10 @@ class DatabaseMethods {
   Future<bool> checkHallAvailability(String hallId, String date) async {
     try {
       DocumentSnapshot hallDoc =
-          await _firestore.collection("HallList").doc(hallId).get();
+          await _firestore.collection('HallList').doc(hallId).get();
 
       if (!hallDoc.exists) {
-        debugPrint("Hall $hallId does not exist");
+        debugPrint('Hall $hallId does not exist');
         return false;
       }
 
@@ -225,7 +241,7 @@ class DatabaseMethods {
           "Hall $hallId availability for $date: ${isAvailable ? 'available' : 'booked'}");
       return isAvailable;
     } catch (e) {
-      debugPrint("Error checking hall availability: $e");
+      debugPrint('Error checking hall availability: $e');
       return false;
     }
   }
@@ -233,13 +249,13 @@ class DatabaseMethods {
   Stream<QuerySnapshot<Map<String, dynamic>>> getUserBookings(String userId) {
     try {
       return _firestore
-          .collection("users")
+          .collection('users')
           .doc(userId)
-          .collection("Booking")
-          .orderBy("BookingTimestamp", descending: true)
+          .collection('Booking')
+          .orderBy('BookingTimestamp', descending: true)
           .snapshots();
     } catch (e) {
-      debugPrint("Error getting user bookings stream: $e");
+      debugPrint('Error getting user bookings stream: $e');
       return Stream.error(FirebaseException(
           plugin: 'Firestore',
           code: 'get-user-bookings-failed',
@@ -250,13 +266,13 @@ class DatabaseMethods {
   Future<void> deleteUserBooking(String userId, String bookingId) async {
     try {
       await _firestore
-          .collection("users")
+          .collection('users')
           .doc(userId)
-          .collection("Booking")
+          .collection('Booking')
           .doc(bookingId)
           .delete();
     } catch (e) {
-      debugPrint("Error deleting user booking: $e");
+      debugPrint('Error deleting user booking: $e');
       rethrow;
     }
   }
@@ -264,18 +280,18 @@ class DatabaseMethods {
   Future<void> addBookingToAdminOverview(
       Map<String, dynamic> bookingInfoMap) async {
     try {
-      await _firestore.collection("AdminBookings").add(bookingInfoMap);
+      await _firestore.collection('AdminBookings').add(bookingInfoMap);
     } catch (e) {
-      debugPrint("Error adding booking to admin overview: $e");
+      debugPrint('Error adding booking to admin overview: $e');
       rethrow;
     }
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> getAllAdminBookings() {
     try {
-      return _firestore.collection("AdminBookings").snapshots();
+      return _firestore.collection('AdminBookings').snapshots();
     } catch (e) {
-      debugPrint("Error getting all admin bookings stream: $e");
+      debugPrint('Error getting all admin bookings stream: $e');
       return Stream.error(
           FirebaseException(plugin: 'Firestore', message: e.toString()));
     }

@@ -5,7 +5,7 @@ import 'package:eventbookingapp/pages/email_login.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({Key? key}) : super(key: key);
+  const RegisterPage({super.key});
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -16,7 +16,6 @@ class _RegisterPageState extends State<RegisterPage> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
       TextEditingController();
@@ -31,7 +30,6 @@ class _RegisterPageState extends State<RegisterPage> {
     _nameController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
-    _phoneController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -47,7 +45,6 @@ class _RegisterPageState extends State<RegisterPage> {
         _validator.sanitizeText(_nameController.text, maxLength: 100);
     String username = _usernameController.text.trim();
     String email = _emailController.text.trim();
-    String phone = _phoneController.text.trim();
     String password = _passwordController.text;
 
     // Validate email format
@@ -87,7 +84,6 @@ class _RegisterPageState extends State<RegisterPage> {
         password: password,
         name: sanitizedName,
         username: username,
-        phone: phone,
         context: context,
       );
     } catch (e) {
@@ -121,7 +117,7 @@ class _RegisterPageState extends State<RegisterPage> {
               children: [
                 const SizedBox(height: 20),
                 const Text(
-                  "Create Account",
+                  'Create Account',
                   style: TextStyle(
                     color: Colors.black,
                     fontSize: 32.0,
@@ -130,7 +126,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  "Sign up to get started!",
+                  'Sign up to get started!',
                   style: TextStyle(
                     color: Colors.black54,
                     fontSize: 18.0,
@@ -236,43 +232,6 @@ class _RegisterPageState extends State<RegisterPage> {
                     if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
                         .hasMatch(value)) {
                       return 'Please enter a valid email';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-
-                // Phone Number Field
-                TextFormField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: 'Phone Number',
-                    hintText: '+60 123 456 789',
-                    prefixIcon: const Icon(Icons.phone_outlined,
-                        color: AppColors.primary),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide:
-                          const BorderSide(color: AppColors.primary, width: 2),
-                    ),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your phone number';
-                    }
-                    // Remove spaces, dashes, and parentheses for validation
-                    String cleaned =
-                        value.replaceAll(RegExp(r'[\s\-\(\)]'), '');
-                    if (!RegExp(r'^\+?[0-9]{10,15}$').hasMatch(cleaned)) {
-                      return 'Enter a valid phone number (e.g. +60123456789)';
                     }
                     return null;
                   },
@@ -403,7 +362,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Text(
-                      "Already have an account? ",
+                      'Already have an account? ',
                       style: TextStyle(color: Colors.black54),
                     ),
                     GestureDetector(
@@ -415,7 +374,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         );
                       },
                       child: const Text(
-                        "Login",
+                        'Login',
                         style: TextStyle(
                           color: AppColors.primary,
                           fontWeight: FontWeight.bold,

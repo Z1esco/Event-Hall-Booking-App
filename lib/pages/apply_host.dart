@@ -1,48 +1,32 @@
 // ===========================================================================
-// Become a host — multi-step flow (business → hall details → photos → docs)
+// Become a host — simplified business registration flow
 // ===========================================================================
 
 import 'dart:io';
 import 'dart:async';
 
-import 'package:cloud_functions/cloud_functions.dart';
-import 'package:eventbookingapp/models/hall_listing_draft.dart';
 import 'package:eventbookingapp/models/host_application.dart';
-import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
-import 'package:eventbookingapp/services/firebase_host_verification_service.dart'
-    show FirebaseHostVerificationService, HostVerificationNotPassedException;
-import 'package:eventbookingapp/services/host_ml_verification_service.dart';
 import 'package:eventbookingapp/services/host_service.dart';
 import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/user_display.dart';
 import 'package:eventbookingapp/pages/verify_account.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:geocoding/geocoding.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as p;
 
 const int kMaxPdfBytes = 5 * 1024 * 1024;
 const int kMinPhotoBytes = 50 * 1024;
 const int kMaxPhotoBytes = 10 * 1024 * 1024;
-const int kMaxHallTitleLength = 50;
-const int kMaxHallPhotos = 8;
-const int kMaxIdImages = 2;
-const int kMaxHighlightWords = 4;
-const int kMaxHighlightLength = 40;
-const double kMinPriceRm = 50;
-const double kMaxPriceRm = 15000;
 const bool kRequirePhoneVerificationForHostApply = false;
 
 class ApplyHostScreen extends StatefulWidget {
-  const ApplyHostScreen({Key? key}) : super(key: key);
+  const ApplyHostScreen({super.key});
 
   @override
   State<ApplyHostScreen> createState() => _ApplyHostScreenState();
@@ -52,7 +36,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   final _hostService = HostService();
   final _roleService = RoleService();
   final _picker = ImagePicker();
-  final _mapController = MapController();
 
   static const _accent = AppColors.primary;
 
@@ -66,32 +49,9 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   final _city = TextEditingController();
   final _businessDescription = TextEditingController();
 
-  // —— Hall location (step 1) ——
-  String _hallType = 'Wedding hall';
-  final _placeAddress = TextEditingController();
-  LatLng _pin = LatLng(3.1390, 101.6869);
-
-  // —— Capacity & amenities (step 2) ——
-  final _toiletCount = TextEditingController(text: '1');
-  final _prayerRoomCount = TextEditingController(text: '0');
-  final _maxGuests = TextEditingController(text: '50');
-  final Set<String> _amenitiesSelected = {};
-
-  // —— Photos (step 3) ——
-  final List<File> _hallPhotos = [];
-
-  // —— Listing copy & price (step 4) ——
-  final _hallTitle = TextEditingController();
-  final Set<String> _highlightsSelected = {};
-  final _customHighlight = TextEditingController();
-  final _hallDescription = TextEditingController();
-  double _weekdayPrice = 500;
-  double _weekendPrice = 800;
-
-  // —— Documents (step 5) ——
+  // —— Documents (step 1) ——
   File? _businessLicensePdf;
-  File? _idCardPdf;
-  final List<File> _idCardImages = [];
+  File? _nationalIdPdf;
   File? _selfieImage;
 
   String? _userId;
@@ -99,40 +59,9 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   String? _userEmail;
 
   int _step = 0;
-  static const int _lastStep = 5;
+  static const int _lastStep = 1;
   bool _submitting = false;
   Timer? _addressSearchDebounce;
-
-  static const _hallTypes = [
-    'Wedding hall',
-    'Conference hall',
-    'Banquet / event hall',
-    'Music / concert venue',
-    'Multi-purpose hall',
-    'Outdoor venue',
-    'Other',
-  ];
-
-  static const _amenityOptions = [
-    'Stage',
-    'Sound system',
-    'Air conditioning',
-    'Free Wi‑Fi',
-    'Utilities included',
-    'Free parking',
-    'Paid parking',
-    'Kitchen / catering prep',
-    'Dressing rooms',
-  ];
-
-  static const _highlightOptions = [
-    'Family friendly',
-    'Pet friendly',
-    'Wheelchair accessible',
-    'Parking on site',
-    'Outdoor space',
-    'Great for weddings',
-  ];
 
   @override
   void initState() {
@@ -145,7 +74,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
     // Prefer the currently signed-in Firebase user; shared prefs can be stale.
     _userId = firebaseUser?.uid ?? await SharedpreferenceHelper().getUserId();
-    _userName = firebaseUser?.displayName ??
+    _userName = await UserDisplay.preferredUsernameForCurrentUser() ??
+        firebaseUser?.displayName ??
         await SharedpreferenceHelper().getUserName();
     _userEmail =
         firebaseUser?.email ?? await SharedpreferenceHelper().getUserEmail();
@@ -155,7 +85,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   @override
   void dispose() {
     _addressSearchDebounce?.cancel();
-    _mapController.dispose();
     _businessName.dispose();
     _businessType.dispose();
     _businessReg.dispose();
@@ -164,62 +93,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     _address.dispose();
     _city.dispose();
     _businessDescription.dispose();
-    _placeAddress.dispose();
-    _toiletCount.dispose();
-    _prayerRoomCount.dispose();
-    _maxGuests.dispose();
-    _hallTitle.dispose();
-    _customHighlight.dispose();
-    _hallDescription.dispose();
     super.dispose();
-  }
-
-  String _normalizeHighlight(String input) {
-    final trimmed = input.trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (trimmed.isEmpty) return '';
-    return trimmed[0].toUpperCase() + trimmed.substring(1);
-  }
-
-  int _wordCount(String text) {
-    if (text.trim().isEmpty) return 0;
-    return text.trim().split(RegExp(r'\s+')).length;
-  }
-
-  void _addCustomHighlight() {
-    final normalized = _normalizeHighlight(_customHighlight.text);
-    final words = _wordCount(normalized);
-
-    if (normalized.isEmpty) return;
-    if (words > kMaxHighlightWords) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          'Custom highlight can be at most $kMaxHighlightWords words.',
-        ),
-        backgroundColor: Colors.red,
-      ));
-      return;
-    }
-    if (normalized.length > kMaxHighlightLength) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          'Custom highlight can be at most $kMaxHighlightLength characters.',
-        ),
-        backgroundColor: Colors.red,
-      ));
-      return;
-    }
-    if (_highlightsSelected.length >= 2) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('You can only choose up to 2 highlights.'),
-        backgroundColor: Colors.orange,
-      ));
-      return;
-    }
-
-    setState(() {
-      _highlightsSelected.add(normalized);
-      _customHighlight.clear();
-    });
   }
 
   bool _validateStep(int s) {
@@ -241,67 +115,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         }
         return true;
       case 1:
-        if (_placeAddress.text.trim().isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Add the hall address or area for your pin.'),
-            backgroundColor: Colors.red,
-          ));
-          return false;
-        }
-        return true;
-      case 2:
-        if (int.tryParse(_toiletCount.text.trim()) == null ||
-            int.tryParse(_prayerRoomCount.text.trim()) == null ||
-            int.tryParse(_maxGuests.text.trim()) == null) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Enter valid numbers for capacity fields.'),
-            backgroundColor: Colors.red,
-          ));
-          return false;
-        }
-        if (_amenitiesSelected.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Select at least one amenity your place offers.'),
-            backgroundColor: Colors.orange,
-          ));
-          return false;
-        }
-        return true;
-      case 3:
-        if (_hallPhotos.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Add at least one photo of your hall (images only).'),
-            backgroundColor: Colors.red,
-          ));
-          return false;
-        }
-        return true;
-      case 4:
-        if (_hallTitle.text.trim().isEmpty ||
-            _hallTitle.text.trim().length > kMaxHallTitleLength) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-                'Hall title is required and max $kMaxHallTitleLength characters.'),
-            backgroundColor: Colors.red,
-          ));
-          return false;
-        }
-        if (_highlightsSelected.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Choose 1–2 highlights.'),
-            backgroundColor: Colors.red,
-          ));
-          return false;
-        }
-        if (_hallDescription.text.trim().length < 20) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Describe your hall (at least 20 characters).'),
-            backgroundColor: Colors.red,
-          ));
-          return false;
-        }
-        return true;
-      case 5:
         if (_businessLicensePdf == null) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Upload your business license PDF (max 5 MB).'),
@@ -309,20 +122,16 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
           ));
           return false;
         }
-        final hasIdImages = _idCardImages.isNotEmpty;
-        final hasIdPdf = _idCardPdf != null;
-
-        if (!hasIdImages && !hasIdPdf) {
+        if (_nationalIdPdf == null) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Upload ID proof: either ID images or one ID PDF.'),
+            content: Text('Upload your national ID PDF (max 5 MB).'),
             backgroundColor: Colors.red,
           ));
           return false;
         }
-
-        if (hasIdImages && _selfieImage == null) {
+        if (_selfieImage == null) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Add a clear selfie for automated image checks.'),
+            content: Text('Add a clear selfie photo for verification.'),
             backgroundColor: Colors.red,
           ));
           return false;
@@ -348,90 +157,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     } else {
       Navigator.pop(context);
     }
-  }
-
-  Future<void> _useMyLocation() async {
-    final perm = await Geolocator.requestPermission();
-    if (perm == LocationPermission.deniedForever ||
-        perm == LocationPermission.denied) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Location permission is required to move the pin.'),
-        ));
-      }
-      return;
-    }
-    final pos = await Geolocator.getCurrentPosition();
-    final ll = LatLng(pos.latitude, pos.longitude);
-    setState(() {
-      _pin = ll;
-      _mapController.move(ll, 15);
-    });
-  }
-
-  Future<void> _moveMapToTypedAddress() async {
-    final query = _placeAddress.text.trim();
-    if (query.isEmpty) return;
-
-    try {
-      final locations = await locationFromAddress(query);
-      if (locations.isEmpty) return;
-
-      final first = locations.first;
-      final target = LatLng(first.latitude, first.longitude);
-      if (!mounted) return;
-      setState(() {
-        _pin = target;
-      });
-      _mapController.move(target, 15);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Could not find that place. Try a fuller address.'),
-        backgroundColor: Colors.orange,
-      ));
-    }
-  }
-
-  Future<void> _pickHallImage(ImageSource source) async {
-    if (_hallPhotos.length >= kMaxHallPhotos) return;
-    final XFile? img = await _picker.pickImage(
-      source: source,
-      imageQuality: 85,
-      maxWidth: 2000,
-    );
-    if (img == null) return;
-    final lower = img.path.toLowerCase();
-    final ext = p.extension(lower);
-    if (ext != '.jpg' &&
-        ext != '.jpeg' &&
-        ext != '.png' &&
-        ext != '.webp' &&
-        ext != '.heic') {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Only image files are allowed (e.g. JPG, PNG).'),
-          backgroundColor: Colors.red,
-        ));
-      }
-      return;
-    }
-
-    final file = File(img.path);
-    final size = await file.length();
-    if (size < kMinPhotoBytes || size > kMaxPhotoBytes) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-            'Photo size must be between ${kMinPhotoBytes ~/ 1024} KB and ${kMaxPhotoBytes ~/ (1024 * 1024)} MB.',
-          ),
-          backgroundColor: Colors.red,
-        ));
-      }
-      return;
-    }
-
-    setState(() => _hallPhotos.add(file));
   }
 
   Future<void> _pickPdf(String which) async {
@@ -466,8 +191,8 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     setState(() {
       if (which == 'license') {
         _businessLicensePdf = file;
-      } else if (which == 'id_pdf') {
-        _idCardPdf = file;
+      } else if (which == 'national_id') {
+        _nationalIdPdf = file;
       }
     });
   }
@@ -476,16 +201,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     required String which,
     required ImageSource source,
   }) async {
-    if (which == 'id' && _idCardImages.length >= kMaxIdImages) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('You can upload up to 2 ID images.'),
-          backgroundColor: Colors.orange,
-        ));
-      }
-      return;
-    }
-
     final XFile? img = await _picker.pickImage(
       source: source,
       imageQuality: 85,
@@ -512,7 +227,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     final size = await file.length();
     if (size < kMinPhotoBytes || size > kMaxPhotoBytes) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
             'Photo size must be between ${kMinPhotoBytes ~/ 1024} KB and ${kMaxPhotoBytes ~/ (1024 * 1024)} MB.',
           ),
@@ -523,11 +238,7 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     }
 
     setState(() {
-      if (which == 'id') {
-        _idCardImages.add(file);
-      } else {
-        _selfieImage = file;
-      }
+      _selfieImage = file;
     });
   }
 
@@ -602,13 +313,22 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     // Ensure we use the authenticated user's uid for Storage paths.
     _userId = firebaseUser.uid;
 
-    if (!_validateStep(5) || _userId == null) return;
+    if (!_validateStep(1) || _userId == null) return;
 
     try {
       await firebaseUser.reload();
     } catch (_) {}
     final currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser == null || !currentUser.emailVerified) {
+
+    // Google and Apple verify emails server-side, so treat them as verified.
+    final isOAuthProvider = currentUser?.providerData.any(
+          (info) =>
+              info.providerId == 'google.com' || info.providerId == 'apple.com',
+        ) ??
+        false;
+
+    if (currentUser == null ||
+        (!currentUser.emailVerified && !isOAuthProvider)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text(
@@ -631,17 +351,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
             );
           },
         ),
-      ));
-      return;
-    }
-
-    if (_idCardImages.isNotEmpty && !HostMlVerificationService.isSupported) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text(
-          'Automated document checks require the Android or iOS app.',
-        ),
-        backgroundColor: Colors.red,
       ));
       return;
     }
@@ -677,79 +386,12 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
 
     setState(() => _submitting = true);
     try {
-      final hasIdImages = _idCardImages.isNotEmpty;
-
-      if (hasIdImages) {
-        final ml = await HostMlVerificationService.verify(
-          idCardImage: _idCardImages.first,
-          selfieImage: _selfieImage!,
-          businessName: _businessName.text.trim(),
-          businessRegistration: _businessReg.text.trim().isEmpty
-              ? null
-              : _businessReg.text.trim(),
-        );
-        if (!ml.passed) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(ml.failureReasons.isNotEmpty
-                  ? ml.failureReasons.first
-                  : 'Verification checks did not pass.'),
-              backgroundColor: Colors.red,
-            ));
-          }
-          return;
-        }
-
-        try {
-          await FirebaseHostVerificationService().finalizeVerification(
-            selfieFaceCount: ml.selfieFaceCount,
-            idFaceCount: ml.idFaceCount,
-            ocrBusinessNameMatched: ml.businessNameMatched,
-            ocrRegistrationMatched: ml.registrationMatched,
-            requireRegistrationMatch: _businessReg.text.trim().isNotEmpty,
-          );
-        } on HostVerificationNotPassedException catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(e.message),
-              backgroundColor: Colors.red,
-            ));
-          }
-          return;
-        } on FirebaseFunctionsException catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(AppErrorMessages.forUser(e)),
-              backgroundColor: Colors.red,
-            ));
-          }
-          return;
-        }
-      }
-
-      final photoUrls = <String>[];
-      for (var i = 0; i < _hallPhotos.length; i++) {
-        final url = await _uploadBytes(_hallPhotos[i], 'hall_img_$i', '.jpg');
-        photoUrls.add(url);
-      }
-
       final licenseUrl =
           await _uploadBytes(_businessLicensePdf!, 'biz_license', '.pdf');
-      String? idPhotoUrl;
-      if (_idCardImages.isNotEmpty) {
-        idPhotoUrl = await _uploadBytes(
-            _idCardImages.first, 'identification_photo', '.jpg');
-      }
-      String? idPdfUrl;
-      if (_idCardPdf != null) {
-        idPdfUrl =
-            await _uploadBytes(_idCardPdf!, 'identification_pdf', '.pdf');
-      }
-      String? selfieUrl;
-      if (_selfieImage != null) {
-        selfieUrl =
-            await _uploadBytes(_selfieImage!, 'selfie_verification', '.jpg');
-      }
+      final nationalIdUrl =
+          await _uploadBytes(_nationalIdPdf!, 'identification_pdf', '.pdf');
+      final selfieUrl =
+          await _uploadBytes(_selfieImage!, 'selfie_verification', '.jpg');
 
       final documents = [
         ApplicationDocument(
@@ -757,42 +399,17 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
           url: licenseUrl,
           uploadedAt: DateTime.now(),
         ),
-        if (idPhotoUrl != null)
-          ApplicationDocument(
-            type: 'identificationPhoto',
-            url: idPhotoUrl,
-            uploadedAt: DateTime.now(),
-          ),
-        if (idPdfUrl != null)
-          ApplicationDocument(
-            type: 'identificationPdf',
-            url: idPdfUrl,
-            uploadedAt: DateTime.now(),
-          ),
-        if (selfieUrl != null)
-          ApplicationDocument(
-            type: 'selfie',
-            url: selfieUrl,
-            uploadedAt: DateTime.now(),
-          ),
+        ApplicationDocument(
+          type: 'identificationPdf',
+          url: nationalIdUrl,
+          uploadedAt: DateTime.now(),
+        ),
+        ApplicationDocument(
+          type: 'selfie',
+          url: selfieUrl,
+          uploadedAt: DateTime.now(),
+        ),
       ];
-
-      final hallListing = HallListingDraft(
-        hallType: _hallType,
-        latitude: _pin.latitude,
-        longitude: _pin.longitude,
-        placeAddress: _placeAddress.text.trim(),
-        toiletCount: int.parse(_toiletCount.text.trim()),
-        prayerRoomCount: int.parse(_prayerRoomCount.text.trim()),
-        maxGuests: int.parse(_maxGuests.text.trim()),
-        amenities: _amenitiesSelected.toList(),
-        photoUrls: photoUrls,
-        hallTitle: _hallTitle.text.trim(),
-        highlights: _highlightsSelected.take(2).toList(),
-        hallDescription: _hallDescription.text.trim(),
-        weekdayPriceRm: _weekdayPrice,
-        weekendPriceRm: _weekendPrice,
-      );
 
       final application = HostApplication(
         userId: _userId!,
@@ -809,7 +426,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
         address: _address.text.trim(),
         city: _city.text.trim(),
         description: _businessDescription.text.trim(),
-        hallListing: hallListing,
         documents: documents,
         status: 'pending',
         appliedAt: DateTime.now(),
@@ -942,10 +558,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
   String get _stepTitle {
     const titles = [
       'Business profile',
-      'Hall type & location',
-      'Space & amenities',
-      'Photos',
-      'Title & pricing',
       'Documents',
     ];
     return titles[_step];
@@ -956,14 +568,6 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
       case 0:
         return _stepBusiness();
       case 1:
-        return _stepHallLocation();
-      case 2:
-        return _stepCapacityAmenities();
-      case 3:
-        return _stepPhotos();
-      case 4:
-        return _stepTitlePrice();
-      case 5:
         return _stepDocuments();
       default:
         return const SizedBox.shrink();
@@ -1019,415 +623,29 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
     );
   }
 
-  Widget _stepHallLocation() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _section('What kind of hall are you listing?'),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          initialValue: _hallType,
-          decoration: _inputDec('Hall type'),
-          items: _hallTypes
-              .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-              .toList(),
-          onChanged: (v) => setState(() => _hallType = v ?? _hallTypes.first),
-        ),
-        const SizedBox(height: 20),
-        _section('Pin your hall on the map'),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 240,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter: _pin,
-                initialZoom: 13,
-                interactionOptions:
-                    const InteractionOptions(flags: InteractiveFlag.all),
-                onTap: (tap, point) => setState(() => _pin = point),
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.example.eventbookingapp',
-                ),
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: _pin,
-                      width: 48,
-                      height: 48,
-                      child: const Icon(Icons.location_pin,
-                          color: Colors.red, size: 48),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: _useMyLocation,
-            icon: const Icon(Icons.my_location, color: _accent),
-            label: const Text('Use my current location'),
-          ),
-        ),
-        TextFormField(
-          controller: _placeAddress,
-          textInputAction: TextInputAction.search,
-          onChanged: (value) {
-            _addressSearchDebounce?.cancel();
-            if (value.trim().length < 4) return;
-            _addressSearchDebounce =
-                Timer(const Duration(milliseconds: 700), () {
-              _moveMapToTypedAddress();
-            });
-          },
-          onFieldSubmitted: (_) => _moveMapToTypedAddress(),
-          decoration: _inputDec('Street / area (visible to guests)').copyWith(
-            hintText: 'Type place and press search to move map pin',
-            prefixIcon: const Icon(Icons.place, color: _accent),
-            suffixIcon: IconButton(
-              onPressed: _submitting ? null : _moveMapToTypedAddress,
-              icon: const Icon(Icons.search, color: _accent),
-              tooltip: 'Find on map',
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _stepCapacityAmenities() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _section('Capacity'),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(
-              child: _tf(_toiletCount, 'Toilets', Icons.wc,
-                  keyboard: TextInputType.number)),
-          const SizedBox(width: 12),
-          Expanded(
-              child: _tf(_prayerRoomCount, 'Prayer rooms', Icons.mosque,
-                  keyboard: TextInputType.number)),
-        ]),
-        _tf(_maxGuests, 'Max guests', Icons.people,
-            keyboard: TextInputType.number),
-        const SizedBox(height: 16),
-        _section('What your place offers'),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _amenityOptions.map((a) {
-            final sel = _amenitiesSelected.contains(a);
-            return FilterChip(
-              label: Text(a),
-              selected: sel,
-              onSelected: (v) {
-                setState(() {
-                  if (v) {
-                    _amenitiesSelected.add(a);
-                  } else {
-                    _amenitiesSelected.remove(a);
-                  }
-                });
-              },
-              selectedColor: _accent.withValues(alpha: 0.2),
-              checkmarkColor: _accent,
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _stepPhotos() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Add photos (JPG/PNG only). Up to $kMaxHallPhotos images. You can take a photo or pick from gallery.',
-          style: TextStyle(color: Colors.grey.shade700, height: 1.4),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _submitting
-                    ? null
-                    : () => _pickHallImage(ImageSource.camera),
-                icon: const Icon(Icons.camera_alt),
-                label: const Text('Camera'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _submitting
-                    ? null
-                    : () => _pickHallImage(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library),
-                label: const Text('Gallery'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (_hallPhotos.isNotEmpty)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount: _hallPhotos.length,
-            itemBuilder: (ctx, i) {
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(_hallPhotos[i], fit: BoxFit.cover),
-                  ),
-                  Positioned(
-                    top: 2,
-                    right: 2,
-                    child: InkWell(
-                      onTap: () => setState(() => _hallPhotos.removeAt(i)),
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close,
-                            color: Colors.white, size: 18),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _stepTitlePrice() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: _hallTitle,
-          maxLength: kMaxHallTitleLength,
-          decoration: _inputDec('Hall listing title').copyWith(
-            counterText: '${_hallTitle.text.length}/$kMaxHallTitleLength',
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 8),
-        _section('Highlights (choose up to 2)'),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _highlightOptions.map((h) {
-            final sel = _highlightsSelected.contains(h);
-            return FilterChip(
-              label: Text(h),
-              selected: sel,
-              onSelected: (v) {
-                setState(() {
-                  if (v) {
-                    if (_highlightsSelected.length < 2) {
-                      _highlightsSelected.add(h);
-                    }
-                  } else {
-                    _highlightsSelected.remove(h);
-                  }
-                });
-              },
-              selectedColor: _accent.withValues(alpha: 0.2),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 10),
-        TextFormField(
-          controller: _customHighlight,
-          textInputAction: TextInputAction.done,
-          maxLength: kMaxHighlightLength,
-          onChanged: (value) {
-            final normalized = _normalizeHighlight(value);
-            if (normalized != value) {
-              _customHighlight.value = TextEditingValue(
-                text: normalized,
-                selection: TextSelection.collapsed(offset: normalized.length),
-              );
-            }
-          },
-          onFieldSubmitted: (_) => _addCustomHighlight(),
-          decoration: _inputDec('Add your own highlight').copyWith(
-            hintText:
-                'Example: Waterfront view (max $kMaxHighlightWords words)',
-            prefixIcon: const Icon(Icons.edit_note, color: _accent),
-            suffixIcon: IconButton(
-              onPressed: _addCustomHighlight,
-              icon: const Icon(Icons.add_circle_outline, color: _accent),
-              tooltip: 'Add highlight',
-            ),
-          ),
-        ),
-        Text(
-          'First letter is capitalized automatically. Limit: $kMaxHighlightWords words.',
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _hallDescription,
-          maxLines: 5,
-          decoration: _inputDec('Describe your hall'),
-        ),
-        const SizedBox(height: 20),
-        Text('Weekday price (RM ${_weekdayPrice.round()})',
-            style: const TextStyle(fontWeight: FontWeight.w600)),
-        Slider(
-          value: _weekdayPrice.clamp(kMinPriceRm, kMaxPriceRm),
-          min: kMinPriceRm,
-          max: kMaxPriceRm,
-          divisions: 149,
-          label: 'RM ${_weekdayPrice.round()}',
-          activeColor: _accent,
-          onChanged: (v) => setState(() => _weekdayPrice = v),
-        ),
-        Text('Weekend price (RM ${_weekendPrice.round()})',
-            style: const TextStyle(fontWeight: FontWeight.w600)),
-        Slider(
-          value: _weekendPrice.clamp(kMinPriceRm, kMaxPriceRm),
-          min: kMinPriceRm,
-          max: kMaxPriceRm,
-          divisions: 149,
-          label: 'RM ${_weekendPrice.round()}',
-          activeColor: _accent,
-          onChanged: (v) => setState(() => _weekendPrice = v),
-        ),
-      ],
-    );
-  }
-
   Widget _stepDocuments() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Business license: PDF (max 5 MB). ID and selfie: clear photos (JPG/PNG) for on-device checks and Firebase verification.',
+          'Upload your business license (PDF), national ID (PDF), and a selfie photo (JPG/PNG).',
           style: TextStyle(
               color: Colors.grey.shade800, fontSize: 15, height: 1.35),
         ),
         const SizedBox(height: 16),
         _pdfTile(
           title: 'Business license or permit',
+          subtitle: 'PDF, max 5 MB',
           file: _businessLicensePdf,
           onTap: () => _pickPdf('license'),
         ),
-        const SizedBox(height: 20),
-        _section('Photo of your ID'),
-        const SizedBox(height: 8),
-        Text(
-          'Upload up to 2 ID images (front/back). 50 KB to 10 MB each. Optional: ID PDF (max 5 MB).',
-          style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         _pdfTile(
-          title: 'ID document PDF (optional)',
-          file: _idCardPdf,
-          onTap: () => _pickPdf('id_pdf'),
+          title: 'National ID',
+          subtitle: 'PDF, max 5 MB',
+          file: _nationalIdPdf,
+          onTap: () => _pickPdf('national_id'),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _submitting
-                    ? null
-                    : () => _pickVerificationImage(
-                          which: 'id',
-                          source: ImageSource.camera,
-                        ),
-                icon: const Icon(Icons.camera_alt),
-                label: const Text('Camera'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _submitting
-                    ? null
-                    : () => _pickVerificationImage(
-                          which: 'id',
-                          source: ImageSource.gallery,
-                        ),
-                icon: const Icon(Icons.photo_library),
-                label: const Text('Gallery'),
-              ),
-            ),
-          ],
-        ),
-        if (_idCardImages.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: 1.6,
-            ),
-            itemCount: _idCardImages.length,
-            itemBuilder: (ctx, i) {
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(_idCardImages[i], fit: BoxFit.cover),
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: InkWell(
-                      onTap: () => setState(() => _idCardImages.removeAt(i)),
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.close,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
         const SizedBox(height: 20),
         _section('Selfie'),
         const SizedBox(height: 8),
@@ -1436,34 +654,18 @@ class _ApplyHostScreenState extends State<ApplyHostScreen> {
           style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
         ),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _submitting
-                    ? null
-                    : () => _pickVerificationImage(
-                          which: 'selfie',
-                          source: ImageSource.camera,
-                        ),
-                icon: const Icon(Icons.face),
-                label: const Text('Take selfie'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _submitting
-                    ? null
-                    : () => _pickVerificationImage(
-                          which: 'selfie',
-                          source: ImageSource.gallery,
-                        ),
-                icon: const Icon(Icons.photo_library),
-                label: const Text('Gallery'),
-              ),
-            ),
-          ],
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _submitting
+                ? null
+                : () => _pickVerificationImage(
+                      which: 'selfie',
+                      source: ImageSource.camera,
+                    ),
+            icon: const Icon(Icons.face),
+            label: const Text('Take selfie'),
+          ),
         ),
         if (_selfieImage != null) ...[
           const SizedBox(height: 8),

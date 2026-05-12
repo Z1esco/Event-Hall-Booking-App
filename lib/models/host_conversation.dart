@@ -79,10 +79,17 @@ class HostChatMessage {
     required this.createdAt,
     this.type = 'text',
     this.bookingStatus,
+    this.hallId,
     this.hallName,
     this.hallImage,
+    this.requestedDate,
+    this.requestedEndDate,
+    this.totalAmount,
     this.reason,
     this.bookingRequestId,
+    this.verificationId,
+    this.paymentMethod,
+    this.bankName,
   });
 
   final String id;
@@ -91,10 +98,17 @@ class HostChatMessage {
   final DateTime? createdAt;
   final String type;
   final String? bookingStatus;
+  final String? hallId;
   final String? hallName;
   final String? hallImage;
+  final String? requestedDate;
+  final String? requestedEndDate;
+  final double? totalAmount;
   final String? reason;
   final String? bookingRequestId;
+  final String? verificationId;
+  final String? paymentMethod;
+  final String? bankName;
 
   factory HostChatMessage.fromDoc(
     DocumentSnapshot<Map<String, dynamic>> doc,
@@ -110,10 +124,17 @@ class HostChatMessage {
       createdAt: at,
       type: m['type']?.toString() ?? 'text',
       bookingStatus: m['bookingStatus']?.toString(),
+      hallId: m['hallId']?.toString(),
       hallName: m['hallName']?.toString(),
       hallImage: m['hallImage']?.toString(),
+      requestedDate: m['requestedDate']?.toString(),
+      requestedEndDate: m['requestedEndDate']?.toString(),
+      totalAmount: (m['totalAmount'] as num?)?.toDouble(),
       reason: m['reason']?.toString(),
       bookingRequestId: m['bookingRequestId']?.toString(),
+      verificationId: m['verificationId']?.toString(),
+      paymentMethod: m['paymentMethod']?.toString(),
+      bankName: m['bankName']?.toString(),
     );
   }
 }

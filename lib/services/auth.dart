@@ -6,6 +6,9 @@
 // - Persists user profile and encrypted email
 // ===========================================================================
 
+// All context.mounted checks are performed inside helper methods (_showSnackBar, etc.)
+// ignore_for_file: use_build_context_synchronously
+
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/pages/verify_account.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -30,6 +33,45 @@ class AuthMethods {
   final InputValidationService _validator = InputValidationService();
 
   // ════════════════════════════════════════════════════════════════════════════
+  // Shared helper methods
+  // ════════════════════════════════════════════════════════════════════════════
+
+  /// Show a snackbar with a message.
+  void _showSnackBar(BuildContext context, String message,
+      {Color? backgroundColor, double fontSize = 20.0}) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: backgroundColor ?? Colors.green,
+      content: Text(message, style: TextStyle(fontSize: fontSize)),
+    ));
+  }
+
+  /// Show a red error snackbar.
+  void _showErrorSnackBar(BuildContext context, String message) {
+    _showSnackBar(context, message, backgroundColor: Colors.red);
+  }
+
+  /// Save user session details to SharedPreferences.
+  Future<void> _saveUserSession({
+    required String uid,
+    required String email,
+    required String name,
+    required String image,
+  }) async {
+    await SharedpreferenceHelper().saveUserId(uid);
+    await SharedpreferenceHelper().saveUserEmail(email);
+    await SharedpreferenceHelper().saveUserName(name);
+    await SharedpreferenceHelper().saveUserImage(image);
+  }
+
+  /// Navigate to the main home screen.
+  void _navigateToHome(BuildContext context) {
+    if (!context.mounted) return;
+    Navigator.pushReplacement(
+        context, MaterialPageRoute(builder: (context) => const BottomNav()));
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
   // Provider helpers
   // ════════════════════════════════════════════════════════════════════════════
 
@@ -42,6 +84,15 @@ class AuthMethods {
     final providerIds = user.providerData.map((p) => p.providerId).toSet();
     return providerIds.contains('google.com') &&
         !providerIds.contains('password');
+  }
+
+  /// Google and Apple verify emails server-side, so treat the email as
+  /// verified even if Firebase Auth's emailVerified flag is unexpectedly false.
+  static bool _isEffectiveEmailVerified(User user) {
+    if (user.emailVerified) return true;
+    final providerIds = user.providerData.map((p) => p.providerId).toSet();
+    return providerIds.contains('google.com') ||
+        providerIds.contains('apple.com');
   }
 
   /// Returns true if the current user has the email/password provider linked.
@@ -106,7 +157,7 @@ class AuthMethods {
       if (user == null) return 0;
     }
 
-    final bool emailVerified = user.emailVerified;
+    final bool emailVerified = _isEffectiveEmailVerified(user);
     final bool phoneVerified = user.phoneNumber != null;
     final int verificationLevel = VerificationService.levelFromFlags(
       emailVerified: emailVerified,
@@ -126,17 +177,76 @@ class AuthMethods {
     return auth.currentUser;
   }
 
-  // Handles Google OAuth Sign-in.
-  // It retrieves an ID token from Google and exchanges it for a Firebase Auth Credential.
-  // Then, it syncs the basic user details into Firestore.
+  /// Shows a password dialog and returns the entered password, or null if cancelled.
+  Future<String?> _showPasswordDialog(BuildContext context) async {
+    final controller = TextEditingController();
+    final obscure = ValueNotifier<bool>(true);
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Link Google Account'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'An account with this email already exists. '
+                'Enter your password to link your Google account — '
+                'you\'ll then be able to sign in with either method.',
+              ),
+              const SizedBox(height: 16),
+              ValueListenableBuilder<bool>(
+                valueListenable: obscure,
+                builder: (ctx, isObscure, _) => TextField(
+                  controller: controller,
+                  obscureText: isObscure,
+                  decoration: InputDecoration(
+                    labelText: 'Password',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        isObscure ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () => obscure.value = !isObscure,
+                    ),
+                  ),
+                  autofocus: true,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, null),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: const Text('Link Account'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  /// Handles Google OAuth Sign-in.
+  /// It retrieves an ID token from Google and exchanges it for a Firebase Auth
+  /// Credential, then syncs basic user details into Firestore.
+  ///
+  /// If a password-based account already exists for the same email, Firebase
+  /// throws `credential-already-in-use`. In that case the user is prompted for
+  /// their password, signed in with the existing email/password account, and
+  /// the Google credential is linked — preventing duplicate UIDs in Firestore.
   Future<void> signInWithGoogle(BuildContext context) async {
     try {
       final GoogleSignInAccount? googleSignInAccount =
           await _googleSignIn.signIn();
 
       if (googleSignInAccount == null) {
-        // User cancelled the sign-in
-        return;
+        return; // User cancelled
       }
 
       final GoogleSignInAuthentication googleSignInAuthentication =
@@ -152,29 +262,30 @@ class AuthMethods {
       final User? userDetails = userCredential.user;
 
       if (userDetails != null) {
-        String emailToSave = userDetails.email ?? "";
-        String nameToSave = userDetails.displayName ?? "";
-        String imageToSave = userDetails.photoURL ?? "";
+        String emailToSave = userDetails.email ?? '';
+        String nameToSave = userDetails.displayName ?? '';
+        String imageToSave = userDetails.photoURL ?? '';
         String uidToSave = userDetails.uid;
 
-        await SharedpreferenceHelper().saveUserId(uidToSave);
-        await SharedpreferenceHelper()
-            .saveUserEmail(emailToSave); // Will be encrypted in shared_pref
-        await SharedpreferenceHelper().saveUserName(nameToSave);
-        await SharedpreferenceHelper().saveUserImage(imageToSave);
+        await _saveUserSession(
+            uid: uidToSave,
+            email: emailToSave,
+            name: nameToSave,
+            image: imageToSave);
 
         // Encrypt email before saving to Firestore
         String encryptedEmail = EncryptionService().encrypt(emailToSave);
 
         Map<String, dynamic> userInfoMap = {
-          "Name": nameToSave,
-          "Image": imageToSave,
-          "Email": encryptedEmail, // Store encrypted email in Firestore
-          "Id": uidToSave,
-          'emailVerified': userDetails.emailVerified,
+          'Username': nameToSave,
+          'UsernameLowercase': nameToSave.toLowerCase(),
+          'Image': imageToSave,
+          'Email': encryptedEmail, // Store encrypted email in Firestore
+          'Id': uidToSave,
+          'emailVerified': _isEffectiveEmailVerified(userDetails),
           'phoneVerified': userDetails.phoneNumber != null,
           'verificationLevel': VerificationService.levelFromFlags(
-            emailVerified: userDetails.emailVerified,
+            emailVerified: _isEffectiveEmailVerified(userDetails),
             phoneVerified: userDetails.phoneNumber != null,
           ),
         };
@@ -182,22 +293,138 @@ class AuthMethods {
         await DatabaseMethods().addUserDetail(userInfoMap, uidToSave);
         await syncVerificationStatusToFirestore();
 
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              backgroundColor: Colors.green,
-              content: Text("Registered Successfully",
-                  style: TextStyle(fontSize: 20.0))));
-          Navigator.pushReplacement(context,
-              MaterialPageRoute(builder: (context) => const BottomNav()));
+        // Sync encryption key from server so it's reproducible on any device.
+        await EncryptionService().syncKeyFromServer();
+
+        _showSnackBar(context, 'Registered Successfully');
+        _navigateToHome(context);
+      }
+    } on FirebaseAuthException catch (e) {
+      // ─── Existing password account — link Google credential ───────────────
+      if (e.code == 'credential-already-in-use' && context.mounted) {
+        // Retrieve the email from the current Google Sign-In user
+        final GoogleSignInAccount? currentAccount = _googleSignIn.currentUser;
+        final String existingEmail = currentAccount?.email ?? e.email ?? '';
+
+        if (existingEmail.isEmpty) {
+          _showErrorSnackBar(context,
+              'Unable to link accounts. Please try signing in with email instead.');
+          return;
         }
+
+        final String? password = await _showPasswordDialog(context);
+        if (password == null || password.isEmpty || !context.mounted) return;
+
+        try {
+          // Sign in with the existing email/password account first
+          final UserCredential existingCredential =
+              await auth.signInWithEmailAndPassword(
+            email: existingEmail,
+            password: password,
+          );
+
+          final User? existingUser = existingCredential.user;
+          if (existingUser == null) return;
+
+          // Re-create the Google credential for linking
+          final GoogleSignInAuthentication googleAuth =
+              await currentAccount!.authentication;
+          final AuthCredential googleCredential = GoogleAuthProvider.credential(
+            accessToken: googleAuth.accessToken,
+            idToken: googleAuth.idToken,
+          );
+
+          // Link Google credential to the existing email/password account.
+          // Capture the returned UserCredential to get the updated user
+          // (emailVerified may change from false → true after linking).
+          final UserCredential linkedCredential =
+              await existingUser.linkWithCredential(googleCredential);
+          final User? linkedUser = linkedCredential.user;
+
+          // Use the existing user's UID for all storage
+          final String uidToSave = existingUser.uid;
+          final String nameToSave =
+              existingUser.displayName ?? currentAccount.displayName ?? '';
+          final String imageToSave =
+              existingUser.photoURL ?? currentAccount.photoUrl ?? '';
+          final String emailToSave = existingUser.email ?? existingEmail;
+
+          await _saveUserSession(
+              uid: uidToSave,
+              email: emailToSave,
+              name: nameToSave,
+              image: imageToSave);
+
+          // Encrypt email before saving to Firestore
+          final String encryptedEmail =
+              EncryptionService().encrypt(emailToSave);
+
+          // Build update map — only safe-to-overwrite fields.
+          // Preserve existing "Name" (legal name) and other fields via merge.
+          // Use linkedUser?.emailVerified (post-link) to avoid writing a stale
+          // false value when an unverified email/password user links Google.
+          final User userForVerification = linkedUser ?? existingUser;
+          final bool postLinkEmailVerified =
+              _isEffectiveEmailVerified(userForVerification);
+          final bool postLinkPhoneVerified = linkedUser?.phoneNumber != null;
+          final Map<String, dynamic> userInfoMap = {
+            'Image': imageToSave,
+            'Id': uidToSave,
+            'emailVerified': postLinkEmailVerified,
+            'phoneVerified': postLinkPhoneVerified,
+            'verificationLevel': VerificationService.levelFromFlags(
+              emailVerified: postLinkEmailVerified,
+              phoneVerified: postLinkPhoneVerified,
+            ),
+          };
+
+          // Only set Username from Google if missing in Firestore
+          final existingDoc = await DatabaseMethods().getUserInfo(uidToSave);
+          if (existingDoc != null && existingDoc.exists) {
+            final data = existingDoc.data() as Map<String, dynamic>?;
+            if (data != null) {
+              if (data['Username'] == null ||
+                  (data['Username'] as String).isEmpty) {
+                userInfoMap['Username'] = nameToSave;
+                userInfoMap['UsernameLowercase'] = nameToSave.toLowerCase();
+              }
+              if (data['Email'] == null || (data['Email'] as String).isEmpty) {
+                userInfoMap['Email'] = encryptedEmail;
+              }
+            }
+          } else {
+            // No existing doc — set all fields
+            userInfoMap['Username'] = nameToSave;
+            userInfoMap['UsernameLowercase'] = nameToSave.toLowerCase();
+            userInfoMap['Email'] = encryptedEmail;
+          }
+
+          await DatabaseMethods().addUserDetail(userInfoMap, uidToSave);
+          await syncVerificationStatusToFirestore();
+
+          // Sync encryption key from server so it's reproducible on any device.
+          await EncryptionService().syncKeyFromServer();
+
+          _showSnackBar(context, 'Accounts Linked Successfully');
+          _navigateToHome(context);
+        } on FirebaseAuthException catch (linkError) {
+          if (linkError.code == 'wrong-password') {
+            _showErrorSnackBar(
+                context, 'Incorrect password. Please try again.');
+            return;
+          }
+          _showErrorSnackBar(
+              context,
+              linkError.message ??
+                  'Failed to link accounts. Please sign in with email instead.');
+        }
+        return;
       }
+
+      // All other FirebaseAuthExceptions
+      _showErrorSnackBar(context, AppErrorMessages.forUser(e));
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(AppErrorMessages.forUser(e)),
-          backgroundColor: Colors.red,
-        ));
-      }
+      _showErrorSnackBar(context, AppErrorMessages.forUser(e));
     }
   }
 
@@ -209,7 +436,6 @@ class AuthMethods {
     required String password,
     required String name,
     required String username,
-    required String phone,
     required BuildContext context,
   }) async {
     try {
@@ -266,30 +492,24 @@ class AuthMethods {
         String emailToSave = sanitizedEmail;
         String nameToSave = sanitizedName;
         String usernameToSave = sanitizedUsername;
-        String phoneToSave = _normalizePhoneForLookup(phone);
-        String imageToSave = ""; // No image for email registration
+        String imageToSave = ''; // No image for email registration
 
-        await SharedpreferenceHelper().saveUserId(uidToSave);
-        await SharedpreferenceHelper().saveUserEmail(emailToSave);
-        await SharedpreferenceHelper().saveUserName(nameToSave);
-        await SharedpreferenceHelper().saveUserImage(imageToSave);
-        await SharedpreferenceHelper().savePhoneNumber(phoneToSave);
+        await _saveUserSession(
+            uid: uidToSave,
+            email: emailToSave,
+            name: nameToSave,
+            image: imageToSave);
 
         // Encrypt email before saving to Firestore
         String encryptedEmail = EncryptionService().encrypt(emailToSave);
 
-        final String encryptedPhone = EncryptionService().encrypt(phoneToSave);
-        final String phoneHash = _phoneLookupHash(phoneToSave);
-
         Map<String, dynamic> userInfoMap = {
-          "Name": nameToSave,
-          "Username": usernameToSave,
-          "UsernameLowercase": usernameToSave.toLowerCase(),
-          "Image": imageToSave,
-          "Email": encryptedEmail,
-          "Phone": encryptedPhone,
-          "PhoneHash": phoneHash,
-          "Id": uidToSave,
+          'Name': nameToSave,
+          'Username': usernameToSave,
+          'UsernameLowercase': usernameToSave.toLowerCase(),
+          'Image': imageToSave,
+          'Email': encryptedEmail,
+          'Id': uidToSave,
           'emailVerified': user.emailVerified,
           'phoneVerified': user.phoneNumber != null,
           'verificationLevel': VerificationService.levelFromFlags(
@@ -301,24 +521,21 @@ class AuthMethods {
         await DatabaseMethods().addUserDetail(userInfoMap, uidToSave);
         await syncVerificationStatusToFirestore();
 
+        _showSnackBar(context, 'Registration Successful!');
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              backgroundColor: Colors.green,
-              content: Text("Registration Successful!",
-                  style: TextStyle(fontSize: 20.0))));
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
               builder: (context) => VerifyAccountPage(
                 email: emailToSave,
-                phone: phoneToSave,
+                phone: '',
               ),
             ),
           );
         }
       }
     } on FirebaseAuthException catch (e) {
-      String message = "Registration failed";
+      String message = 'Registration failed';
       if (e.code == 'weak-password') {
         message = 'The password provided is too weak.';
       } else if (e.code == 'email-already-in-use') {
@@ -331,17 +548,9 @@ class AuthMethods {
         message = e.message ?? 'This username is already taken.';
       }
 
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message), backgroundColor: Colors.red));
-      }
+      _showErrorSnackBar(context, message);
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(AppErrorMessages.forUser(e)),
-          backgroundColor: Colors.red,
-        ));
-      }
+      _showErrorSnackBar(context, AppErrorMessages.forUser(e));
     }
   }
 
@@ -363,13 +572,14 @@ class AuthMethods {
       if (user != null) {
         String uidToSave = user.uid;
         String emailToSave = email;
-        String nameToSave = user.displayName ?? "User";
-        String imageToSave = user.photoURL ?? "";
+        String nameToSave = user.displayName ?? 'User';
+        String imageToSave = user.photoURL ?? '';
 
-        await SharedpreferenceHelper().saveUserId(uidToSave);
-        await SharedpreferenceHelper().saveUserEmail(emailToSave);
-        await SharedpreferenceHelper().saveUserName(nameToSave);
-        await SharedpreferenceHelper().saveUserImage(imageToSave);
+        await _saveUserSession(
+            uid: uidToSave,
+            email: emailToSave,
+            name: nameToSave,
+            image: imageToSave);
         await syncVerificationStatusToFirestore();
 
         try {
@@ -385,14 +595,11 @@ class AuthMethods {
           }
         } catch (_) {}
 
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              backgroundColor: Colors.green,
-              content:
-                  Text("Login Successful!", style: TextStyle(fontSize: 20.0))));
-          Navigator.pushReplacement(context,
-              MaterialPageRoute(builder: (context) => const BottomNav()));
-        }
+        // Sync encryption key from server so it's reproducible on any device.
+        await EncryptionService().syncKeyFromServer();
+
+        _showSnackBar(context, 'Login Successful!');
+        _navigateToHome(context);
       }
     } on FirebaseAuthException catch (e) {
       String message;
@@ -404,17 +611,9 @@ class AuthMethods {
         message = 'Incorrect email or password. Please try again.';
       }
 
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message), backgroundColor: Colors.red));
-      }
+      _showErrorSnackBar(context, message);
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(AppErrorMessages.forUser(e)),
-          backgroundColor: Colors.red,
-        ));
-      }
+      _showErrorSnackBar(context, AppErrorMessages.forUser(e));
     }
   }
 
@@ -470,9 +669,8 @@ class AuthMethods {
 
         if (docs.isEmpty) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Incorrect credentials. Please try again.'),
-                backgroundColor: Colors.red));
+            _showErrorSnackBar(
+                context, 'Incorrect credentials. Please try again.');
           }
           return;
         }
@@ -481,15 +679,17 @@ class AuthMethods {
         final encryptedEmail = data['Email'] as String? ?? '';
         if (encryptedEmail.isEmpty) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text(
-                    'Unable to log in with this phone number. Please use your email instead.'),
-                backgroundColor: Colors.red));
+            _showErrorSnackBar(context,
+                'Unable to log in with this phone number. Please use your email instead.');
           }
           return;
         }
 
         emailToUse = EncryptionService().decrypt(encryptedEmail);
+        // Fallback: if decryption failed but data looks like plain text email, use it as-is
+        if (emailToUse.isEmpty && encryptedEmail.contains('@')) {
+          emailToUse = encryptedEmail;
+        }
       } else {
         // Treat as username — resolve to email
         final usernameLower = trimmed.toLowerCase();
@@ -501,9 +701,8 @@ class AuthMethods {
 
         if (query.docs.isEmpty) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Incorrect credentials. Please try again.'),
-                backgroundColor: Colors.red));
+            _showErrorSnackBar(
+                context, 'Incorrect credentials. Please try again.');
           }
           return;
         }
@@ -512,15 +711,17 @@ class AuthMethods {
         final encryptedEmail = data['Email'] as String? ?? '';
         if (encryptedEmail.isEmpty) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text(
-                    'Unable to log in with this username. Please use your email instead.'),
-                backgroundColor: Colors.red));
+            _showErrorSnackBar(context,
+                'Unable to log in with this username. Please use your email instead.');
           }
           return;
         }
 
         emailToUse = EncryptionService().decrypt(encryptedEmail);
+        // Fallback: if decryption failed but data looks like plain text email, use it as-is
+        if (emailToUse.isEmpty && encryptedEmail.contains('@')) {
+          emailToUse = encryptedEmail;
+        }
       }
 
       final UserCredential userCredential =
@@ -534,13 +735,14 @@ class AuthMethods {
       if (user != null) {
         String uidToSave = user.uid;
         String emailToSave = emailToUse;
-        String nameToSave = user.displayName ?? "User";
-        String imageToSave = user.photoURL ?? "";
+        String nameToSave = user.displayName ?? 'User';
+        String imageToSave = user.photoURL ?? '';
 
-        await SharedpreferenceHelper().saveUserId(uidToSave);
-        await SharedpreferenceHelper().saveUserEmail(emailToSave);
-        await SharedpreferenceHelper().saveUserName(nameToSave);
-        await SharedpreferenceHelper().saveUserImage(imageToSave);
+        await _saveUserSession(
+            uid: uidToSave,
+            email: emailToSave,
+            name: nameToSave,
+            image: imageToSave);
         await syncVerificationStatusToFirestore();
 
         try {
@@ -556,13 +758,12 @@ class AuthMethods {
           }
         } catch (_) {}
 
+        // Sync encryption key from server so it's reproducible on any device.
+        await EncryptionService().syncKeyFromServer();
+
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              backgroundColor: Colors.green,
-              content:
-                  Text("Login Successful!", style: TextStyle(fontSize: 20.0))));
-          Navigator.pushReplacement(context,
-              MaterialPageRoute(builder: (context) => const BottomNav()));
+          _showSnackBar(context, 'Login Successful!');
+          _navigateToHome(context);
         }
       }
     } on FirebaseAuthException catch (e) {
@@ -579,13 +780,11 @@ class AuthMethods {
       }
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message), backgroundColor: Colors.red));
+        _showErrorSnackBar(context, message);
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(AppErrorMessages.forUser(e))));
+        _showErrorSnackBar(context, AppErrorMessages.forUser(e));
       }
     }
   }
@@ -597,8 +796,7 @@ class AuthMethods {
       await SharedpreferenceHelper().clearUserData();
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(AppErrorMessages.forUser(e))));
+        _showErrorSnackBar(context, AppErrorMessages.forUser(e));
       }
     }
   }
@@ -710,9 +908,7 @@ class AuthMethods {
       await user.delete();
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppErrorMessages.forUser(e))),
-        );
+        _showErrorSnackBar(context, AppErrorMessages.forUser(e));
       }
       rethrow;
     }

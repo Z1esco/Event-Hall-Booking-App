@@ -63,7 +63,7 @@ class _RoleSwitchTransitionPageState extends State<RoleSwitchTransitionPage>
       }
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => destination),
-        (Route<dynamic> route) => false,
+        (route) => false,
       );
     });
   }

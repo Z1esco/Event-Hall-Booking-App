@@ -158,9 +158,7 @@ class _MessagesInboxPageState extends State<MessagesInboxPage> {
                         : IconButton(
                             icon: const Icon(Icons.clear, size: 20),
                             onPressed: () {
-                              setState(() {
-                                _searchController.clear();
-                              });
+                              setState(_searchController.clear);
                             },
                           ),
                   ),

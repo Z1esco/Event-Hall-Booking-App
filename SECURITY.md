@@ -1,8 +1,21 @@
 # Security Policy & Guidelines
 
+## Security Philosophy
+
+Halla follows a **zero-trust, defense-in-depth** security model. No component — client, network, or database — is inherently trusted. Every layer of the stack enforces its own security controls:
+
+- **Client-side**: AES-256 encryption, OS-level Keystore/Keychain isolation, root/jailbreak detection, and input sanitization.
+- **Network**: All traffic over HTTPS; Firebase App Check validates device integrity before allowing backend access.
+- **Server-side**: Cloud Functions enforce Role-Based Access Control (RBAC); Firestore Security Rules restrict data access per authenticated user role.
+- **Database**: Atomic transactions prevent race conditions; field-level security rules govern read/write access.
+
+---
+
 ## Overview
 
-This document outlines security best practices and guidelines for the Halla Event Hall Booking Platform project.
+This document outlines security best practices and guidelines for the Halla Event Hall Booking Platform project. It covers credential management, encryption, authentication, Firestore rules, and vulnerability disclosure.
+
+---
 
 ## 🔐 Never Commit These Files
 
@@ -36,6 +49,8 @@ This document outlines security best practices and guidelines for the Halla Even
   - node_modules/
   - All specified in .gitignore files
 ```
+
+---
 
 ## 🛡️ Credential Management
 
@@ -78,6 +93,8 @@ Fill in real values in .env
 Load at runtime: flutter_dotenv or similar
 ```
 
+---
+
 ## 🔑 API Keys & Credentials Strategy
 
 ### Development
@@ -95,6 +112,8 @@ Load at runtime: flutter_dotenv or similar
    - GitHub: Settings → Secrets and variables → Actions
    - GitLab: Settings → CI/CD → Variables (protected, masked)
    - Firebase Hosting: Environment variables in `firebase.json`
+
+---
 
 ## 🎯 Security Checklist
 
@@ -128,13 +147,16 @@ done
 exit 0
 ```
 
+---
+
 ## 🔍 Data Protection
 
 ### Encryption
 
-- **AES-256**: Used for sensitive data in app
-- **HTTPS Only**: All network traffic encrypted
-- **Firebase Rules**: Restrict unauthorized access via security rules
+- **AES-256 CBC**: Used for encrypting sensitive payloads locally with a key derived from the user's passcode before any network transmission.
+- **SHA-256 Hashing**: Applied for one-way masking of identifiable fields (e.g., partial email hashes).
+- **HTTPS Only**: All network traffic between the app and Firebase is encrypted in transit via TLS 1.3.
+- **Firebase Rules**: Restrict unauthorized access via Firestore and Storage security rules.
 
 ### Privacy
 
@@ -145,20 +167,58 @@ exit 0
 
 ### Advanced Mitigations
 
-- **Root/Jailbreak Detection**: The app refuses to boot on compromised OS environments to prevent memory hooking and dynamic analysis (e.g., using Frida).
-- **Firebase App Check**: Validates the application’s Play Integrity / DeviceCheck attestation before allowing backend interaction, dropping requests from bots or tampered APKs.
-- **Custom Claims (RBAC)**: Role assignment (e.g., granting Host status) is restricted to server-side Cloud Functions. Clients cannot artificially elevate their own privileges.
+- **Root/Jailbreak Detection** ([`lib/services/root_detection_service.dart`](lib/services/root_detection_service.dart)): The app performs runtime checks for `su` binaries, busybox, and other indicators of compromised OS environments. If detected, the app terminates immediately (`exit(0)`) to prevent memory hooking and dynamic analysis (e.g., using Frida).
+- **Firebase App Check** ([`firebase_app_check`](https://firebase.flutter.dev/docs/app-check/overview/)): Validates the application's Play Integrity (Android) / DeviceCheck (iOS) attestation before allowing any backend interaction. Blocks requests from bots, emulators, or tampered APKs at the Firebase ingress level.
+- **Custom Claims (RBAC)**: Role assignment (e.g., granting Host status) is restricted to server-side Cloud Functions. The client application code cannot artificially elevate its own privileges; any such attempt is rejected by Firestore rules and Cloud Function validators.
+
+---
+
+## 🔐 Authentication Security
+
+Halla uses **Firebase Authentication** with multiple sign-in providers:
+
+| Provider | Security Mechanism |
+| :--- | :--- |
+| **Google OAuth 2.0** | Token-based authentication using Google-issued ID tokens. The `google_sign_in` package handles token exchange; `firebase_auth` validates the credential server-side. |
+| **Email / Password** | Passwords are hashed and salted by Firebase Identity Platform using bcrypt-class algorithms. The app never sees or stores the raw password. |
+| **Phone (SMS)** | One-time passcodes sent via SMS. Firebase handles OTP verification; the app only receives an ID token upon successful verification. |
+
+**Session Management**: Firebase Auth tokens are automatically refreshed by the SDK. The app uses `authStateChanges()` listener to react to session changes. On sign-out, the local `flutter_secure_storage` session cache is cleared.
+
+---
 
 ## 📋 Firestore Security Rules
 
-Located in `firestore.rules`:
+Located in [`firestore.rules`](firestore.rules). The rules enforce:
 
-- ✅ User authentication required
-- ✅ Role-based data access restrictions
-- ✅ Field-level access control
-- ✅ Read/Write rules validated
+- ✅ **Authentication required**: All reads/writes require `request.auth != null`.
+- ✅ **Role-based access**: Users can only read/write their own data unless explicitly granted Host or Admin access via custom claims.
+- ✅ **Field-level control**: Sensitive fields (e.g., `paymentDetails`) are restricted to Admin only.
+- ✅ **Data validation**: Incoming writes are validated for required fields, data types, and size limits.
+- ✅ **Atomic transaction enforcement**: Booking confirmations require atomic batch writes to prevent race conditions.
 
-**Never disable security rules in production.**
+**Never disable security rules in production.** Test rules in the Firebase Console Simulator before deploying.
+
+---
+
+## ⚠️ Known Limitations
+
+### Device-Local Encryption
+
+- **Scope**: AES-256 encryption is applied at the application layer *before* data is written to Firestore. While this protects data at rest in the database and in transit, decryption happens client-side. This means a compromised device with an active session could theoretically decrypt its own data.
+- **Mitigation**: Root/jailbreak detection (`exit(0)`) and App Check significantly reduce the likelihood of an attacker gaining access to a decryption-capable environment.
+
+### Client-Side ML Verification
+
+- **Scope**: Face detection and text recognition (ML Kit) run entirely on-device for privacy and latency. This means verification logic is technically inspectable.
+- **Mitigation**: The verification *result* is sent to a Cloud Function for server-side validation and role promotion. The client cannot self-approve. ML model integrity is verified via Play Integrity / DeviceCheck attestation.
+
+### Firebase-Managed Infrastructure
+
+- **Scope**: Halla relies on Firebase-managed infrastructure (Auth, Firestore, Storage, Functions). Firebase handles physical security, server patching, and network-level DDoS protection.
+- **Implication**: The security posture is bounded by Firebase's own [Compliance & Security certifications](https://firebase.google.com/support/privacy). Custom encryption (AES-256) provides defense-in-depth beyond Firebase's built-in protections.
+
+---
 
 ## 🚨 Incident Response
 
@@ -173,18 +233,44 @@ If credentials are accidentally committed:
 3. **Regenerate** Firebase/Stripe credentials in their dashboards
 4. **Review** commit history for other exposure
 
-## 📚 References
+---
 
-- [Firebase Security Best Practices](https://firebase.google.com/docs/rules)
-- [OWASP Mobile Security](https://owasp.org/www-project-mobile-top-10/)
-- [Dart Security Best Practices](https://dart.dev/guides/security)
-- [Stripe Security](https://stripe.com/docs/security)
+## 📢 Responsible Disclosure
 
-## Questions?
+If you discover a security vulnerability in Halla, we appreciate your help in disclosing it responsibly.
 
-Contact the security team or create a private security issue.
+### Reporting Process
+
+1. **Do NOT** open a public GitHub issue for security vulnerabilities.
+2. Send details to the project maintainer via a **private security advisory** on GitHub:
+   - Navigate to the repository → **Security** tab → **Advisories** → **New advisory**.
+   - Alternatively, email the project maintainer directly (see repository profile).
+3. Include the following in your report:
+   - Type of vulnerability
+   - Steps to reproduce
+   - Affected versions / components
+   - Potential impact
+   - Any suggested mitigation (if applicable)
+
+### What to Expect
+
+- **Acknowledgment** within 48 hours
+- **Initial assessment** within 5 business days
+- **Fix timeline** communicated based on severity (critical: 7 days, high: 14 days, medium: 30 days)
+- **Credit** in the release notes / security advisory upon request
 
 ---
 
-**Last Updated**: April 2026  
+## 📚 References
+
+- [Firebase Security Best Practices](https://firebase.google.com/docs/rules)
+- [OWASP Mobile Top 10](https://owasp.org/www-project-mobile-top-10/)
+- [Dart Security Best Practices](https://dart.dev/guides/security)
+- [Stripe Security](https://stripe.com/docs/security)
+- [Google Play Integrity API](https://developer.android.com/google/play/integrity)
+- [Apple DeviceCheck](https://developer.apple.com/documentation/devicecheck)
+
+---
+
+**Last Updated**: May 2026  
 **Status**: Active

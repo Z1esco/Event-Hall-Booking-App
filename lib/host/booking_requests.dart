@@ -1,7 +1,9 @@
 // ===========================================================================
 // Host booking requests screen
-// - Lists pending/approved/all requests for the current host
-// - Allows hosts to approve or reject booking requests
+// - Lists pending/completed/all requests for the current host
+// - "Pending" tab: shows requests waiting for user to upload receipt
+//   + payment receipt actions once receipt is uploaded
+// - "Completed" tab: shows verified/completed bookings only
 // ===========================================================================
 
 import 'package:eventbookingapp/models/booking_request.dart';
@@ -14,11 +16,13 @@ import 'package:eventbookingapp/widgets/verification_badge.dart';
 
 class HostBookingRequests extends StatefulWidget {
   const HostBookingRequests({
-    Key? key,
+    super.key,
     this.showBackButton = false,
-  }) : super(key: key);
+    this.onViewReceiptTap,
+  });
 
   final bool showBackButton;
+  final VoidCallback? onViewReceiptTap;
 
   @override
   State<HostBookingRequests> createState() => _HostBookingRequestsState();
@@ -77,7 +81,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
               controller: _tabController,
               tabs: const [
                 Tab(text: 'Pending'),
-                Tab(text: 'Approved'),
+                Tab(text: 'Completed'),
                 Tab(text: 'All'),
               ],
               indicatorColor: colorScheme.primary,
@@ -91,7 +95,7 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
                       controller: _tabController,
                       children: [
                         _buildRequestsList('pending'),
-                        _buildRequestsList('approved'),
+                        _buildRequestsList('completed'),
                         _buildRequestsList('all'),
                       ],
                     ),
@@ -130,9 +134,12 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
         List<BookingRequest> requests = snapshot.data!;
 
         // Filter based on tab
-        if (filter != 'all') {
-          requests = requests.where((r) => r.status == filter).toList();
+        if (filter == 'pending') {
+          requests = requests.where((r) => r.status == 'pending').toList();
+        } else if (filter == 'completed') {
+          requests = requests.where((r) => r.status == 'completed').toList();
         }
+        // 'all' shows everything
 
         if (requests.isEmpty) {
           return Center(
@@ -155,13 +162,17 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
   }
 
   Widget _buildRequestCard(BookingRequest request) {
-    Color statusColor = request.status == 'approved'
+    Color statusColor = request.status == 'completed'
         ? Colors.green
         : request.status == 'rejected'
             ? Colors.red
             : Colors.orange;
 
-    return Card(
+    // Determine payment status display
+    final bool hasPendingReceipt =
+        request.paymentStatus == 'pending_verification';
+
+    final cardContent = Card(
       margin: const EdgeInsets.only(bottom: 15),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
       elevation: 2,
@@ -210,6 +221,34 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
             const SizedBox(height: 8),
             _buildInfoRow(Icons.attach_money, 'Amount',
                 'RM ${request.totalAmount.toStringAsFixed(2)}'),
+            if (hasPendingReceipt) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.blue.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.receipt_long,
+                        color: Colors.blue.shade700, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Payment receipt uploaded — pending verification',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.blue.shade700,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (request.specialRequests != null &&
                 request.specialRequests!.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -241,17 +280,33 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
                       child: const Text('Reject'),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => _showApproveDialog(request),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green,
+                  if (hasPendingReceipt) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          if (widget.onViewReceiptTap != null) {
+                            widget.onViewReceiptTap!();
+                          } else {
+                            Navigator.of(context).maybePop();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Open "Payment Verification" tab to review the receipt'),
+                                duration: Duration(seconds: 3),
+                              ),
+                            );
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.blue,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.receipt_long, size: 18),
+                        label: const Text('View Receipt'),
                       ),
-                      child: const Text('Approve',
-                          style: TextStyle(color: Colors.white)),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],
@@ -259,6 +314,16 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
         ),
       ),
     );
+
+    // Make completed/approved cards clickable to show full details
+    if (request.status == 'completed' || request.status == 'approved') {
+      return InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () => _showCompletedBookingDetails(request),
+        child: cardContent,
+      );
+    }
+    return cardContent;
   }
 
   Widget _buildInfoRow(IconData icon, String label, String value) {
@@ -284,6 +349,264 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     );
   }
 
+
+  void _showCompletedBookingDetails(BookingRequest request) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final colorScheme = Theme.of(ctx).colorScheme;
+
+        // Format dates for display
+        String formatTimestamp(DateTime? dt) {
+          if (dt == null) return '—';
+          return '${dt.day.toString().padLeft(2, '0')}/'
+              '${dt.month.toString().padLeft(2, '0')}/'
+              '${dt.year} ${dt.hour.toString().padLeft(2, '0')}:'
+              '${dt.minute.toString().padLeft(2, '0')}';
+        }
+
+        return DraggableScrollableSheet(
+          initialChildSize: 0.85,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (ctx, scrollController) {
+            return SingleChildScrollView(
+              controller: scrollController,
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 12,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Drag handle
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color:
+                            colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  // Header
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          request.hallName,
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          request.status.toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.green,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (request.hallImage.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        request.hallImage,
+                        height: 140,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+
+                  // ── Section: Guest Information ──
+                  _sectionHeader(ctx, Icons.person, 'Guest Information'),
+                  const SizedBox(height: 8),
+                  _detailRow(ctx, 'Name', request.userName,
+                      verificationLevel: request.userVerificationLevel),
+                  _detailRow(ctx, 'Email', request.userEmail),
+                  _detailRow(ctx, 'Phone', request.userPhone),
+                  const SizedBox(height: 16),
+
+                  // ── Section: Booking Details ──
+                  _sectionHeader(ctx, Icons.event, 'Booking Details'),
+                  const SizedBox(height: 8),
+                  _detailRow(ctx, 'Date(s)', request.requestedDateDisplay),
+                  _detailRow(ctx, 'Guests', '${request.numberOfGuests}'),
+                  _detailRow(ctx, 'Event Type', request.eventType),
+                  if (request.specialRequests != null &&
+                      request.specialRequests!.trim().isNotEmpty)
+                    _detailRow(
+                        ctx, 'Special Requests', request.specialRequests!),
+                  const SizedBox(height: 16),
+
+                  // ── Section: Payment Information ──
+                  _sectionHeader(
+                      ctx, Icons.receipt_long, 'Payment Information'),
+                  const SizedBox(height: 8),
+                  _detailRow(ctx, 'Total Amount',
+                      'RM ${request.totalAmount.toStringAsFixed(2)}'),
+                  _detailRow(ctx, 'Payment Status',
+                      _paymentStatusLabel(request.paymentStatus),
+                      valueColor: request.paymentStatus == 'paid'
+                          ? Colors.green
+                          : request.paymentStatus == 'pending_verification'
+                              ? Colors.orange
+                              : null),
+                  if (request.paymentReceiptId != null &&
+                      request.paymentReceiptId!.trim().isNotEmpty)
+                    _detailRow(ctx, 'Receipt ID', request.paymentReceiptId!),
+                  const SizedBox(height: 16),
+
+                  // ── Section: Timeline ──
+                  _sectionHeader(ctx, Icons.schedule, 'Timeline'),
+                  const SizedBox(height: 8),
+                  _detailRow(ctx, 'Requested At',
+                      formatTimestamp(request.requestedAt)),
+                  if (request.hostRespondedAt != null)
+                    _detailRow(ctx, 'Responded At',
+                        formatTimestamp(request.hostRespondedAt)),
+                  if (request.completedAt != null)
+                    _detailRow(ctx, 'Completed At',
+                        formatTimestamp(request.completedAt)),
+                  if (request.hostResponseMessage != null &&
+                      request.hostResponseMessage!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _sectionHeader(ctx, Icons.chat, 'Host Notes'),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: colorScheme.outlineVariant),
+                      ),
+                      child: Text(
+                        request.hostResponseMessage!,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: colorScheme.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _sectionHeader(BuildContext ctx, IconData icon, String title) {
+    final cs = Theme.of(ctx).colorScheme;
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: cs.primary),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: cs.onSurface,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _detailRow(
+    BuildContext ctx,
+    String label,
+    String value, {
+    Color? valueColor,
+    int? verificationLevel,
+  }) {
+    final cs = Theme.of(ctx).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: label == 'Name' && verificationLevel != null
+                ? VerifiedNameText(
+                    name: value,
+                    verificationLevel: verificationLevel,
+                    style: TextStyle(
+                        fontSize: 14, color: valueColor ?? cs.onSurface),
+                  )
+                : Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: valueColor ?? cs.onSurface,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _paymentStatusLabel(String? status) {
+    switch (status) {
+      case 'unpaid':
+        return 'Unpaid';
+      case 'pending_verification':
+        return 'Pending Verification';
+      case 'paid':
+        return 'Paid';
+      default:
+        return status ?? '—';
+    }
+  }
+
   Widget _buildGuestRow(BookingRequest request) {
     return Row(
       children: [
@@ -305,48 +628,6 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
           ),
         ),
       ],
-    );
-  }
-
-  void _showApproveDialog(BookingRequest request) {
-    final TextEditingController messageController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Approve Booking'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Approve booking for ${request.userName}?'),
-            const SizedBox(height: 15),
-            TextField(
-              controller: messageController,
-              decoration: const InputDecoration(
-                labelText: 'Message (Optional)',
-                hintText: 'Add a message for the guest',
-                border: OutlineInputBorder(),
-              ),
-              maxLines: 3,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (request.requestId == null) return;
-              Navigator.pop(context);
-              await _approveRequest(request.requestId!, messageController.text);
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-            child: const Text('Approve', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
     );
   }
 
@@ -398,41 +679,13 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     );
   }
 
-  Future<void> _approveRequest(String requestId, String message) async {
-    try {
-      await _bookingService.approveRequest(
-        requestId,
-        _hostId!,
-        message: message.isNotEmpty ? message : null,
-      );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppErrorMessages.bookingApproved),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppErrorMessages.forUser(e)),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _rejectRequest(String requestId, String reason) async {
     try {
       await _bookingService.rejectRequest(requestId, _hostId!, reason);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text(AppErrorMessages.bookingRejected),
             backgroundColor: Colors.orange,
           ),
@@ -456,3 +709,4 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     super.dispose();
   }
 }
+

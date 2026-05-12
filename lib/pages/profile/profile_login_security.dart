@@ -75,9 +75,25 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
       firestorePhoneVerified = data?['phoneVerified'] == true;
 
       if (data != null && data['Phone'] != null) {
-        firestorePhone = EncryptionService().decrypt(data['Phone'] as String);
+        final phoneData = data['Phone'] as String;
+        firestorePhone = EncryptionService().decrypt(phoneData);
+
+        // If decryption failed (empty string) but data looks like a phone number, use it as-is
+        // IMPORTANT: Encrypted strings contain "iv:ciphertext" format (colon separator).
+        // Skip the fallback if the string contains ":" to avoid treating encrypted data as a phone.
+        if (firestorePhone.isEmpty &&
+            phoneData.length >= 7 &&
+            !phoneData.contains(':')) {
+          if (phoneData.replaceAll(RegExp(r'[^0-9]'), '').length >= 7) {
+            debugPrint(
+                '[ProfileLoginSecurity] Decryption failed; using plaintext phone fallback');
+            firestorePhone = phoneData;
+          }
+        }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[ProfileLoginSecurity] Error loading Firestore data: $e');
+    }
 
     final bool authEmailVerified = refreshed?.emailVerified ?? false;
     final bool authPhoneVerified = refreshed?.phoneNumber != null;
@@ -95,6 +111,14 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     });
 
     String storedPhone = await SharedpreferenceHelper().getPhoneNumber() ?? '';
+
+    // Clear corrupted encrypted-string value if it somehow got saved to secure storage
+    if (storedPhone.isNotEmpty && storedPhone.contains(':')) {
+      debugPrint(
+          '[ProfileLoginSecurity] Clearing corrupted encrypted phone from SharedPreferences');
+      await SharedpreferenceHelper().savePhoneNumber('');
+      storedPhone = '';
+    }
 
     if (storedPhone.isEmpty &&
         firestorePhone != null &&
@@ -460,7 +484,7 @@ class _ProfileLoginSecurityPageState extends State<ProfileLoginSecurityPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text(
               'Unable to delete your account right now. Please sign in again and try once more.',
             ),

@@ -264,16 +264,17 @@ service cloud.firestore {
     match /PaymentReceipts/{receiptId} {
       allow read: if isSignedIn() && (
         resource.data.uploadedBy == request.auth.uid ||
-        bookingRequestData(resource.data.bookingRequestId).hostId == request.auth.uid
+        resource.data.hostId == request.auth.uid
       );
 
       allow create: if isSignedIn() &&
         request.resource.data.uploadedBy == request.auth.uid &&
+        request.resource.data.hostId is string &&
         exists(/databases/$(database)/documents/BookingRequests/$(request.resource.data.bookingRequestId)) &&
         bookingRequestData(request.resource.data.bookingRequestId).userId == request.auth.uid;
 
       allow update: if isApprovedHost() &&
-        bookingRequestData(resource.data.bookingRequestId).hostId == request.auth.uid;
+        resource.data.hostId == request.auth.uid;
 
       allow delete: if isSignedIn() && resource.data.uploadedBy == request.auth.uid;
     }

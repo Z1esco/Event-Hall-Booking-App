@@ -171,7 +171,7 @@ class AppTheme {
   }
 
   static ThemeData legacyLight() {
-    final colorScheme = ColorScheme.light(
+    const colorScheme = ColorScheme.light(
       primary: AppColors.primary,
       onPrimary: AppColors.onPrimary,
       secondary: AppColors.textSecondary,
@@ -180,7 +180,7 @@ class AppTheme {
       onSurface: AppColors.primary,
       surfaceContainerHighest: AppColors.surfaceMuted,
       outline: AppColors.border,
-      error: const Color(0xFFC13515),
+      error: Color(0xFFC13515),
       onError: AppColors.onPrimary,
     );
 

@@ -14,6 +14,195 @@
 
 ---
 
+## 📋 Table of Contents
+
+- [Requirements](#-requirements)
+- [Features](#-features)
+- [Screenshots](#-screenshots)
+- [Quick Start](#-quick-start)
+- [Firebase Setup](#-firebase-setup)
+- [Core Languages & Technology Stack](#-1-core-languages--technology-stack)
+- [System Integrations & External Packages](#-2-system-integrations--external-packages)
+- [FYP Security Architecture Mapping](#-3-fyp-security-architecture-mapping)
+- [Security Features Summary](#-security-features-summary)
+- [Project Structure](#-project-structure)
+- [Tech Stack](#-tech-stack)
+
+---
+
+## 📋 Requirements
+
+Before setting up the project, ensure your environment meets the following requirements:
+
+| Requirement | Version |
+| :--- | :--- |
+| **Flutter SDK** | 3.x (stable channel) |
+| **Dart SDK** | 3.x (bundled with Flutter) |
+| **Firebase CLI** | Latest (v13.x+) |
+| **Node.js** | 18.x / 20.x LTS |
+| **Android Studio** | Hedgehog (2023.1.1+) or later |
+| **Xcode** | 15.x+ (macOS only, for iOS builds) |
+| **Platform Targets** | Android 8.0+ (API 26), iOS 16.0+ |
+
+---
+
+## ✨ Features
+
+### 🔐 Security & Privacy
+- **AES-256 CBC encryption** for sensitive local data before transit
+- **Android Keystore / Apple Keychain** integration via `flutter_secure_storage`
+- **Firebase App Check** (Play Integrity API + DeviceCheck) to block emulators & tampered APKs
+- **Root / Jailbreak detection** — app terminates on compromised OS environments
+- **Input validation middleware** — strips HTML tags and NoSQL injection operators
+- **Server-side Role-Based Access Control (RBAC)** via Firebase Cloud Functions
+
+### 📍 Booking & Discovery
+- Interactive map-based hall discovery (`flutter_map` + OpenStreetMap)
+- Real-time availability calendar (`table_calendar`)
+- Atomic Firestore transactions to prevent double-booking
+- Geolocation-based search and reverse geocoding
+- Detailed hall pages with high-resolution imagery
+
+### 🧠 Automated Host Verification
+- **Face detection** (ML Kit) — matches identity document photos to live selfies
+- **Text recognition** (ML Kit) — extracts and verifies data from National IDs
+- **Server-side promotion** — Cloud Functions execute role elevation, preventing client-side tampering
+
+### 👤 User Management
+- OAuth 2.0 (Google Sign-In), email/password, and phone (SMS) authentication
+- Role-based routing (User, Host, Admin)
+- Multi-factor authentication support
+- Profile management with privacy controls
+- Real-time notifications & messaging
+
+### 📄 Payment & Receipt Handling
+- Secure receipt uploads to Firebase Storage
+- Verification gateway for payment confirmation
+- Encrypted payment data handling
+
+---
+
+## 📸 Screenshots
+
+> *Screenshots will be added here. Place image files in the `screenshots/` directory.*
+
+| Feature | Preview |
+| :--- | :--- |
+| Home Screen | ![Home Screen](screenshots/home.png) |
+| Hall Discovery Map | ![Map View](screenshots/map.png) |
+| Booking Calendar | ![Calendar](screenshots/calendar.png) |
+| Host Dashboard | ![Host Dashboard](screenshots/host_dashboard.png) |
+| Security Violation | ![Security](screenshots/security.png) |
+
+---
+
+## 🚀 Quick Start
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/your-username/halla-event-booking.git
+cd halla-event-booking
+```
+
+### 2. Install Flutter Dependencies
+
+```bash
+flutter pub get
+```
+
+### 3. Configure Firebase
+
+```bash
+# Install Firebase CLI if not already installed
+npm install -g firebase-tools
+
+# Login to Firebase
+firebase login
+
+# List your Firebase projects
+firebase projects:list
+
+# Fetch the Firebase configuration for this project
+# Replace <project-id> with your Firebase project ID
+flutterfire configure --project=<project-id>
+```
+
+This generates `lib/firebase_options.dart` (already in `.gitignore`).
+
+### 4. Set Up Environment Variables
+
+```bash
+# Copy the example environment file
+cp .env.example .env
+
+# Edit .env with your actual values
+```
+
+### 5. Install Cloud Functions Dependencies (optional)
+
+```bash
+cd functions
+npm install
+cd ..
+```
+
+### 6. Run the Application
+
+```bash
+# For development
+flutter run
+
+# For a specific platform
+flutter run -d android   # Android device/emulator
+flutter run -d ios       # iOS simulator (macOS only)
+flutter run -d chrome    # Web (limited support)
+```
+
+### 7. Build for Production
+
+```bash
+# Android APK
+flutter build apk --split-per-abi
+
+# Android App Bundle (Play Store)
+flutter build appbundle
+
+# iOS (requires Xcode and Apple Developer account)
+flutter build ipa
+```
+
+---
+
+## 🔥 Firebase Setup
+
+Enable the following Firebase services in the [Firebase Console](https://console.firebase.google.com/):
+
+### Required Services
+
+| Service | Purpose | Configuration Steps |
+| :--- | :--- | :--- |
+| **Authentication** | User sign-in & session management | Enable Email/Password, Google (OAuth), and Phone sign-in providers |
+| **Cloud Firestore** | Primary NoSQL database | Deploy security rules via `firestore.rules`; create indexes as needed |
+| **Cloud Storage** | Receipt & image storage | Deploy security rules via `storage.rules` |
+| **Cloud Functions** | Server-side RBAC logic | Deploy with `firebase deploy --only functions` |
+| **App Check** | Play Integrity & DeviceCheck | Register Android (SHA-256) and iOS app in App Check section |
+
+### Deploy Security Rules & Functions
+
+```bash
+# Deploy Firestore security rules
+firebase deploy --only firestore:rules
+
+# Deploy Storage security rules
+firebase deploy --only storage:rules
+
+# Deploy Cloud Functions
+firebase deploy --only functions
+```
+
+---
+
 ## 💻 1. Core Languages & Technology Stack
 
 The application utilizes a modern, cross-platform, serverless architecture to ensure high performance and robust security.
@@ -74,3 +263,83 @@ The following table synthesizes the **Misuse Case Diagram** and proves exactly h
 <br>
 
 > **💡 Final Year Project Note:** *By isolating privileges using Cloud Functions, implementing AES-256 encryption at rest, and utilizing ML Kit for automated governance, this application moves beyond a standard CRUD app and establishes an enterprise-grade, zero-trust security posture.*
+
+---
+
+## 🔒 Security Features Summary
+
+| Category | Feature | Implementation |
+| :--- | :--- | :--- |
+| **Data Encryption** | AES-256 CBC | Local encryption via `encrypt` package before network transit |
+| **Key Storage** | Hardware-backed Keystore | `flutter_secure_storage` wrapping Android Keystore / Apple Keychain |
+| **Device Integrity** | App Check | Play Integrity API (Android) + DeviceCheck (iOS) |
+| **Root Detection** | Runtime OS integrity check | Custom `root_detection_service.dart` — exits app on compromise |
+| **Input Validation** | XSS & NoSQL injection prevention | `input_validation_service.dart` — regex sanitization middleware |
+| **Access Control** | Server-side RBAC | Cloud Functions handle role elevation; clients cannot self-elevate |
+| **Anti-Fraud** | ML-based identity verification | ML Kit face detection + text recognition on National IDs |
+| **Concurrency** | Atomic Firestore transactions | Prevents double-booking race conditions |
+
+---
+
+## 📁 Project Structure
+
+```
+eventbookingapp/
+├── android/                 # Android platform files (Kotlin)
+├── ios/                     # iOS platform files (Swift)
+├── lib/
+│   ├── host/                # Host-specific features (dashboard, halls, bookings)
+│   ├── models/              # Data models (booking, user, hall, etc.)
+│   ├── pages/               # Screens / UI pages
+│   │   └── profile/         # Profile sub-screens
+│   ├── services/            # Business logic & integrations
+│   ├── theme/               # App theming (colors, fonts, theme)
+│   └── widgets/             # Reusable UI components
+├── functions/               # Firebase Cloud Functions (Node.js)
+├── scripts/                 # Utility & backfill scripts
+├── docs/                    # Additional documentation
+├── font/                    # Custom fonts (Inter)
+├── icon/                    # App icon assets (Android & iOS)
+├── images/                  # App image assets
+├── plans/                   # Planning documents & reports
+├── public/                  # Public web assets (privacy, terms)
+├── test/                    # Unit & widget tests
+├── web/                     # Web platform files
+├── .firebaserc              # Firebase project alias mapping
+├── firebase.json            # Firebase project configuration
+├── firestore.rules          # Firestore security rules
+├── storage.rules            # Cloud Storage security rules
+└── pubspec.yaml             # Flutter project dependencies
+```
+
+---
+
+## 🧰 Tech Stack
+
+| Category | Technology |
+| :--- | :--- |
+| **Framework** | Flutter 3.x (Dart 3.x) |
+| **Backend** | Firebase (Cloud Firestore, Cloud Functions, Cloud Storage) |
+| **Authentication** | Firebase Auth (Google OAuth, Email/Password, Phone) |
+| **State Management** | setState / InheritedWidget |
+| **Maps** | flutter_map + OpenStreetMap (latlong2) |
+| **ML / AI** | Google ML Kit (Face Detection, Text Recognition) |
+| **Encryption** | AES-256 CBC (encrypt) + SHA-256 (crypto) |
+| **Secure Storage** | flutter_secure_storage (Keystore / Keychain) |
+| **Calendar** | table_calendar |
+| **Geolocation** | geolocator, geocoding |
+| **CI/CD** | GitHub Actions (planned) |
+
+---
+
+## 🤝 Contributing
+
+This is a final year project. Contributions, issues, and feature requests are welcome. See [`SECURITY.md`](SECURITY.md) for security-related guidelines.
+
+## 📄 License
+
+This project is intended for academic and educational purposes.
+
+## 📬 Contact
+
+For questions or security concerns, please open a [GitHub Issue](https://github.com/your-username/halla-event-booking/issues) or refer to the responsible disclosure process in [`SECURITY.md`](SECURITY.md).

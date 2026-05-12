@@ -1,33 +1,33 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:eventbookingapp/pages/detail_page.dart'; // Make sure DetailPage expects Hall/Venue data
+import 'package:eventbookingapp/pages/detail_page.dart';
 import 'package:eventbookingapp/services/database.dart';
-import 'package:flutter/material.dart';
+import 'package:eventbookingapp/widgets/fullscreen_gallery.dart';
 import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-class CategoriesEvent extends StatefulWidget {
-  final String
-      eventcategory; // Renaming to hallCategory would be more consistent
-  const CategoriesEvent({super.key, required this.eventcategory});
+class CategoriesHall extends StatefulWidget {
+  final String hallCategory;
+  const CategoriesHall({super.key, required this.hallCategory});
 
   @override
-  State<CategoriesEvent> createState() => _CategoriesEventState();
+  State<CategoriesHall> createState() => _CategoriesHallState();
 }
 
-class _CategoriesEventState extends State<CategoriesEvent> {
+class _CategoriesHallState extends State<CategoriesHall> {
   // Initialize with a typed, empty stream for better null safety and StreamBuilder happiness
-  Stream<QuerySnapshot<Map<String, dynamic>>> _hallStream = Stream.empty();
+  Stream<QuerySnapshot<Map<String, dynamic>>> _hallStream = const Stream.empty();
 
   List<String> _extractHallImages(Map<String, dynamic> data) {
-    final raw = data['images'] ?? data['Images'];
+    final raw = data['images'];
     if (raw is List) {
       final list =
           raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
       if (list.isNotEmpty) return list;
     }
 
-    final fallback = (data['Image'] ?? data['image'])?.toString() ?? '';
+    final fallback = data['image']?.toString() ?? '';
     if (fallback.isNotEmpty) return [fallback];
     return const [];
   }
@@ -37,78 +37,14 @@ class _CategoriesEventState extends State<CategoriesEvent> {
     int initialIndex = 0,
   }) async {
     if (imageUrls.isEmpty) return;
-
-    int currentIndex = initialIndex.clamp(0, imageUrls.length - 1);
-    final controller = PageController(initialPage: currentIndex);
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Dialog(
-              insetPadding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
-              backgroundColor: Colors.black,
-              child: AspectRatio(
-                aspectRatio: 0.8,
-                child: Stack(
-                  children: [
-                    PageView.builder(
-                      controller: controller,
-                      itemCount: imageUrls.length,
-                      onPageChanged: (index) {
-                        setModalState(() => currentIndex = index);
-                      },
-                      itemBuilder: (_, index) {
-                        return InteractiveViewer(
-                          child: Image.network(
-                            imageUrls[index],
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: Icon(Icons.broken_image,
-                                  color: Colors.white70, size: 48),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: IconButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(Icons.close, color: Colors.white),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 14,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '${currentIndex + 1}/${imageUrls.length}',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FullscreenGallery(
+          images: imageUrls,
+          initialIndex: initialIndex,
+        ),
+      ),
     );
   }
 
@@ -124,7 +60,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
     // and return Stream.error if something goes wrong.
     try {
       // Corrected method name
-      _hallStream = DatabaseMethods().getHallCategories(widget.eventcategory);
+      _hallStream = DatabaseMethods().getHallCategories(widget.hallCategory);
       // No setState needed here if _hallStream is directly used by StreamBuilder
       // and StreamBuilder rebuilds when its stream property changes.
       // However, if getHallCategories were async and returned Future<Stream>,
@@ -137,7 +73,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
         });
       }
     } catch (e) {
-      debugPrint("Error loading hall categories in UI: $e");
+      debugPrint('Error loading hall categories in UI: $e');
       if (mounted) {
         setState(() {
           _hallStream = Stream.error(e); // Propagate error to StreamBuilder
@@ -156,12 +92,12 @@ class _CategoriesEventState extends State<CategoriesEvent> {
 
     // Safely access fields, providing default values if they might be missing
     // These field names must match exactly what's in your "HallList" documents
-    final String name = data['Name'] as String? ?? 'Unnamed Hall';
-    final String location = data['Location'] as String? ?? 'No Location';
-    final String price = data['Price'] as String? ?? 'N/A';
+    final String name = data['name'] as String? ?? 'Unnamed Hall';
+    final String location = data['location'] as String? ?? 'No Location';
+    final String price = data['price'] as String? ?? 'N/A';
     final String dateString = data['Date'] as String? ??
         ''; // Assuming 'Date' is for availability or an event
-    final String detail = data['Detail'] as String? ?? 'No Details';
+    final String detail = data['detail'] as String? ?? 'No Details';
     final imageUrls = _extractHallImages(data);
     final String imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
 
@@ -244,7 +180,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) =>
                                 Image.asset(
-                              "images/event.jpg",
+                              'images/event.jpg',
                               height: 200,
                               width: double.infinity,
                               fit: BoxFit.cover,
@@ -268,7 +204,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                             },
                           )
                         : Image.asset(
-                            "images/event.jpg",
+                            'images/event.jpg',
                             height: 200,
                             width: double.infinity,
                             fit: BoxFit.cover,
@@ -340,7 +276,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                   ),
                   const SizedBox(height: 8.0),
                   Text(
-                    "RM $price",
+                    'RM $price',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.primary,
                       fontSize: 20.0,
@@ -360,21 +296,21 @@ class _CategoriesEventState extends State<CategoriesEvent> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _hallStream, // Use the typed stream
       builder: (context,
-          AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot) {
+          snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const SingleChildScrollView(
             child: SkeletonCategoryList(count: 3),
           );
         }
         if (snapshot.hasError) {
-          return Center(child: Text("Error: ${snapshot.error}"));
+          return Center(child: Text('Error: ${snapshot.error}'));
         }
         if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
           return Center(
             child: Padding(
-              padding: EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(16.0),
               child: Text(
-                "No halls found in this category.",
+                'No halls found in this category.',
                 style: TextStyle(
                     fontSize: 18.0,
                     color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -437,8 +373,7 @@ class _CategoriesEventState extends State<CategoriesEvent> {
                     ),
                     Expanded(
                       child: Text(
-                        widget
-                            .eventcategory, // Consider renaming to widget.hallCategory
+                        widget.hallCategory,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: colorScheme.onSurface,

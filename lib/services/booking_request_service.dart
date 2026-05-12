@@ -1,18 +1,16 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
-import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:eventbookingapp/services/retry_service.dart';
 
 /// Service for managing booking requests
 /// - Creates, reads, and updates BookingRequest documents
-/// - Encrypts/decrypts sensitive user fields (email, phone)
 class BookingRequestService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final EncryptionService _encryption = EncryptionService();
   final InputValidationService _validator = InputValidationService();
   static const String _hostConversationCollection = 'HostConversations';
 
@@ -74,10 +72,6 @@ class BookingRequestService {
         _getUserVerificationLevel(request.hostId),
       ]);
 
-      // Encrypt sensitive user data
-      String encryptedEmail = _encryption.encrypt(sanitizedEmail);
-      String encryptedPhone = _encryption.encrypt(sanitizedPhone);
-
       BookingRequest encryptedRequest = BookingRequest(
         hallId: request.hallId,
         hallName: sanitizedHallName,
@@ -88,8 +82,8 @@ class BookingRequestService {
         userId: request.userId,
         userName: sanitizedUserName,
         userVerificationLevel: levels[0],
-        userEmail: encryptedEmail,
-        userPhone: encryptedPhone,
+        userEmail: sanitizedEmail,
+        userPhone: sanitizedPhone,
         requestedDate: request.requestedDate,
         requestedEndDate: request.requestedEndDate,
         numberOfGuests: request.numberOfGuests,
@@ -159,34 +153,10 @@ class BookingRequestService {
       final requests = snapshot.docs.map((doc) {
         BookingRequest request = BookingRequest.fromMap(doc.data(), doc.id);
 
-        // Decrypt for host view
-        return BookingRequest(
-          requestId: request.requestId,
-          hallId: request.hallId,
-          hallName: request.hallName,
-          hallImage: request.hallImage,
-          hostId: request.hostId,
-          hostName: request.hostName,
-          hostVerificationLevel: request.hostVerificationLevel,
-          userId: request.userId,
-          userName: request.userName,
-          userVerificationLevel: request.userVerificationLevel,
-          userEmail: _encryption.decrypt(request.userEmail),
-          userPhone: _encryption.decrypt(request.userPhone),
-          requestedDate: request.requestedDate,
-          requestedEndDate: request.requestedEndDate,
-          numberOfGuests: request.numberOfGuests,
-          eventType: request.eventType,
-          specialRequests: request.specialRequests,
-          totalAmount: request.totalAmount,
-          status: request.status,
-          requestedAt: request.requestedAt,
-          hostRespondedAt: request.hostRespondedAt,
-          hostResponseMessage: request.hostResponseMessage,
-          paymentStatus: request.paymentStatus,
-          paymentReceiptId: request.paymentReceiptId,
-          completedAt: request.completedAt,
-        );
+        // Keep the stored values intact here.
+        // The host UI decrypts display fields explicitly and can fall back
+        // to plaintext only when the value is clearly not encrypted.
+        return request.copyWith();
       }).toList();
 
       requests.sort((a, b) => b.requestedAt.compareTo(a.requestedAt));
@@ -326,20 +296,23 @@ class BookingRequestService {
     };
 
     final batch = _firestore.batch();
-    batch.set(convRef, {
-      'guestId': guestId,
-      'hostId': hostId,
-      'hallId': hallId,
-      'hallName': hallName,
-      'hostName': hostName,
-      'guestName': guestName,
-      'lastMessage': plainText,
-      'lastMessageAt': FieldValue.serverTimestamp(),
-      'guestArchived': false,
-      'hostArchived': false,
-      'updatedAt': FieldValue.serverTimestamp(),
-      'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    batch.set(
+        convRef,
+        {
+          'guestId': guestId,
+          'hostId': hostId,
+          'hallId': hallId,
+          'hallName': hallName,
+          'hostName': hostName,
+          'guestName': guestName,
+          'lastMessage': plainText,
+          'lastMessageAt': FieldValue.serverTimestamp(),
+          'guestArchived': false,
+          'hostArchived': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'createdAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true));
     batch.set(msgRef, payload);
     await batch.commit();
   }
@@ -396,12 +369,12 @@ class BookingRequestService {
     }
   }
 
-  /// Complete booking (after payment verified) — uses a transaction
+  /// Complete booking (after payment verified) â€” uses a transaction
   /// to prevent double-booking race conditions.
   /// Automatically retries up to 3 times with exponential backoff
   /// on transient Firestore contention errors (ABORTED / UNAVAILABLE).
   /// Race Condition & Double-Booking Prevention
-  /// Uses Firestore Atomic Transactions here. If two users successfully pay for 
+  /// Uses Firestore Atomic Transactions here. If two users successfully pay for
   /// the exact same date simultaneously, the database locks the HallList document.
   /// The second transaction will fail, rollback, and prevent a double-booking anomaly.
   Future<void> completeBooking(String requestId) async {
@@ -442,7 +415,7 @@ class BookingRequestService {
             }
           }
 
-          // All clear — atomically update both docs
+          // All clear â€” atomically update both docs
           transaction.update(requestRef, {
             'status': 'completed',
             'paymentStatus': 'paid',
@@ -489,34 +462,8 @@ class BookingRequestService {
       BookingRequest request =
           BookingRequest.fromMap(doc.data() as Map<String, dynamic>, doc.id);
 
-      // Decrypt sensitive data
-      return BookingRequest(
-        requestId: request.requestId,
-        hallId: request.hallId,
-        hallName: request.hallName,
-        hallImage: request.hallImage,
-        hostId: request.hostId,
-        hostName: request.hostName,
-        hostVerificationLevel: request.hostVerificationLevel,
-        userId: request.userId,
-        userName: request.userName,
-        userVerificationLevel: request.userVerificationLevel,
-        userEmail: _encryption.decrypt(request.userEmail),
-        userPhone: _encryption.decrypt(request.userPhone),
-        requestedDate: request.requestedDate,
-        requestedEndDate: request.requestedEndDate,
-        numberOfGuests: request.numberOfGuests,
-        eventType: request.eventType,
-        specialRequests: request.specialRequests,
-        totalAmount: request.totalAmount,
-        status: request.status,
-        requestedAt: request.requestedAt,
-        hostRespondedAt: request.hostRespondedAt,
-        hostResponseMessage: request.hostResponseMessage,
-        paymentStatus: request.paymentStatus,
-        paymentReceiptId: request.paymentReceiptId,
-        completedAt: request.completedAt,
-      );
+      // Keep the stored values intact here as well.
+      return request.copyWith();
     } catch (e) {
       debugPrint('[BookingRequestService] Error getting request: $e');
       return null;
@@ -567,5 +514,127 @@ class BookingRequestService {
       }
     });
     return map;
+  }
+
+  /// Temporary one‑time backfill: replace old encrypted email/phone fields
+  /// in Firestore with known plaintext values.
+  ///
+  /// Instead of trying to decrypt (which requires the original per‑device
+  /// AES‑256 key that may have been lost on reinstall), this method:
+  /// 1. Reads matching docs via two rule‑compliant queries (userId + hostId)
+  /// 2. Identifies docs with encrypted fields (iv:ciphertext format)
+  /// 3. Calls the `backfillBookingContactInfo` Cloud Function (admin SDK)
+  ///    to perform the writes, bypassing restrictive client‑side rules.
+  Future<Map<String, dynamic>> backfillOldRecords(
+    String userId, {
+    String? knownEmail,
+    String? knownPhone,
+  }) async {
+    int scanned = 0;
+    int updatedEmail = 0;
+    int updatedPhone = 0;
+    int skippedPlaintext = 0;
+    int errors = 0;
+
+    try {
+      // ── Run two rule‑compliant queries and merge by doc id ──────────────
+      final mergedDocs =
+          <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+
+      // Query 1: records where the user is the guest (userId)
+      final snap1 = await _firestore
+          .collection('BookingRequests')
+          .where('userId', isEqualTo: userId)
+          .get();
+      for (final doc in snap1.docs) {
+        mergedDocs[doc.id] = doc;
+      }
+
+      // Query 2: records where the user is the host (hostId)
+      final snap2 = await _firestore
+          .collection('BookingRequests')
+          .where('hostId', isEqualTo: userId)
+          .get();
+      for (final doc in snap2.docs) {
+        mergedDocs[doc.id] = doc;
+      }
+
+      debugPrint(
+          '[BookingRequestService] Backfill: fetched ${mergedDocs.length} unique docs '
+          '(q1=${snap1.docs.length} + q2=${snap2.docs.length})');
+
+      if (knownEmail == null && knownPhone == null) {
+        debugPrint(
+            '[BookingRequestService] Backfill: no knownEmail/knownPhone provided');
+      }
+
+      // ── Collect IDs of docs that need updating ──────────────────────────
+      final emailBookingIds = <String>[];
+      final phoneBookingIds = <String>[];
+      scanned = mergedDocs.length;
+
+      for (final doc in mergedDocs.values) {
+        final data = doc.data();
+        final String? email = data['userEmail'] as String?;
+        final String? phone = data['userPhone'] as String?;
+
+        // Detect encrypted email (format: iv:ciphertext) — no need to check
+        // knownEmail/knownPhone because the Cloud Function now looks up
+        // values from Firebase Auth directly via admin.auth().getUser(uid).
+        if (email != null && email.contains(':') && email.length > 20) {
+          emailBookingIds.add(doc.id);
+        } else if (email != null && email.isNotEmpty && !email.contains(':')) {
+          skippedPlaintext++;
+        }
+
+        // Detect encrypted phone (format: iv:ciphertext)
+        if (phone != null && phone.contains(':') && phone.length > 20) {
+          phoneBookingIds.add(doc.id);
+        } else if (phone != null && phone.isNotEmpty && !phone.contains(':')) {
+          skippedPlaintext++;
+        }
+      }
+
+      // ── Call the Cloud Function to perform writes (admin privileges) ────
+      final allBookingIds = [
+        ...{...emailBookingIds, ...phoneBookingIds},
+      ];
+
+      if (allBookingIds.isNotEmpty) {
+        final function = FirebaseFunctions.instance.httpsCallable(
+          'backfillBookingContactInfo',
+        );
+
+        final result = await function.call({
+          'bookingIds': allBookingIds,
+        });
+
+        final data = result.data as Map<String, dynamic>;
+        updatedEmail = (data['updatedEmail'] as num?)?.toInt() ?? 0;
+        updatedPhone = (data['updatedPhone'] as num?)?.toInt() ?? 0;
+        errors = (data['errors'] as num?)?.toInt() ?? 0;
+
+        debugPrint('[BookingRequestService] Backfill: function returned '
+            'email=$updatedEmail phone=$updatedPhone errors=$errors');
+      } else {
+        debugPrint(
+            '[BookingRequestService] Backfill: no encrypted fields to update');
+      }
+
+      debugPrint('[BookingRequestService] Backfill done: scanned=$scanned '
+          'email=$updatedEmail phone=$updatedPhone '
+          'plaintext=$skippedPlaintext errors=$errors');
+    } catch (e) {
+      debugPrint('[BookingRequestService] Backfill error: $e');
+      errors++;
+    }
+
+    return {
+      'scanned': scanned,
+      'updatedEmail': updatedEmail,
+      'updatedPhone': updatedPhone,
+      'skippedPlaintext': skippedPlaintext,
+      'errors': errors,
+    };
   }
 }

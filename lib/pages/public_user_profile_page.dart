@@ -47,7 +47,7 @@ class PublicUserProfilePage extends StatelessWidget {
           final userData = userSnap.data?.data() ?? const <String, dynamic>{};
           final profileName = _firstNonEmpty(
             userData,
-            ['Name', 'name', 'Username', 'username'],
+            ['Username', 'username', 'Name', 'name'],
             fallback: displayName,
           );
           final profileImage = _firstNonEmpty(
@@ -212,20 +212,18 @@ class PublicUserProfilePage extends StatelessWidget {
                           ),
                         ...halls.map((doc) {
                           final m = doc.data();
-                          final hallName = _firstNonEmpty(m, ['name', 'Name'],
-                              fallback: 'Hall');
-                          final location =
-                              _firstNonEmpty(m, ['location', 'Location']);
+                          final hallName =
+                              _firstNonEmpty(m, ['name'], fallback: 'Hall');
+                          final location = _firstNonEmpty(m, ['location']);
                           final price = _firstNonEmpty(
                             m,
-                            ['price', 'Price', 'pricePerDay'],
+                            ['price', 'pricePerDay'],
                             fallback: '0',
                           );
-                          final detail =
-                              _firstNonEmpty(m, ['detail', 'Detail']);
+                          final detail = _firstNonEmpty(m, ['detail']);
                           final image = _firstNonEmpty(
                             m,
-                            ['image', 'Image'],
+                            ['image'],
                             fallback: '',
                           );
                           final listingDate =
@@ -314,7 +312,7 @@ class PublicUserProfilePage extends StatelessWidget {
                                             ),
                                             const SizedBox(height: 8),
                                             Text(
-                                              'From ₹$price',
+                                              'From RM $price',
                                               style: TextStyle(
                                                 fontWeight: FontWeight.w700,
                                                 color: colorScheme.primary,

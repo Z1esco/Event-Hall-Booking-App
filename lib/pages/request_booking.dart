@@ -7,6 +7,7 @@ import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/user_display.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
@@ -23,7 +24,7 @@ class RequestBookingPage extends StatefulWidget {
   final List<String> unavailableDates;
 
   const RequestBookingPage({
-    Key? key,
+    super.key,
     required this.hallId,
     required this.hallName,
     required this.hallImage,
@@ -33,7 +34,7 @@ class RequestBookingPage extends StatefulWidget {
     required this.price,
     required this.bookedDates,
     required this.unavailableDates,
-  }) : super(key: key);
+  });
 
   @override
   State<RequestBookingPage> createState() => _RequestBookingPageState();
@@ -59,13 +60,11 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   String _selectedEventType = 'Wedding';
   final List<String> _eventTypes = [
     'Wedding',
-    'Birthday',
-    'Corporate',
     'Conference',
-    'Concert',
-    'Other'
+    'Music',
+    'Party',
   ];
-  int _numberOfGuests = 10;
+  final int _numberOfGuests = 10;
   bool _isSubmitting = false;
 
   String _normalizeDateKey(String value) {
@@ -104,14 +103,14 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
   }
 
   List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
-    final raw = hallData['images'] ?? hallData['Images'];
+    final raw = hallData['images'];
     if (raw is List) {
       final urls =
           raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
       if (urls.isNotEmpty) return urls;
     }
 
-    final fallback = (hallData['Image'] ?? hallData['image'])?.toString() ?? '';
+    final fallback = hallData['image']?.toString() ?? '';
     if (fallback.isNotEmpty) return [fallback];
     return _galleryImages;
   }
@@ -146,7 +145,8 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
 
   Future<void> _loadUserData() async {
     _userId = await SharedpreferenceHelper().getUserId();
-    _userName = await SharedpreferenceHelper().getUserName();
+    _userName = await UserDisplay.preferredUsernameForCurrentUser() ??
+        await SharedpreferenceHelper().getUserName();
     _userEmail = await SharedpreferenceHelper().getUserEmail();
     _userPhone = await SharedpreferenceHelper().getPhoneNumber();
 
@@ -165,19 +165,33 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
           final data = userDoc.data() as Map<String, dynamic>;
           if (_userEmail == null || _userEmail!.isEmpty) {
             String rawEmail = data['Email'] ?? data['email'] ?? '';
-            if (rawEmail.isNotEmpty && rawEmail.contains(':')) {
-              _userEmail = EncryptionService().decrypt(rawEmail);
-            } else {
-              _userEmail = rawEmail;
+            if (rawEmail.isNotEmpty) {
+              // Try to decrypt if it looks encrypted (contains ':' or is long base64-like string)
+              if (rawEmail.contains(':') || rawEmail.length > 50) {
+                final decrypted = EncryptionService().decrypt(rawEmail);
+                // Only use the decrypted value — never fall back to encrypted raw text
+                if (decrypted.isNotEmpty) {
+                  _userEmail = decrypted;
+                }
+              } else {
+                _userEmail = rawEmail;
+              }
             }
           }
           if (_userPhone == null || _userPhone!.isEmpty) {
             String rawPhone =
                 data['Phone'] ?? data['phone'] ?? data['phoneNumber'] ?? '';
-            if (rawPhone.isNotEmpty && rawPhone.contains(':')) {
-              _userPhone = EncryptionService().decrypt(rawPhone);
-            } else {
-              _userPhone = rawPhone;
+            if (rawPhone.isNotEmpty) {
+              // Try to decrypt if it looks encrypted (contains ':' or is long base64-like string)
+              if (rawPhone.contains(':') || rawPhone.length > 50) {
+                final decrypted = EncryptionService().decrypt(rawPhone);
+                // Only use the decrypted value — never fall back to encrypted raw text
+                if (decrypted.isNotEmpty) {
+                  _userPhone = decrypted;
+                }
+              } else {
+                _userPhone = rawPhone;
+              }
             }
           }
         }
@@ -456,16 +470,18 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     );
 
     if (choice == null) return;
+    if (!mounted) return;
 
     DateTimeRange? picked;
 
     if (choice == 'single') {
+      if (!mounted) return;
       final DateTime? selectedDate = await showDatePicker(
         context: context,
         initialDate: _selectedRange?.start ?? today,
         firstDate: today,
         lastDate: today.add(const Duration(days: 365)),
-        selectableDayPredicate: (DateTime day) => !_isDateBlocked(day),
+        selectableDayPredicate: (day) => !_isDateBlocked(day),
         builder: (context, child) {
           return Theme(
             data: Theme.of(context).copyWith(
@@ -479,6 +495,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         picked = DateTimeRange(start: selectedDate, end: selectedDate);
       }
     } else {
+      if (!mounted) return;
       picked = await showDateRangePicker(
         context: context,
         initialDateRange: _selectedRange,
@@ -686,42 +703,31 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
         requestedAt: DateTime.now(),
       );
 
-      await _bookingService.createRequest(request);
+      final hostMsgSvc = HostMessageService();
+      final guestImageUrl = await SharedpreferenceHelper().getUserImage() ?? '';
+      final hostImageUrl =
+          (hostDoc.data() as Map<String, dynamic>)['Image']?.toString() ?? '';
+      final requestId = await _bookingService.createRequest(request);
 
       try {
-        String messageContent = _commentController.text.trim();
-        if (messageContent.isEmpty) {
-          messageContent =
-              'Hi, I have requested to book this hall. Looking forward to your response!';
-        } else {
-          messageContent =
-              'Hi, I have requested to book this hall.\n\nComment: $messageContent';
-        }
-
-        final hostMsgSvc = HostMessageService();
-        final guestImageUrl =
-            await SharedpreferenceHelper().getUserImage() ?? '';
-        final hostImageUrl =
-            (hostDoc.data() as Map<String, dynamic>)['Image']?.toString() ?? '';
-
-        final convoId = await hostMsgSvc.ensureConversation(
+        await hostMsgSvc.sendBookingRequestMessage(
+          requestId: requestId,
           guestId: _userId!,
           guestName: _userName ?? 'User',
           guestImageUrl: guestImageUrl,
           hostId: widget.hostId,
-          hallId: widget.hallId,
-          hallName: widget.hallName,
           hostName: hostName,
           hostImageUrl: hostImageUrl,
-        );
-
-        await hostMsgSvc.sendMessage(
-          conversationId: convoId,
-          senderId: _userId!,
-          text: messageContent,
+          hallId: widget.hallId,
+          hallName: widget.hallName,
+          hallImage: widget.hallImage,
+          requestedDate: startStr,
+          requestedEndDate: startStr == endStr ? null : endStr,
+          totalAmount: totalForRequest,
+          comment: _commentController.text.trim(),
         );
       } catch (e) {
-        debugPrint('Error sending initial booking message: $e');
+        debugPrint('Error sending booking request card: $e');
       }
 
       if (mounted) {

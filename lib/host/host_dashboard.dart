@@ -7,7 +7,7 @@ import 'package:eventbookingapp/host/create_hall.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class HostDashboard extends StatefulWidget {
-  const HostDashboard({Key? key}) : super(key: key);
+  const HostDashboard({super.key});
 
   @override
   State<HostDashboard> createState() => _HostDashboardState();

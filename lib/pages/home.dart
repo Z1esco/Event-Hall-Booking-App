@@ -8,11 +8,12 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:eventbookingapp/pages/categories_event.dart';
+import 'package:eventbookingapp/pages/categories_hall.dart';
 import 'package:eventbookingapp/pages/detail_page.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/user_display.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:geocoding/geocoding.dart';
@@ -50,7 +51,7 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     _authStream = FirebaseAuth.instance.authStateChanges();
-    _authStream.listen((User? user) {
+    _authStream.listen((user) {
       _currentUser = user;
       _loadUserDetails();
     });
@@ -72,7 +73,20 @@ class _HomeState extends State<Home> {
   // This allows the greeting to render instantly without waiting for a network request.
   Future<void> _loadUserDetails() async {
     setState(() => _isLoadingUserDetails = true);
-    _displayNameFromSharedPref = await SharedpreferenceHelper().getUserName();
+
+    // Local fallback
+    final localName = await SharedpreferenceHelper().getUserName();
+
+    // Try Firestore Username for the signed-in user
+    String? username;
+    try {
+      username = await UserDisplay.preferredUsernameForCurrentUser();
+    } catch (_) {
+      username = null;
+    }
+
+    _displayNameFromSharedPref = username ?? localName;
+
     if (mounted) {
       setState(() => _isLoadingUserDetails = false);
     }
@@ -83,30 +97,41 @@ class _HomeState extends State<Home> {
   Future<void> _getCurrentCity() async {
     setState(() => _isLoadingLocation = true);
     try {
-      LocationPermission permission = await Geolocator.requestPermission();
+      final LocationPermission permission =
+          await Geolocator.requestPermission();
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        if (mounted) setState(() => _currentCity = "Permission Denied");
+        if (mounted) {
+          setState(() => _currentCity = 'Location unavailable');
+        }
         return;
       }
+
       final Position position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.best,
         ),
       );
-      List<Placemark> placemarks =
+
+      final List<Placemark> placemarks =
           await placemarkFromCoordinates(position.latitude, position.longitude);
+
       if (mounted) {
         if (placemarks.isNotEmpty) {
-          setState(() => _currentCity = placemarks.first.locality);
+          setState(() => _currentCity = placemarks.first.locality ?? 'City');
         } else {
-          setState(() => _currentCity = "City not found");
+          setState(() => _currentCity = 'City not found');
         }
       }
     } catch (e) {
-      if (mounted) setState(() => _currentCity = "Error: City");
+      debugPrint('[Home] Error getting city: $e');
+      if (mounted) {
+        setState(() => _currentCity = 'Location error');
+      }
     } finally {
-      if (mounted) setState(() => _isLoadingLocation = false);
+      if (mounted) {
+        setState(() => _isLoadingLocation = false);
+      }
     }
   }
 
@@ -121,7 +146,7 @@ class _HomeState extends State<Home> {
     _hallStreamSubscription?.cancel();
     _hallStreamSubscription = _hallStream!.listen((snapshot) {
       if (mounted) {
-        debugPrint("--- Firestore Snapshot Received ---");
+        debugPrint('--- Firestore Snapshot Received ---');
         _allHallsData = snapshot.docs.map((doc) {
           var data = doc.data();
           data['id'] = doc.id;
@@ -132,10 +157,10 @@ class _HomeState extends State<Home> {
           _initiateSearch(_searchController.text);
         }
         setState(() => _isLoadingHalls = false);
-        debugPrint("--- Finished Processing Snapshot ---");
+        debugPrint('--- Finished Processing Snapshot ---');
       }
     }, onError: (error) {
-      debugPrint("Error in _hallStream listener: $error");
+      debugPrint('Error in _hallStream listener: $error');
       if (mounted) {
         setState(() {
           _isLoadingHalls = false;
@@ -167,9 +192,9 @@ class _HomeState extends State<Home> {
       setState(() {
         _searchActive = true;
         _tempSearchStore = _allHallsData.where((hall) {
-          String name = hall['Name']?.toString().toLowerCase() ?? "";
-          String location = hall['Location']?.toString().toLowerCase() ?? "";
-          String category = hall['Category']?.toString().toLowerCase() ?? "";
+          String name = hall['name']?.toString().toLowerCase() ?? '';
+          String location = hall['location']?.toString().toLowerCase() ?? '';
+          String category = hall['category']?.toString().toLowerCase() ?? '';
           return name.contains(query.toLowerCase()) ||
               location.contains(query.toLowerCase()) ||
               category.contains(query.toLowerCase());
@@ -179,7 +204,7 @@ class _HomeState extends State<Home> {
   }
 
   List<String> _extractHallImages(Map<String, dynamic> data) {
-    final raw = data['images'] ?? data['Images'];
+    final raw = data['images'];
     if (raw is List) {
       final list = raw
           .whereType<dynamic>()
@@ -189,7 +214,7 @@ class _HomeState extends State<Home> {
       if (list.isNotEmpty) return list;
     }
 
-    final fallback = (data['Image'] ?? data['image'])?.toString() ?? '';
+    final fallback = data['image']?.toString() ?? '';
     if (fallback.isNotEmpty) return [fallback];
     return const [];
   }
@@ -200,24 +225,24 @@ class _HomeState extends State<Home> {
     }
 
     if (!_isLoadingHalls && _allHallsData.isEmpty) {
-      return Center(
+      return const Center(
           child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 30.0),
+        padding: EdgeInsets.symmetric(vertical: 30.0),
         child: Text(
           'No halls available at the moment. Check back later!',
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16.0),
+          style: TextStyle(fontSize: 16.0),
         ),
       ));
     }
 
     List<Map<String, dynamic>> displayHalls = _allHallsData;
     if (_currentCity != null &&
-        _currentCity != "Permission Denied" &&
-        _currentCity != "City not found" &&
-        !_currentCity!.startsWith("Error:")) {
+        _currentCity != 'Permission Denied' &&
+        _currentCity != 'City not found' &&
+        !_currentCity!.startsWith('Error:')) {
       List<Map<String, dynamic>> cityHalls = _allHallsData
-          .where((hall) => hall["Location"] == _currentCity)
+          .where((hall) => hall['location'] == _currentCity)
           .toList();
       if (cityHalls.isNotEmpty) {
         displayHalls = cityHalls.take(5).toList();
@@ -229,12 +254,11 @@ class _HomeState extends State<Home> {
     }
 
     if (displayHalls.isEmpty && !_isLoadingHalls) {
-      return Center(
+      return const Center(
           child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 30.0),
+        padding: EdgeInsets.symmetric(vertical: 30.0),
         child: Text('No halls available to display currently.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16.0)),
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 16.0)),
       ));
     }
 
@@ -248,9 +272,9 @@ class _HomeState extends State<Home> {
           final imageUrls = _extractHallImages(ds);
           final imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
 
-          String displayDateText = "";
+          String displayDateText = '';
           bool canShowDate = false;
-          dynamic rawDateValue = ds["ListingDate"];
+          dynamic rawDateValue = ds['ListingDate'];
 
           if (rawDateValue is String && rawDateValue.isNotEmpty) {
             try {
@@ -273,7 +297,7 @@ class _HomeState extends State<Home> {
             }
           }
 
-          String dateForDetailPage = "";
+          String dateForDetailPage = '';
           if (rawDateValue is String) {
             dateForDetailPage = rawDateValue;
           } else if (rawDateValue is Timestamp) {
@@ -287,12 +311,12 @@ class _HomeState extends State<Home> {
                   MaterialPageRoute(
                       builder: (context) => DetailPage(
                           date: dateForDetailPage,
-                          detail: ds["Detail"] ?? "No details",
+                          detail: ds['detail'] ?? 'No details',
                           image: imageUrl,
-                          location: ds["Location"] ?? "Unknown location",
-                          name: ds["Name"] ?? "Unnamed Event",
-                          price: ds["Price"]?.toString() ?? "N/A",
-                          hallDocId: ds["id"] ?? "")));
+                          location: ds['location'] ?? 'Unknown location',
+                          name: ds['name'] ?? 'Unnamed Event',
+                          price: ds['price']?.toString() ?? 'N/A',
+                          hallDocId: ds['id'] ?? '')));
             },
             child: Padding(
               padding: const EdgeInsets.only(bottom: 20.0),
@@ -315,14 +339,14 @@ class _HomeState extends State<Home> {
                                     context,
                                     MaterialPageRoute(
                                       builder: (context) => DetailPage(
-                                        detail: ds["Detail"] ?? "No details",
+                                        detail: ds['detail'] ?? 'No details',
                                         image: imageUrl,
-                                        name: ds["Name"] ?? "Unnamed Hall",
-                                        price: ds["Price"]?.toString() ?? "N/A",
+                                        name: ds['name'] ?? 'Unnamed Hall',
+                                        price: ds['price']?.toString() ?? 'N/A',
                                         date: dateForDetailPage,
-                                        location: ds["Location"] ??
-                                            "Unknown location",
-                                        hallDocId: ds["id"]?.toString() ?? "",
+                                        location: ds['location'] ??
+                                            'Unknown location',
+                                        hallDocId: ds['id']?.toString() ?? '',
                                       ),
                                     ),
                                   );
@@ -333,9 +357,8 @@ class _HomeState extends State<Home> {
                                         height: 180,
                                         width: double.infinity,
                                         fit: BoxFit.cover,
-                                        loadingBuilder: (BuildContext context,
-                                            Widget child,
-                                            ImageChunkEvent? loadingProgress) {
+                                        loadingBuilder:
+                                            (context, child, loadingProgress) {
                                           if (loadingProgress == null) {
                                             return child;
                                           }
@@ -402,7 +425,7 @@ class _HomeState extends State<Home> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  ds["Name"] ?? "Unnamed Hall",
+                                  ds['name'] ?? 'Unnamed Hall',
                                   style: const TextStyle(
                                       color: Colors.black87,
                                       fontSize: 20.0,
@@ -414,7 +437,7 @@ class _HomeState extends State<Home> {
                               Padding(
                                 padding: const EdgeInsets.only(left: 8.0),
                                 child: Text(
-                                  "RM ${ds["Price"]?.toString() ?? "N/A"}",
+                                  "RM ${ds["price"]?.toString() ?? "N/A"}",
                                   style: const TextStyle(
                                       color: AppColors.primary,
                                       fontSize: 20.0,
@@ -433,7 +456,7 @@ class _HomeState extends State<Home> {
                             const SizedBox(width: 5.0),
                             Expanded(
                               child: Text(
-                                ds["Location"] ?? "Unknown location",
+                                ds['location'] ?? 'Unknown location',
                                 style: const TextStyle(
                                     color: Colors.black54, fontSize: 16.0),
                                 overflow: TextOverflow.ellipsis,
@@ -461,10 +484,10 @@ class _HomeState extends State<Home> {
 
     // Category list for the home filter row
     final categories = [
-      ("Music", "images/musical.png", "Music"),
-      ("Conference", "images/conference.png", "Conference"),
-      ("Party", "images/confetti.png", "Party"),
-      ("Wedding", "images/wedding_rings.png", "Wedding"),
+      ('Music', 'images/musical.png', 'Music'),
+      ('Conference', 'images/conference.png', 'Conference'),
+      ('Party', 'images/confetti.png', 'Party'),
+      ('Wedding', 'images/wedding_rings.png', 'Wedding'),
     ];
 
     if (isAppStillLoading &&
@@ -480,11 +503,11 @@ class _HomeState extends State<Home> {
             Color(0xFFF3F0EC),
             Color(0xFFEDE9E4),
           ], begin: Alignment.topLeft, end: Alignment.bottomRight)),
-          child: SafeArea(
+          child: const SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 0.0),
-              child: const SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 0.0),
+              child: SingleChildScrollView(
                 child: SkeletonHomePage(),
               ),
             ),
@@ -524,8 +547,8 @@ class _HomeState extends State<Home> {
                             Flexible(
                               child: Text(
                                 _isLoadingLocation
-                                    ? "Locating..."
-                                    : (_currentCity ?? "N/A"),
+                                    ? 'Locating...'
+                                    : (_currentCity ?? 'N/A'),
                                 style: TextStyle(
                                     color: colorScheme.onSurface,
                                     fontSize: 18.0,
@@ -588,7 +611,7 @@ class _HomeState extends State<Home> {
                           width: 2,
                         ),
                       ),
-                      hintText: "Search halls, locations, categories...",
+                      hintText: 'Search halls, locations, categories...',
                       hintStyle: TextStyle(
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 15,
@@ -621,7 +644,7 @@ class _HomeState extends State<Home> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              "Categories",
+                              'Categories',
                               style: TextStyle(
                                   color: Colors.black87,
                                   fontSize: 20.0,
@@ -650,11 +673,11 @@ class _HomeState extends State<Home> {
                               ),
                             ),
                             const SizedBox(height: 25.0),
-                            Row(
+                            const Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: const [
+                              children: [
                                 Text(
-                                  "Available Halls",
+                                  'Available Halls',
                                   style: TextStyle(
                                       color: Colors.black87,
                                       fontSize: 20.0,
@@ -686,8 +709,8 @@ class _HomeState extends State<Home> {
           Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => CategoriesEvent(
-                  eventcategory: categoryValueForFilter,
+                builder: (context) => CategoriesHall(
+                  hallCategory: categoryValueForFilter,
                 ),
               ));
         },
@@ -739,15 +762,15 @@ class _HomeState extends State<Home> {
   }
 
   Widget buildResultCard(Map<String, dynamic> data) {
-    String name = data["Name"] ?? "Unnamed Hall";
-    String price = data["Price"]?.toString() ?? "N/A";
-    String location = data["Location"] ?? "Unknown";
+    String name = data['name'] ?? 'Unnamed Hall';
+    String price = data['price']?.toString() ?? 'N/A';
+    String location = data['location'] ?? 'Unknown';
     final imageUrls = _extractHallImages(data);
     final imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
-    String detail = data["Detail"] ?? "No details";
+    String detail = data['detail'] ?? 'No details';
 
-    String dateForDetailPage = "";
-    dynamic rawDateValueFromResultCard = data["ListingDate"];
+    String dateForDetailPage = '';
+    dynamic rawDateValueFromResultCard = data['ListingDate'];
 
     if (rawDateValueFromResultCard is String) {
       dateForDetailPage = rawDateValueFromResultCard;
@@ -769,7 +792,7 @@ class _HomeState extends State<Home> {
                         price: price,
                         date: dateForDetailPage,
                         location: location,
-                        hallDocId: data["id"]?.toString() ?? "",
+                        hallDocId: data['id']?.toString() ?? '',
                       )));
         },
         child: Material(
@@ -799,7 +822,7 @@ class _HomeState extends State<Home> {
                             price: price,
                             date: dateForDetailPage,
                             location: location,
-                            hallDocId: data["id"]?.toString() ?? "",
+                            hallDocId: data['id']?.toString() ?? '',
                           ),
                         ),
                       );
@@ -810,8 +833,7 @@ class _HomeState extends State<Home> {
                             height: 75,
                             width: 75,
                             fit: BoxFit.cover,
-                            loadingBuilder: (BuildContext context, Widget child,
-                                ImageChunkEvent? loadingProgress) {
+                            loadingBuilder: (context, child, loadingProgress) {
                               if (loadingProgress == null) return child;
                               return Container(
                                   height: 75,
@@ -866,7 +888,7 @@ class _HomeState extends State<Home> {
                       ),
                       const SizedBox(height: 5.0),
                       Text(
-                        "RM $price",
+                        'RM $price',
                         style: const TextStyle(
                             color: AppColors.primary,
                             fontSize: 16.0,

@@ -116,6 +116,89 @@ class HostMessageService {
     await batch.commit();
   }
 
+  Future<void> deleteConversation(String conversationId) async {
+    final convRef = _db.collection(_collection).doc(conversationId);
+    final messagesSnap = await convRef.collection('messages').get();
+
+    var batch = _db.batch();
+    var opCount = 0;
+    for (final doc in messagesSnap.docs) {
+      batch.delete(doc.reference);
+      opCount++;
+
+      if (opCount >= 450) {
+        await batch.commit();
+        batch = _db.batch();
+        opCount = 0;
+      }
+    }
+
+    batch.delete(convRef);
+    await batch.commit();
+  }
+
+  Future<String> sendBookingRequestMessage({
+    required String requestId,
+    required String guestId,
+    required String guestName,
+    String guestImageUrl = '',
+    required String hostId,
+    required String hostName,
+    String hostImageUrl = '',
+    required String hallId,
+    required String hallName,
+    required String hallImage,
+    required String requestedDate,
+    String? requestedEndDate,
+    required double totalAmount,
+    String? comment,
+  }) async {
+    final conversationId = await ensureConversation(
+      guestId: guestId,
+      guestName: guestName,
+      guestImageUrl: guestImageUrl,
+      hostId: hostId,
+      hallId: hallId,
+      hallName: hallName,
+      hostName: hostName,
+      hostImageUrl: hostImageUrl,
+    );
+
+    final trimmedComment = comment?.trim() ?? '';
+    final messageText = trimmedComment.isEmpty
+        ? 'I have requested to book this hall.'
+        : 'I have requested to book this hall.\n\nComment: $trimmedComment';
+
+    final batch = _db.batch();
+    final convRef = _db.collection(_collection).doc(conversationId);
+    final msgRef = convRef.collection('messages').doc();
+
+    batch.set(msgRef, {
+      'senderId': guestId,
+      'text': messageText,
+      'type': 'booking_request',
+      'bookingStatus': 'pending',
+      'hallId': hallId,
+      'hallName': hallName,
+      'hallImage': hallImage,
+      'bookingRequestId': requestId,
+      'requestedDate': requestedDate,
+      'requestedEndDate': requestedEndDate,
+      'totalAmount': totalAmount,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    batch.set(convRef, {
+      'lastMessage': 'Booking request for $hallName',
+      'lastMessageAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'guestArchived': false,
+    }, SetOptions(merge: true));
+
+    await batch.commit();
+    return conversationId;
+  }
+
   /// Conversations where the current user is the guest (renter).
   Stream<List<HostConversationSummary>> guestConversationsStream(
       String guestId) {
@@ -125,7 +208,7 @@ class HostMessageService {
         .snapshots()
         .map((snap) {
       final list =
-          snap.docs.map((d) => HostConversationSummary.fromDoc(d)).toList();
+          snap.docs.map(HostConversationSummary.fromDoc).toList();
       list.sort((a, b) {
         final ta = a.lastMessageAt;
         final tb = b.lastMessageAt;
@@ -146,7 +229,7 @@ class HostMessageService {
         .snapshots()
         .map((snap) {
       final list =
-          snap.docs.map((d) => HostConversationSummary.fromDoc(d)).toList();
+          snap.docs.map(HostConversationSummary.fromDoc).toList();
       list.sort((a, b) {
         final ta = a.lastMessageAt;
         final tb = b.lastMessageAt;
@@ -167,7 +250,7 @@ class HostMessageService {
         .orderBy('createdAt', descending: false)
         .snapshots()
         .map(
-            (snap) => snap.docs.map((d) => HostChatMessage.fromDoc(d)).toList())
+            (snap) => snap.docs.map(HostChatMessage.fromDoc).toList())
         .handleError((e, st) {
       debugPrint('[HostMessageService] messagesStream error: $e');
     });

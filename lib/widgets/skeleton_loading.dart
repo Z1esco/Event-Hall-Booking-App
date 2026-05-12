@@ -133,33 +133,33 @@ class SkeletonHallCard extends StatelessWidget {
         color: Colors.white,
         child: Container(
           padding: const EdgeInsets.all(12.0),
-          child: Column(
+          child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Image placeholder
-              const SkeletonBox(
+              SkeletonBox(
                 width: double.infinity,
                 height: 180,
                 borderRadius: 10,
               ),
-              const SizedBox(height: 10.0),
+              SizedBox(height: 10.0),
               // Title + price row
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                padding: EdgeInsets.symmetric(horizontal: 4.0),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
+                  children: [
                     SkeletonBox(width: 160, height: 22),
                     SkeletonBox(width: 80, height: 22),
                   ],
                 ),
               ),
-              const SizedBox(height: 8.0),
+              SizedBox(height: 8.0),
               // Location row
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                padding: EdgeInsets.symmetric(horizontal: 4.0),
                 child: Row(
-                  children: const [
+                  children: [
                     SkeletonCircle(size: 18),
                     SizedBox(width: 5.0),
                     SkeletonBox(width: 120, height: 16),
@@ -186,8 +186,8 @@ class SkeletonHomePage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Location row
-          Row(
-            children: const [
+          const Row(
+            children: [
               SkeletonCircle(size: 22),
               SizedBox(width: 5),
               SkeletonBox(width: 100, height: 18),
@@ -264,11 +264,11 @@ class SkeletonCategoryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: Colors.grey.shade200),
       ),
-      child: Column(
+      child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Image placeholder
-          const ClipRRect(
+          ClipRRect(
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(24),
               topRight: Radius.circular(24),
@@ -280,10 +280,10 @@ class SkeletonCategoryCard extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(12.0),
+            padding: EdgeInsets.all(12.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 SkeletonBox(width: 180, height: 22),
                 SizedBox(height: 8),
                 Row(
@@ -349,19 +349,19 @@ class SkeletonBookingRequestCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                const Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
+                  children: [
                     SkeletonBox(width: 160, height: 18),
                     SkeletonBox(width: 70, height: 24, borderRadius: 999),
                   ],
                 ),
                 const SizedBox(height: 16),
                 // Info rows
-                ...List.generate(3, (_) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                ...List.generate(3, (_) => const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
                   child: Row(
-                    children: const [
+                    children: [
                       SkeletonCircle(size: 18),
                       SizedBox(width: 8),
                       SkeletonBox(width: 60, height: 14),
@@ -417,8 +417,8 @@ class SkeletonHostDashboard extends StatelessWidget {
             const SkeletonBox(width: 100, height: 24),
             const SizedBox(height: 20),
             // Stat cards row
-            Row(
-              children: const [
+            const Row(
+              children: [
                 Expanded(
                   child: SkeletonBox(
                     width: double.infinity,
@@ -437,8 +437,8 @@ class SkeletonHostDashboard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 15),
-            Row(
-              children: const [
+            const Row(
+              children: [
                 Expanded(
                   child: SkeletonBox(
                     width: double.infinity,
@@ -518,15 +518,15 @@ class SkeletonProfilePage extends StatelessWidget {
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: Colors.grey.shade200),
               ),
-              child: Column(
+              child: const Column(
                 children: [
                   Row(
                     children: [
-                      const SkeletonCircle(size: 72),
-                      const SizedBox(width: 18),
+                      SkeletonCircle(size: 72),
+                      SizedBox(width: 18),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
+                        children: [
                           SkeletonBox(width: 140, height: 22),
                           SizedBox(height: 6),
                           SkeletonBox(width: 50, height: 14),
@@ -534,10 +534,10 @@ class SkeletonProfilePage extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: const [
+                    children: [
                       SkeletonBox(width: 60, height: 36),
                       SkeletonBox(width: 60, height: 36),
                       SkeletonBox(width: 80, height: 36),
@@ -548,8 +548,8 @@ class SkeletonProfilePage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             // Coming soon / menu cards
-            Row(
-              children: const [
+            const Row(
+              children: [
                 Expanded(
                   child: SkeletonBox(
                     width: double.infinity,
@@ -618,11 +618,11 @@ class SkeletonInboxList extends StatelessWidget {
       child: Column(
         children: List.generate(
           count,
-          (_) => Padding(
+          (_) => const Padding(
             padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
-              children: const [
+              children: [
                 SkeletonCircle(size: 48),
                 SizedBox(width: 12),
                 Expanded(

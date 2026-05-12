@@ -16,7 +16,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class RoleBasedEntry extends StatefulWidget {
-  const RoleBasedEntry({Key? key}) : super(key: key);
+  const RoleBasedEntry({super.key});
 
   @override
   State<RoleBasedEntry> createState() => _RoleBasedEntryState();
@@ -40,7 +40,7 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
       if (userId == null || userId.isEmpty) {
         // User not logged in
         setState(() {
-          _homeWidget = SignUp();
+          _homeWidget = const SignUp();
           _isLoading = false;
         });
         return;
@@ -52,7 +52,7 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
         // Auth session expired — go to sign up
         await SharedpreferenceHelper().clearUserData();
         setState(() {
-          _homeWidget = SignUp();
+          _homeWidget = const SignUp();
           _isLoading = false;
         });
         return;
@@ -91,7 +91,7 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
       if (roleData == null) {
         // User doesn't have role data, default to user
         setState(() {
-          _homeWidget = BottomNav();
+          _homeWidget = const BottomNav();
           _isLoading = false;
         });
         return;
@@ -107,7 +107,7 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
           home = const HostBottomNav();
           break;
         case UserRole.user:
-          home = BottomNav();
+          home = const BottomNav();
           break;
       }
 
@@ -119,7 +119,7 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
       debugPrint('[RoleBasedEntry] Error determining role: $e');
       // Default to sign up on error
       setState(() {
-        _homeWidget = SignUp();
+        _homeWidget = const SignUp();
         _isLoading = false;
       });
     }
@@ -142,6 +142,6 @@ class _RoleBasedEntryState extends State<RoleBasedEntry> {
       );
     }
 
-    return _homeWidget ?? SignUp();
+    return _homeWidget ?? const SignUp();
   }
 }

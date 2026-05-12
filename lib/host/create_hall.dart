@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/user_display.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
@@ -17,8 +18,7 @@ class CreateHall extends StatefulWidget {
   final String? existingHallId;
   final Map<String, dynamic>? existingHallData;
 
-  const CreateHall({Key? key, this.existingHallId, this.existingHallData})
-      : super(key: key);
+  const CreateHall({super.key, this.existingHallId, this.existingHallData});
 
   @override
   State<CreateHall> createState() => _CreateHallState();
@@ -44,6 +44,10 @@ class _CreateHallState extends State<CreateHall> {
   bool _isEditing = false;
   String _selectedCategory = 'Wedding';
   double _capacity = 300;
+  double _toiletCount = 1;
+  double _prayerHallCount = 0;
+  double _babyRoomCount = 0;
+  double _restRoomCount = 0;
   double _pricePerDay = 1500;
 
   LatLng _mapCenter = const LatLng(3.1390, 101.6869);
@@ -53,11 +57,9 @@ class _CreateHallState extends State<CreateHall> {
 
   final List<String> _categories = [
     'Wedding',
-    'Birthday',
-    'Corporate',
-    'Concert',
     'Conference',
-    'Other'
+    'Music',
+    'Party',
   ];
   final List<String> _selectedAmenities = [];
   final List<String> _availableAmen = [
@@ -116,6 +118,19 @@ class _CreateHallState extends State<CreateHall> {
       _mapCenter = _selectedLocation!;
     }
 
+    _toiletCount =
+        double.tryParse((data['toiletCount'] ?? '1').toString()) ?? 1;
+    _prayerHallCount = double.tryParse(
+            (data['prayerHallCount'] ?? data['prayerRoomCount'] ?? '0')
+                .toString()) ??
+        0;
+    _babyRoomCount =
+        double.tryParse((data['babyRoomCount'] ?? '0').toString()) ?? 0;
+    _restRoomCount = double.tryParse(
+            (data['restRoomCount'] ?? data['restroomCount'] ?? '0')
+                .toString()) ??
+        0;
+
     if (data['images'] is List) {
       _existingImageUrls = List<String>.from(data['images']);
     } else if (data['image'] != null) {
@@ -125,7 +140,8 @@ class _CreateHallState extends State<CreateHall> {
 
   Future<void> _loadHostData() async {
     _hostId = await SharedpreferenceHelper().getUserId();
-    _hostName = await SharedpreferenceHelper().getUserName();
+    _hostName = await UserDisplay.preferredUsernameForCurrentUser() ??
+        await SharedpreferenceHelper().getUserName();
     _hostEmail = await SharedpreferenceHelper().getUserEmail();
     if (mounted) setState(() {});
   }
@@ -319,6 +335,62 @@ class _CreateHallState extends State<CreateHall> {
                               divisions: 299,
                               onChanged: (value) {
                                 setState(() => _capacity = value);
+                              },
+                            ),
+                            const SizedBox(height: 15),
+                            _buildSliderCard(
+                              context,
+                              icon: Icons.wc_outlined,
+                              title: 'Toilets',
+                              valueLabel: '${_toiletCount.round()} rooms',
+                              min: 0,
+                              max: 20,
+                              value: _toiletCount,
+                              divisions: 20,
+                              onChanged: (value) {
+                                setState(() => _toiletCount = value);
+                              },
+                            ),
+                            const SizedBox(height: 15),
+                            _buildSliderCard(
+                              context,
+                              icon: Icons.mosque_outlined,
+                              title: 'Prayer halls',
+                              valueLabel: '${_prayerHallCount.round()} rooms',
+                              min: 0,
+                              max: 20,
+                              value: _prayerHallCount,
+                              divisions: 20,
+                              onChanged: (value) {
+                                setState(() => _prayerHallCount = value);
+                              },
+                            ),
+                            const SizedBox(height: 15),
+                            _buildSliderCard(
+                              context,
+                              icon: Icons.child_care_outlined,
+                              title: 'Baby rooms',
+                              valueLabel: '${_babyRoomCount.round()} rooms',
+                              min: 0,
+                              max: 20,
+                              value: _babyRoomCount,
+                              divisions: 20,
+                              onChanged: (value) {
+                                setState(() => _babyRoomCount = value);
+                              },
+                            ),
+                            const SizedBox(height: 15),
+                            _buildSliderCard(
+                              context,
+                              icon: Icons.meeting_room_outlined,
+                              title: 'Rest rooms',
+                              valueLabel: '${_restRoomCount.round()} rooms',
+                              min: 0,
+                              max: 20,
+                              value: _restRoomCount,
+                              divisions: 20,
+                              onChanged: (value) {
+                                setState(() => _restRoomCount = value);
                               },
                             ),
                             const SizedBox(height: 15),
@@ -727,6 +799,10 @@ class _CreateHallState extends State<CreateHall> {
 
       final priceValue = _pricePerDay.round();
       final capacityValue = _capacity.round();
+      final toiletValue = _toiletCount.round();
+      final prayerHallValue = _prayerHallCount.round();
+      final babyRoomValue = _babyRoomCount.round();
+      final restRoomValue = _restRoomCount.round();
 
       // Create hall document
       Map<String, dynamic> hallData = {
@@ -734,21 +810,18 @@ class _CreateHallState extends State<CreateHall> {
         'ownerName': _hostName,
         'ownerEmail': _hostEmail,
         'name': sanitizedName,
-        'Name': sanitizedName,
         'location': sanitizedLocation,
-        'Location': sanitizedLocation,
         'price': '$priceValue',
-        'Price': '$priceValue',
         'pricePerDay': priceValue,
         'capacity': capacityValue,
+        'toiletCount': toiletValue,
+        'prayerRoomCount': prayerHallValue,
+        'babyRoomCount': babyRoomValue,
+        'restroomCount': restRoomValue,
         'category': _selectedCategory,
-        'Category': _selectedCategory,
         'detail': sanitizedDetail,
-        'Detail': sanitizedDetail,
         'image': imageUrls.first,
-        'Image': imageUrls.first,
         'images': imageUrls,
-        'Images': imageUrls,
         'amenities': selectedAmenities,
         if (_selectedLocation != null) 'latitude': _selectedLocation!.latitude,
         if (_selectedLocation != null)
@@ -758,10 +831,13 @@ class _CreateHallState extends State<CreateHall> {
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
-        'SearchKey': sanitizedName.isNotEmpty
-            ? sanitizedName.substring(0, 1).toUpperCase()
-            : '',
-        'UpdatedName': sanitizedName.toUpperCase(),
+        'keywords': sanitizedName.isNotEmpty
+            ? sanitizedName
+                .toLowerCase()
+                .split(RegExp(r'\s+'))
+                .where((w) => w.isNotEmpty)
+                .toList()
+            : [],
         'ListingDate': DateFormat('yyyy-MM-dd').format(DateTime.now()),
       };
 

@@ -22,6 +22,7 @@ class ProfilePersonalInfoPage extends StatefulWidget {
 
 class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
   String? _profileName;
+  String? _legalName;
   String? _profileEmail;
   String? _username;
   String? _userId;
@@ -45,11 +46,27 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
     _profileName = await SharedpreferenceHelper().getUserName();
     _phoneNumber = await SharedpreferenceHelper().getPhoneNumber();
 
+    // Clear corrupted encrypted-string value if it somehow got saved to secure storage
+    if (_phoneNumber != null &&
+        _phoneNumber!.isNotEmpty &&
+        _phoneNumber!.contains(':')) {
+      debugPrint(
+          '[ProfilePersonalInfo] Clearing corrupted encrypted phone from SharedPreferences');
+      await SharedpreferenceHelper().savePhoneNumber('');
+      _phoneNumber = null;
+    }
+
     try {
       final userDoc = await DatabaseMethods().getUserInfo(_userId!);
       if (userDoc != null && userDoc.exists) {
         final data = userDoc.data() as Map<String, dynamic>?;
         if (data != null) {
+          // Legal name comes from Firestore – set during ID verification
+          final legalNameRaw = data['Name']?.toString().trim();
+          if (legalNameRaw != null && legalNameRaw.isNotEmpty) {
+            _legalName = legalNameRaw;
+          }
+
           final usernameRaw = data['Username']?.toString().trim();
           if (usernameRaw != null && usernameRaw.isNotEmpty) {
             _username = usernameRaw;
@@ -64,11 +81,41 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
           if ((_phoneNumber == null || _phoneNumber!.isEmpty) &&
               data['Phone'] != null) {
             _phoneNumber = EncryptionService().decrypt(data['Phone'] as String);
+
+            // If decryption failed but data looks like a phone number, use it as-is.
+            // IMPORTANT: Encrypted strings contain "iv:ciphertext" format (colon separator).
+            // Skip the fallback if the string contains ":" to avoid treating encrypted data as a phone.
+            if ((_phoneNumber == null || _phoneNumber!.isEmpty) &&
+                data['Phone'] is String &&
+                (data['Phone'] as String).length >= 7 &&
+                !(data['Phone'] as String).contains(':')) {
+              final phoneStr = data['Phone'] as String;
+              if (phoneStr.replaceAll(RegExp(r'[^0-9]'), '').length >= 7) {
+                debugPrint(
+                    '[ProfilePersonalInfo] Decryption failed; using plaintext phone fallback');
+                _phoneNumber = phoneStr;
+              }
+            }
+
+            if (_phoneNumber != null && _phoneNumber!.isNotEmpty) {
+              await SharedpreferenceHelper().savePhoneNumber(_phoneNumber!);
+            }
+          }
+
+          // Fallback: use Firebase Auth phoneNumber as authoritative source
+          if ((_phoneNumber == null || _phoneNumber!.isEmpty) &&
+              user.phoneNumber != null &&
+              user.phoneNumber!.isNotEmpty) {
+            _phoneNumber = user.phoneNumber;
             await SharedpreferenceHelper().savePhoneNumber(_phoneNumber!);
+            debugPrint(
+                '[ProfilePersonalInfo] Using Firebase Auth phoneNumber as authoritative source');
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[ProfilePersonalInfo] Error loading initial user data: $e');
+    }
 
     if (_profileEmail == null || _profileEmail!.isEmpty) {
       try {
@@ -78,9 +125,16 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
           if (data != null && data['Email'] != null) {
             _profileEmail =
                 EncryptionService().decrypt(data['Email'] as String);
+            // If decryption failed but looks like email, use as-is
+            if ((_profileEmail == null || _profileEmail!.isEmpty) &&
+                (data['Email'] as String).contains('@')) {
+              _profileEmail = data['Email'] as String;
+            }
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[ProfilePersonalInfo] Error loading fallback email: $e');
+      }
     }
     if (_profileEmail == null || _profileEmail!.isEmpty) {
       _profileEmail = user.email;
@@ -90,6 +144,81 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
       _profileName = user.displayName;
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  void _showEditLegalNameDialog() {
+    final controller = TextEditingController(text: _legalName ?? '');
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Edit Legal Name'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: 'Enter your full legal name',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary, width: 2),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child:
+                Text('Cancel', style: TextStyle(color: Colors.grey.shade600)),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final newName = controller.text.trim();
+              if (newName.isEmpty) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Name cannot be empty.')),
+                  );
+                }
+                return;
+              }
+
+              if (_userId == null) return;
+
+              try {
+                await DatabaseMethods().updateUserProfile(_userId!, {
+                  'Name': newName,
+                });
+
+                // Also update Firebase Auth displayName for consistency
+                final user = FirebaseAuth.instance.currentUser;
+                if (user != null) {
+                  await user.updateDisplayName(newName);
+                }
+
+                if (mounted) {
+                  setState(() => _legalName = newName);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('Legal name updated successfully!')),
+                  );
+                }
+
+                if (ctx.mounted) Navigator.pop(ctx);
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(AppErrorMessages.forUser(e))),
+                  );
+                }
+              }
+            },
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showEditUsernameDialog() {
@@ -306,14 +435,10 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
           children: [
             ProfileSettingRow(
               label: 'Legal name',
-              value: _profileName ?? 'Not provided',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Legal name cannot be changed.'),
-                  ),
-                );
-              },
+              value: (_legalName != null && _legalName!.isNotEmpty)
+                  ? _legalName!
+                  : 'Not set',
+              onTap: _showEditLegalNameDialog,
             ),
             const ProfileListDivider(),
             ProfileSettingRow(

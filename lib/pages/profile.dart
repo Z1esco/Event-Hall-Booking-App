@@ -19,6 +19,7 @@ import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/role_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/user_display.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -41,8 +42,10 @@ class Profile extends StatefulWidget {
 }
 
 class _ProfileState extends State<Profile> {
-  String? _profileImageUrl, _profileName, _profileEmail, _userId;
+  String? _profileImageUrl, _profileName, _profileEmail, _profilePhone, _userId;
   int _verificationLevel = 0;
+  bool _emailVerified = false;
+  bool _phoneVerified = false;
   File? _selectedImageFile;
   final ImagePicker _picker = ImagePicker();
   final RoleService _roleService = RoleService();
@@ -75,7 +78,7 @@ class _ProfileState extends State<Profile> {
             Navigator.pushAndRemoveUntil(
               context,
               MaterialPageRoute(builder: (context) => const SignUp()),
-              (Route<dynamic> route) => false,
+              (route) => false,
             );
           }
         });
@@ -85,32 +88,105 @@ class _ProfileState extends State<Profile> {
     }
 
     _userId = firebaseUser.uid;
+    debugPrint('[Profile] Loading profile for userId: $_userId');
 
+    // Load email
     _profileEmail = await SharedpreferenceHelper().getUserEmail();
-    _profileName = await SharedpreferenceHelper().getUserName();
+    debugPrint('[Profile] Email from SharedPrefs: $_profileEmail');
+
+    // Load phone number
+    _profilePhone = await SharedpreferenceHelper().getPhoneNumber();
+    debugPrint('[Profile] Phone from SharedPrefs: $_profilePhone');
+
+    // Prefer Firestore Username when available; fall back to local stored name.
+    _profileName = await UserDisplay.preferredUsernameForCurrentUser() ??
+        await SharedpreferenceHelper().getUserName();
     _profileImageUrl = await SharedpreferenceHelper().getUserImage();
 
-    if (_profileEmail == null || _profileEmail!.isEmpty) {
-      try {
-        final userDoc = await DatabaseMethods().getUserInfo(_userId!);
-        if (userDoc != null && userDoc.exists) {
-          final data = userDoc.data() as Map<String, dynamic>?;
-          if (data != null && data['Email'] != null) {
+    // Load verification status and data from Firestore
+    bool firestoreEmailVerified = false;
+    bool firestorePhoneVerified = false;
+    try {
+      final userDoc = await DatabaseMethods().getUserInfo(_userId!);
+      if (userDoc != null && userDoc.exists) {
+        final data = userDoc.data() as Map<String, dynamic>?;
+        if (data != null) {
+          // Check verification flags
+          firestoreEmailVerified = data['emailVerified'] == true;
+          firestorePhoneVerified = data['phoneVerified'] == true;
+          debugPrint(
+              '[Profile] Firestore verification - email: $firestoreEmailVerified, phone: $firestorePhoneVerified');
+
+          // Fallback: load email from Firestore if not in SharedPrefs
+          if ((_profileEmail == null || _profileEmail!.isEmpty) &&
+              data['Email'] != null) {
             final encryptedEmail = data['Email'] as String;
             _profileEmail = EncryptionService().decrypt(encryptedEmail);
+            debugPrint(
+                '[Profile] Email decrypted from Firestore: $_profileEmail');
+
+            // Fallback: if decryption failed but data looks like plain text email, use it as-is
+            if ((_profileEmail == null || _profileEmail!.isEmpty) &&
+                encryptedEmail.contains('@')) {
+              debugPrint(
+                  '[Profile] Decryption failed; using legacy plain-text email');
+              _profileEmail = encryptedEmail;
+            }
+          }
+
+          // Fallback: load phone from Firestore if not in SharedPrefs
+          if ((_profilePhone == null || _profilePhone!.isEmpty) &&
+              data['Phone'] != null) {
+            final encryptedPhone = data['Phone'] as String;
+            _profilePhone = EncryptionService().decrypt(encryptedPhone);
+            debugPrint(
+                '[Profile] Phone decrypted from Firestore: $_profilePhone');
+
+            // If decryption failed but data looks like a phone number, use it as-is
+            if ((_profilePhone == null || _profilePhone!.isEmpty) &&
+                encryptedPhone.isNotEmpty &&
+                encryptedPhone.length >= 7) {
+              // Check if it looks like a phone number (contains digits)
+              if (encryptedPhone.replaceAll(RegExp(r'[^0-9]'), '').length >=
+                  7) {
+                debugPrint(
+                    '[Profile] Decryption failed; using plaintext phone fallback');
+                _profilePhone = encryptedPhone;
+              }
+            }
+
+            if (_profilePhone != null && _profilePhone!.isNotEmpty) {
+              await SharedpreferenceHelper().savePhoneNumber(_profilePhone!);
+            }
           }
         }
-      } catch (e) {
-        debugPrint('Error decrypting email from Firestore: $e');
+      }
+    } catch (e) {
+      debugPrint('Error loading user data from Firestore: $e');
+    }
+
+    // Final fallback to Firebase Auth
+    if (_profileEmail == null || _profileEmail!.isEmpty) {
+      _profileEmail = firebaseUser.email;
+      debugPrint('[Profile] Email from Firebase Auth: $_profileEmail');
+    }
+
+    if (_profilePhone == null || _profilePhone!.isEmpty) {
+      _profilePhone = firebaseUser.phoneNumber;
+      if (_profilePhone != null && _profilePhone!.isNotEmpty) {
+        debugPrint('[Profile] Phone from Firebase Auth: $_profilePhone');
       }
     }
 
-    if (_profileEmail == null || _profileEmail!.isEmpty) {
-      _profileEmail = firebaseUser.email;
-    }
+    // Calculate verification level from actual verified data
+    // Priority: Firestore flags > Firebase Auth flags
+    _emailVerified = firestoreEmailVerified || firebaseUser.emailVerified;
+    _phoneVerified = firestorePhoneVerified ||
+        (firebaseUser.phoneNumber != null && _profilePhone != null);
+    _verificationLevel = (_emailVerified ? 1 : 0) + (_phoneVerified ? 1 : 0);
 
-    _verificationLevel = (firebaseUser.emailVerified ? 1 : 0) +
-        (firebaseUser.phoneNumber != null ? 1 : 0);
+    debugPrint(
+        '[Profile] Final verification level: $_verificationLevel (email: $_emailVerified, phone: $_phoneVerified)');
 
     if ((_profileName == null || _profileName!.isEmpty) &&
         firebaseUser.displayName != null) {
@@ -172,7 +248,7 @@ class _ProfileState extends State<Profile> {
               message: 'Switching to host',
             ),
           ),
-          (Route<dynamic> route) => false,
+          (route) => false,
         );
       }
     } catch (e) {
@@ -258,7 +334,7 @@ class _ProfileState extends State<Profile> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (BuildContext bc) {
+      builder: (bc) {
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -308,7 +384,7 @@ class _ProfileState extends State<Profile> {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (context) => const SignUp()),
-          (Route<dynamic> route) => false,
+          (route) => false,
         );
       }
     } catch (e) {
@@ -772,25 +848,26 @@ class _ProfileState extends State<Profile> {
           _buildMenuTile(
             'My halls',
             Icons.home_work_outlined,
-            () => _pushSubpage(const MyHalls()),
+            () => _pushSubpage(const MyHalls(showBackButton: true)),
           ),
           const ProfileListDivider(),
           _buildMenuTile(
             'Booking requests',
             Icons.request_page_outlined,
-            () => _pushSubpage(const HostBookingRequests()),
+            () => _pushSubpage(const HostBookingRequests(showBackButton: true)),
           ),
           const ProfileListDivider(),
           _buildMenuTile(
             'Availability calendar',
             Icons.calendar_today_rounded,
-            () => _pushSubpage(const HostAvailabilityCalendar()),
+            () => _pushSubpage(
+                const HostAvailabilityCalendar(showBackButton: true)),
           ),
           const ProfileListDivider(),
           _buildMenuTile(
             'Messages',
             Icons.chat_bubble_outline_rounded,
-            () => _pushSubpage(const HostInboxPage()),
+            () => _pushSubpage(const HostInboxPage(showBackButton: true)),
           ),
         ],
       ),

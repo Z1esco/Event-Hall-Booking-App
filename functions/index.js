@@ -1,7 +1,13 @@
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 const {onDocumentCreated} = require("firebase-functions/v2/firestore");
+const {defineSecret} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
+const crypto = require("crypto");
+
+// Master secret for deriving per-user encryption seeds.
+// Set via: firebase functions:secrets:set ENCRYPTION_MASTER_SECRET
+const ENCRYPTION_MASTER_SECRET = defineSecret("ENCRYPTION_MASTER_SECRET");
 
 admin.initializeApp();
 
@@ -45,7 +51,17 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
         return;
       }
 
-      if (!userRecord.emailVerified) {
+      // Google/Apple verify emails server-side, but the emailVerified flag
+      // can be unexpectedly false for OAuth users. Treat them as verified.
+      const oauthProviders = new Set(
+        (userRecord.providerData || [])
+          .map((p) => p.providerId)
+          .filter((pid) => pid === "google.com" || pid === "apple.com"),
+      );
+      const isEmailVerified =
+        userRecord.emailVerified || oauthProviders.size > 0;
+
+      if (!isEmailVerified) {
         logger.info("autoApproveHostOnApplicationCreate: skipped (email)", {
           uid,
           applicationId,
@@ -145,7 +161,13 @@ exports.finalizeHostVerification = onCall(
 
   const uid = request.auth.uid;
   const userRecord = await admin.auth().getUser(uid);
-  if (!userRecord.emailVerified) {
+  // Google/Apple verify emails server-side; treat them as verified.
+  const oauthProviders = new Set(
+    (userRecord.providerData || [])
+      .map((p) => p.providerId)
+      .filter((pid) => pid === "google.com" || pid === "apple.com"),
+  );
+  if (!userRecord.emailVerified && oauthProviders.size === 0) {
     throw new HttpsError(
         "failed-precondition",
         "Verify your email before submitting a host application.",
@@ -209,7 +231,13 @@ exports.promoteToHost = onCall(
   const uid = request.auth.uid;
 
   const userRecord = await admin.auth().getUser(uid);
-  if (!userRecord.emailVerified) {
+  // Google/Apple verify emails server-side; treat them as verified.
+  const oauthProviders = new Set(
+    (userRecord.providerData || [])
+      .map((p) => p.providerId)
+      .filter((pid) => pid === "google.com" || pid === "apple.com"),
+  );
+  if (!userRecord.emailVerified && oauthProviders.size === 0) {
     throw new HttpsError(
         "failed-precondition",
         "Verify your email before becoming a host.",
@@ -410,4 +438,161 @@ exports.claimBookingSlot = onCall(
 
       return result;
     },
+);
+
+/**
+ * Serves a deterministic encryption seed derived from the user's UID and a
+ * server-held master secret. The client uses this seed to derive its AES-256
+ * key, ensuring the same key is reproducible on any device the user logs into.
+ *
+ * The master secret is stored in Google Cloud Secret Manager and never exposed
+ * to clients. The returned seed is cached locally by the client for offline use.
+ */
+exports.getEncryptionSeed = onCall(
+  {secrets: [ENCRYPTION_MASTER_SECRET]},
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Sign in required.");
+    }
+
+    const uid = request.auth.uid;
+
+    try {
+      const hmac = crypto.createHmac("sha256", ENCRYPTION_MASTER_SECRET.value());
+      hmac.update(uid);
+      const seed = hmac.digest("hex");
+
+      logger.info("getEncryptionSeed: seed derived", {uid});
+      return {seed};
+    } catch (e) {
+      logger.error("getEncryptionSeed: failed", {uid, error: String(e)});
+      throw new HttpsError("internal", "Failed to derive encryption seed.");
+    }
+  },
+);
+
+/**
+ * Temporary one‑time backfill: replaces encrypted userEmail/userPhone fields
+ * in BookingRequests with plaintext values from Firebase Auth.
+ *
+ * The function looks up the caller's email and phoneNumber via
+ * `admin.auth().getUser(uid)` (authoritative plaintext source) and writes them
+ * to every booking where the caller is the `userId` or `hostId`.
+ *
+ * Runs with admin privileges (bypasses client‑side security rules which
+ * restrict guests from updating contact fields).
+ */
+exports.backfillBookingContactInfo = onCall(
+  {enforceAppCheck: false},
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Sign in required.");
+    }
+
+    const uid = request.auth.uid;
+    const data = request.data || {};
+    const bookingIds = Array.isArray(data.bookingIds) ? data.bookingIds : [];
+
+    if (bookingIds.length === 0) {
+      throw new HttpsError(
+        "invalid-argument",
+        "bookingIds array is required.",
+      );
+    }
+
+    // ── Look up email + phone from Firebase Auth (authoritative plaintext) ─
+    let email = "";
+    let phone = "";
+    try {
+      const userRecord = await admin.auth().getUser(uid);
+      email = userRecord.email || "";
+      phone = userRecord.phoneNumber || "";
+      logger.info("backfillBookingContactInfo: auth lookup ok", {
+        uid,
+        email,
+        phone,
+      });
+    } catch (e) {
+      logger.error("backfillBookingContactInfo: auth lookup failed", {
+        uid,
+        error: String(e),
+      });
+    }
+
+    const db = admin.firestore();
+    let updatedEmail = 0;
+    let updatedPhone = 0;
+    let errors = 0;
+
+    for (const bookingId of bookingIds) {
+      try {
+        const bookingRef = db.collection("BookingRequests").doc(bookingId);
+        const bookingDoc = await bookingRef.get();
+
+        if (!bookingDoc.exists) {
+          logger.warn("backfillBookingContactInfo: booking not found", {
+            bookingId,
+          });
+          continue;
+        }
+
+        const bookingData = bookingDoc.data() || {};
+
+        // Verify caller is the guest (userId) or host (hostId)
+        if (bookingData.userId !== uid && bookingData.hostId !== uid) {
+          logger.warn(
+            "backfillBookingContactInfo: caller not authorized",
+            {bookingId, uid},
+          );
+          continue;
+        }
+
+        const updateMap = {};
+
+        // Only update fields that look encrypted (iv:ciphertext format)
+        if (
+          email &&
+          typeof bookingData.userEmail === "string" &&
+          bookingData.userEmail.includes(":") &&
+          bookingData.userEmail.length > 20
+        ) {
+          updateMap.userEmail = email;
+          updatedEmail++;
+        }
+
+        if (
+          phone &&
+          typeof bookingData.userPhone === "string" &&
+          bookingData.userPhone.includes(":") &&
+          bookingData.userPhone.length > 20
+        ) {
+          updateMap.userPhone = phone;
+          updatedPhone++;
+        }
+
+        if (Object.keys(updateMap).length > 0) {
+          await bookingRef.update(updateMap);
+          logger.info("backfillBookingContactInfo: updated", {
+            bookingId,
+            ...updateMap,
+          });
+        }
+      } catch (e) {
+        logger.error("backfillBookingContactInfo: error", {
+          bookingId,
+          error: String(e),
+        });
+        errors++;
+      }
+    }
+
+    logger.info("backfillBookingContactInfo: done", {
+      uid,
+      updatedEmail,
+      updatedPhone,
+      errors,
+    });
+
+    return {updatedEmail, updatedPhone, errors};
+  },
 );

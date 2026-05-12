@@ -3,10 +3,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/pages/my_requests.dart';
 import 'package:eventbookingapp/pages/home.dart';
 import 'package:eventbookingapp/pages/messages_inbox_page.dart';
+import 'package:eventbookingapp/pages/notifications_page.dart';
 import 'package:eventbookingapp/pages/profile.dart';
 import 'package:eventbookingapp/pages/role_switch_transition.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/role_service.dart';
+import 'package:eventbookingapp/services/user_notifications_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -19,10 +21,13 @@ class BottomNav extends StatefulWidget {
 
 class _BottomNavState extends State<BottomNav> {
   final RoleService _roleService = RoleService();
+  final UserNotificationsService _notificationsService =
+      UserNotificationsService();
   late List<Widget> pages;
   late Home home;
   late MyRequests booking;
   late MessagesInboxPage messages;
+  late NotificationsPage notifications;
   late Profile profile;
   int currentTabIndex = 0;
   bool _isSwitchingRole = false;
@@ -32,8 +37,9 @@ class _BottomNavState extends State<BottomNav> {
     home = const Home();
     booking = const MyRequests();
     messages = const MessagesInboxPage();
+    notifications = const NotificationsPage();
     profile = Profile(key: UniqueKey(), isHostMode: false);
-    pages = [home, booking, messages, profile];
+    pages = [home, booking, messages, notifications, profile];
     super.initState();
   }
 
@@ -44,9 +50,64 @@ class _BottomNavState extends State<BottomNav> {
       home = const Home();
       booking = const MyRequests();
       messages = const MessagesInboxPage();
+      notifications = const NotificationsPage();
       profile = Profile(key: UniqueKey(), isHostMode: false);
-      pages = [home, booking, messages, profile];
+      pages = [home, booking, messages, notifications, profile];
     });
+  }
+
+  Widget _buildNotificationNavIcon() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      return const Icon(
+        Icons.notifications_none_rounded,
+        color: Colors.white,
+        size: 30.0,
+      );
+    }
+
+    return StreamBuilder<int>(
+      stream: _notificationsService.unreadCountStream(uid),
+      builder: (context, snapshot) {
+        final unread = snapshot.data ?? 0;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Icon(
+              Icons.notifications_none_rounded,
+              color: Colors.white,
+              size: 30.0,
+            ),
+            if (unread > 0)
+              Positioned(
+                right: -6,
+                top: -4,
+                child: Container(
+                  constraints:
+                      const BoxConstraints(minWidth: 16, minHeight: 16),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade600,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white, width: 1),
+                  ),
+                  child: Text(
+                    unread > 99 ? '99+' : unread.toString(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   // Switches the current user's active UI from 'User' to 'Host'.
@@ -68,7 +129,7 @@ class _BottomNavState extends State<BottomNav> {
             message: 'Switching to host',
           ),
         ),
-        (Route<dynamic> route) => false,
+        (route) => false,
       );
     } catch (e) {
       if (mounted) {
@@ -172,31 +233,33 @@ class _BottomNavState extends State<BottomNav> {
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton:
-          currentTabIndex == 3 ? _buildRoleSwitchButton() : null,
+          currentTabIndex == 4 ? _buildRoleSwitchButton() : null,
       bottomNavigationBar: CurvedNavigationBar(
           height: 65,
           backgroundColor: Colors.white,
           color: Colors.black,
           animationDuration: const Duration(milliseconds: 500),
-          onTap: (int index) {
+          onTap: (index) {
             setState(() {
               currentTabIndex = index;
-              if (index == 3) {
+              if (index == 4) {
+                notifications = const NotificationsPage();
                 profile = Profile(key: UniqueKey(), isHostMode: false);
-                pages = [home, booking, messages, profile];
+                pages = [home, booking, messages, notifications, profile];
               }
             });
           },
-          items: const [
-            Icon(
+          items: [
+            const Icon(
               Icons.home_outlined,
               color: Colors.white,
               size: 30.0,
             ),
-            Icon(Icons.book_outlined, color: Colors.white, size: 30.0),
-            Icon(Icons.chat_bubble_outline_rounded,
+            const Icon(Icons.book_outlined, color: Colors.white, size: 30.0),
+            const Icon(Icons.chat_bubble_outline_rounded,
                 color: Colors.white, size: 28.0),
-            Icon(Icons.person_outline, color: Colors.white, size: 30.0),
+            _buildNotificationNavIcon(),
+            const Icon(Icons.person_outline, color: Colors.white, size: 30.0),
           ]),
       body: RefreshIndicator(
         onRefresh: _refreshCurrentTab,

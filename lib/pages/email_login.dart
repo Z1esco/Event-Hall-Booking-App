@@ -4,7 +4,7 @@ import 'package:eventbookingapp/pages/register.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class EmailLoginPage extends StatefulWidget {
-  const EmailLoginPage({Key? key}) : super(key: key);
+  const EmailLoginPage({super.key});
 
   @override
   State<EmailLoginPage> createState() => _EmailLoginPageState();
@@ -71,7 +71,7 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
               children: [
                 const SizedBox(height: 40),
                 const Text(
-                  "Welcome Back!",
+                  'Welcome Back!',
                   style: TextStyle(
                     color: Colors.black,
                     fontSize: 32.0,
@@ -80,7 +80,7 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  "Sign in to continue",
+                  'Sign in to continue',
                   style: TextStyle(
                     color: Colors.black54,
                     fontSize: 18.0,
@@ -204,7 +204,7 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
                         );
                       },
                       child: const Text(
-                        "Register",
+                        'Register',
                         style: TextStyle(
                           color: AppColors.primary,
                           fontWeight: FontWeight.bold,

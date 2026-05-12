@@ -5,7 +5,12 @@ import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 
 class HostAvailabilityCalendar extends StatefulWidget {
-  const HostAvailabilityCalendar({Key? key}) : super(key: key);
+  const HostAvailabilityCalendar({
+    super.key,
+    this.showBackButton = false,
+  });
+
+  final bool showBackButton;
 
   @override
   State<HostAvailabilityCalendar> createState() =>
@@ -19,6 +24,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
   DateTime? _rangeEnd;
   RangeSelectionMode _rangeSelectionMode = RangeSelectionMode.toggledOff;
   Set<DateTime> _unavailableDates = {};
+  Set<DateTime> _bookedDates = {};
   String? _hostId;
   List<_HostHallListing> _hallListings = [];
   String? _selectedHallId;
@@ -77,8 +83,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
 
       final listings = snapshot.docs.map((doc) {
         final data = doc.data();
-        final title =
-            (data['name'] ?? data['Name'] ?? 'Untitled Hall').toString();
+        final title = (data['name'] ?? 'Untitled Hall').toString();
         return _HostHallListing(id: doc.id, name: title);
       }).toList();
 
@@ -117,6 +122,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
 
       if (doc.exists) {
         final dates = doc.data()?['unavailableDates'] as List? ?? [];
+        final bookedDates = doc.data()?['bookedDates'] as List? ?? [];
         if (!mounted) return;
         setState(() {
           _unavailableDates = dates
@@ -124,8 +130,14 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
               .map(DateTime.parse)
               .map(_dateOnly)
               .toSet();
+          _bookedDates = bookedDates
+              .whereType<String>()
+              .map(DateTime.parse)
+              .map(_dateOnly)
+              .toSet();
         });
       } else if (mounted) {
+        setState(() => _bookedDates = {});
         setState(() => _unavailableDates = {});
       }
     } catch (e) {
@@ -195,6 +207,22 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
 
   Future<void> _handleDayTap(DateTime selectedDay, DateTime focusedDay) async {
     final day = _dateOnly(selectedDay);
+
+    // Prevent toggling booked dates
+    if (_bookedDates.contains(day)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'This date is booked by a guest. Cannot toggle availability.'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
     final isRangeStartCancel =
         _rangeStart != null && _rangeEnd != null && isSameDay(day, _rangeStart);
 
@@ -205,7 +233,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
       });
       await _toggleDateAvailability(_rangeStart!, _rangeEnd!);
       if (mounted) {
-        setState(() => _clearCurrentRange());
+        setState(_clearCurrentRange);
       }
       return;
     }
@@ -264,6 +292,12 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
               padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
               child: Row(
                 children: [
+                  if (widget.showBackButton)
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+                    ),
                   Text(
                     'Hall Availability',
                     style: TextStyle(
@@ -298,6 +332,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _selectedHallId,
                   decoration: InputDecoration(
                     labelText: 'Listing',
@@ -385,9 +420,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                                 }
                                 return isSameDay(_selectedDay, normalized);
                               },
-                              onDaySelected: (selectedDay, focusedDay) {
-                                _handleDayTap(selectedDay, focusedDay);
-                              },
+                              onDaySelected: _handleDayTap,
                               onPageChanged: (focusedDay) {
                                 _focusedDay = focusedDay;
                               },
@@ -462,6 +495,39 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                               availableGestures: AvailableGestures.all,
                               calendarFormat: CalendarFormat.month,
                               pageAnimationEnabled: true,
+                              calendarBuilders: CalendarBuilders(
+                                defaultBuilder: (context, day, focusedDay) {
+                                  final normalized = _dateOnly(day);
+                                  // Grey out both booked dates and unavailable dates
+                                  if (_bookedDates.contains(normalized) ||
+                                      _unavailableDates.contains(normalized)) {
+                                    return Center(
+                                      child: Container(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          color: colorScheme
+                                              .surfaceContainerHighest
+                                              .withValues(alpha: 0.4),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            '${day.day}',
+                                            style: TextStyle(
+                                              color: colorScheme
+                                                  .onSurfaceVariant
+                                                  .withValues(alpha: 0.5),
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return null;
+                                },
+                              ),
                             ),
                           ),
                           ...() {
@@ -470,8 +536,81 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                                 .where((date) => !date.isBefore(today))
                                 .toList()
                                 .sorted((a, b) => a.compareTo(b));
+                            final futureBookedDates = _bookedDates
+                                .where((date) => !date.isBefore(today))
+                                .toList()
+                                .sorted((a, b) => a.compareTo(b));
 
                             return [
+                              const SizedBox(height: 24),
+                              // Booked dates section
+                              Text(
+                                'Booked by Guests',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              if (futureBookedDates.isEmpty)
+                                Container(
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.surfaceContainerLowest,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                        color: colorScheme.outlineVariant),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'No upcoming dates booked by guests',
+                                      style: TextStyle(
+                                        color: colorScheme.onSurfaceVariant,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: futureBookedDates
+                                      .map((date) => Material(
+                                            color: colorScheme.error
+                                                .withValues(alpha: 0.7),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(Icons.lock,
+                                                      size: 16,
+                                                      color:
+                                                          colorScheme.onError),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    '${date.month}/${date.day}/${date.year}',
+                                                    style: TextStyle(
+                                                      color:
+                                                          colorScheme.onError,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ))
+                                      .toList(),
+                                ),
                               const SizedBox(height: 24),
                               Text(
                                 'Marked as Unavailable',

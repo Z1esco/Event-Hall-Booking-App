@@ -5,6 +5,7 @@ import 'package:eventbookingapp/host/my_halls.dart';
 import 'package:eventbookingapp/host/booking_requests.dart';
 import 'package:eventbookingapp/host/host_inbox_page.dart';
 import 'package:eventbookingapp/host/host_availability_calendar.dart';
+import 'package:eventbookingapp/host/receipt_verification.dart';
 import 'package:eventbookingapp/pages/profile.dart';
 import 'package:eventbookingapp/pages/role_switch_transition.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
@@ -13,7 +14,7 @@ import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class HostBottomNav extends StatefulWidget {
-  const HostBottomNav({Key? key}) : super(key: key);
+  const HostBottomNav({super.key});
 
   @override
   State<HostBottomNav> createState() => _HostBottomNavState();
@@ -25,19 +26,29 @@ class _HostBottomNavState extends State<HostBottomNav> {
   late HostDashboard dashboard;
   late MyHalls myHalls;
   late HostBookingRequests bookingRequests;
+  late void Function() _onViewReceiptTap;
   late HostInboxPage hostInbox;
   late HostAvailabilityCalendar calendar;
+  late HostReceiptVerification receiptVerification;
   late Profile profile;
   bool _isSwitchingRole = false;
 
   @override
   void initState() {
     super.initState();
+    _onViewReceiptTap = () {
+      setState(() {
+        currentTabIndex = 5;
+      });
+    };
     dashboard = const HostDashboard();
     myHalls = const MyHalls();
-    bookingRequests = const HostBookingRequests();
+    bookingRequests = HostBookingRequests(
+      onViewReceiptTap: _onViewReceiptTap,
+    );
     hostInbox = const HostInboxPage();
     calendar = const HostAvailabilityCalendar();
+    receiptVerification = const HostReceiptVerification();
     profile = Profile(key: UniqueKey(), isHostMode: true);
   }
 
@@ -56,7 +67,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
             message: 'Switching to user',
           ),
         ),
-        (Route<dynamic> route) => false,
+        (route) => false,
       );
     } catch (e) {
       if (mounted) {
@@ -133,16 +144,16 @@ class _HostBottomNavState extends State<HostBottomNav> {
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton:
-          currentTabIndex == 5 ? _buildRoleSwitchButton() : null,
+          currentTabIndex == 6 ? _buildRoleSwitchButton() : null,
       bottomNavigationBar: CurvedNavigationBar(
         height: 74,
         backgroundColor: Colors.white,
         color: AppColors.primary,
         animationDuration: const Duration(milliseconds: 500),
-        onTap: (int index) {
+        onTap: (index) {
           setState(() {
             currentTabIndex = index;
-            if (index == 5) {
+            if (index == 6) {
               profile = Profile(key: UniqueKey(), isHostMode: true);
             }
           });
@@ -154,6 +165,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
           Icon(Icons.chat_bubble_outline_rounded,
               color: Colors.white, size: 30),
           Icon(Icons.calendar_today_rounded, color: Colors.white, size: 30),
+          Icon(Icons.verified_user_outlined, color: Colors.white, size: 30),
           Icon(Icons.person_outline, color: Colors.white, size: 30),
         ],
       ),
@@ -165,6 +177,7 @@ class _HostBottomNavState extends State<HostBottomNav> {
           bookingRequests,
           hostInbox,
           calendar,
+          receiptVerification,
           profile,
         ],
       ),

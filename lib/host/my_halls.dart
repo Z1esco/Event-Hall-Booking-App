@@ -8,7 +8,12 @@ import 'package:eventbookingapp/host/hall_bookings_details.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class MyHalls extends StatefulWidget {
-  const MyHalls({Key? key}) : super(key: key);
+  const MyHalls({
+    super.key,
+    this.showBackButton = false,
+  });
+
+  final bool showBackButton;
 
   @override
   State<MyHalls> createState() => _MyHallsState();
@@ -43,6 +48,12 @@ class _MyHallsState extends State<MyHalls> {
               padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
               child: Row(
                 children: [
+                  if (widget.showBackButton)
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+                    ),
                   Text(
                     'My Halls',
                     style: TextStyle(
@@ -260,7 +271,7 @@ class _MyHallsState extends State<MyHalls> {
                       Icon(Icons.attach_money,
                           size: 16, color: Colors.grey.shade600),
                       Text(
-                        '${data['price']}/day',
+                        'RM ${data['price']}/day',
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w600),
                       ),

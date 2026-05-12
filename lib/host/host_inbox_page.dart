@@ -11,7 +11,12 @@ import 'package:intl/intl.dart';
 
 /// Host inbox: guest inquiries by hall.
 class HostInboxPage extends StatefulWidget {
-  const HostInboxPage({super.key});
+  const HostInboxPage({
+    super.key,
+    this.showBackButton = false,
+  });
+
+  final bool showBackButton;
 
   @override
   State<HostInboxPage> createState() => _HostInboxPageState();
@@ -68,6 +73,12 @@ class _HostInboxPageState extends State<HostInboxPage> {
               padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
               child: Row(
                 children: [
+                  if (widget.showBackButton)
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+                    ),
                   const Text(
                     'Messages',
                     style: TextStyle(
@@ -152,9 +163,7 @@ class _HostInboxPageState extends State<HostInboxPage> {
                         : IconButton(
                             icon: const Icon(Icons.clear, size: 20),
                             onPressed: () {
-                              setState(() {
-                                _searchController.clear();
-                              });
+                              setState(_searchController.clear);
                             },
                           ),
                   ),

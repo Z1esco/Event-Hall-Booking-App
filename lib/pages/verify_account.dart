@@ -26,7 +26,7 @@ class VerifyAccountPage extends StatefulWidget {
   final bool showSkip;
 
   const VerifyAccountPage({
-    Key? key,
+    super.key,
     required this.email,
     required this.phone,
     this.allowEmailMethod = true,
@@ -34,7 +34,7 @@ class VerifyAccountPage extends StatefulWidget {
     this.initialMethod,
     this.returnAfterSuccess = false,
     this.showSkip = true,
-  }) : super(key: key);
+  });
 
   @override
   State<VerifyAccountPage> createState() => _VerifyAccountPageState();
@@ -246,7 +246,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
     try {
       await AuthMethods().verifyPhoneNumber(
         phoneNumber: normalizedPhone,
-        verificationCompleted: (PhoneAuthCredential credential) async {
+        verificationCompleted: (credential) async {
           // Auto-verification (Android only)
           bool success = await AuthMethods().linkPhoneCredential(
             credential.verificationId ?? '',
@@ -257,7 +257,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             _navigateToHome();
           }
         },
-        verificationFailed: (FirebaseAuthException e) {
+        verificationFailed: (e) {
           if (mounted) {
             setState(() {
               _isLoading = false;
@@ -265,7 +265,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             });
           }
         },
-        codeSent: (String verificationId, int? resendToken) {
+        codeSent: (verificationId, resendToken) {
           if (mounted) {
             setState(() {
               _verificationId = verificationId;
@@ -274,7 +274,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
             });
           }
         },
-        codeAutoRetrievalTimeout: (String verificationId) {
+        codeAutoRetrievalTimeout: (verificationId) {
           _verificationId = verificationId;
         },
       );

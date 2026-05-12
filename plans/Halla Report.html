@@ -263,7 +263,7 @@
   <div class="meta">
     <span>🔥 Project: <code>hallapp-feb79</code></span>
     <span>📦 Package: <code>eventbookingapp</code> v1.0.0+1</span>
-    <span>📅 Scan: <code>2026-05-08</code></span>
+    <span>📅 Scan: <code>2026-05-12</code></span>
     <span>🏗️ Flutter SDK: <code>&gt;=3.0.2 &lt;4.0.0</code></span>
   </div>
 </header>
@@ -427,14 +427,6 @@
       <td><code>firebase_app_check</code></td><td>*</td><td>Device attestation</td>
     </tr>
     <tr>
-      <td><span class="badge badge-purple">ML Kit</span></td>
-      <td><code>google_mlkit_text_recognition</code></td><td>0.15.0</td><td>OCR on ID photos</td>
-    </tr>
-    <tr>
-      <td><span class="badge badge-purple">ML Kit</span></td>
-      <td><code>google_mlkit_face_detection</code></td><td>0.13.1</td><td>Face detection on selfie/ID</td>
-    </tr>
-    <tr>
       <td><span class="badge badge-orange">Auth</span></td>
       <td><code>google_sign_in</code></td><td>6.2.1</td><td>Google OAuth</td>
     </tr>
@@ -577,11 +569,10 @@
       <h3>Host Application & Onboarding</h3>
       <ul>
         <li>Multi-step host application flow (Airbnb-style)</li>
-        <li>ML Kit verification: OCR text recognition + face detection</li>
-        <li>ID document upload (PDF/photo) with SHA-256 integrity</li>
+        <li>Business license + National ID (PDF) + Selfie (camera) upload</li>
+        <li>SHA-256 document integrity hashing</li>
         <li>Auto-approval via Cloud Function when checks pass</li>
         <li>Business details collection with address, city, description</li>
-        <li>Draft hall listing during signup (map, photos, pricing, amenities)</li>
       </ul>
     </div>
     <div class="card">
@@ -1052,7 +1043,6 @@
     <div class="card"><h3><code>UserRoleData</code></h3><div class="desc">Role flags + host status</div></div>
     <div class="card"><h3><code>BookingRequest</code></h3><div class="desc">Full booking lifecycle</div></div>
     <div class="card"><h3><code>HostApplication</code></h3><div class="desc">Host application + docs</div></div>
-    <div class="card"><h3><code>HallListingDraft</code></h3><div class="desc">Draft hall during onboarding</div></div>
     <div class="card"><h3><code>PaymentReceipt</code></h3><div class="desc">Receipt + encrypted metadata</div></div>
     <div class="card"><h3><code>HostConversationSummary</code></h3><div class="desc">Chat thread summary</div></div>
     <div class="card"><h3><code>HostChatMessage</code></h3><div class="desc">Individual message</div></div>
@@ -1133,11 +1123,11 @@
       <ul>
         <li><code>main.dart</code> &mdash; Entry point, Firebase init, App Check</li>
         <li><code>models/</code> &mdash; 6 model classes</li>
-        <li><code>services/</code> &mdash; 16 service files</li>
-        <li><code>pages/</code> &mdash; 20 page files (+ profile/ subfolder)</li>
+        <li><code>services/</code> &mdash; 13 service files</li>
+        <li><code>pages/</code> &mdash; 19 page files (+ profile/ subfolder)</li>
         <li><code>host/</code> &mdash; 7 host-specific pages</li>
         <li><code>theme/</code> &mdash; 3 theme files</li>
-        <li><code>widgets/</code> &mdash; Reusable widgets</li>
+        <li><code>widgets/</code> &mdash; 2 reusable widgets (skeleton_loading, fullscreen_gallery)</li>
       </ul>
     </div>
     <div class="card">
@@ -1196,27 +1186,19 @@
 <span class="highlight">1. Basic info (business name, type, address)</span>
 <span class="green">    &#9474;</span>
 <span class="green">    &darr;</span>
-<span class="highlight">2. Upload ID (photo/PDF) + Selfie</span>
+<span class="highlight">2. Upload documents: Business License (PDF) + National ID (PDF) + Selfie (camera)</span>
 <span class="green">    &#9474;</span>
 <span class="green">    &darr;</span>
-<span class="highlight">3. ML Kit Verification (client-side):</span>
-<span class="green">    &#9500;&#9472; OCR text recognition on ID (business name + reg no.)</span>
-<span class="green">    &#9492;&#9472; Face detection on selfie + ID portrait</span>
+<span class="highlight">3. Validate & Submit</span>
+<span class="green">    &#9500;&#9472; SHA-256 integrity check on documents</span>
+<span class="green">    &#9500;&#9472; OAuth providers (Google/Apple) bypass email verification</span>
+<span class="green">    &#9492;&#9472; Encrypted document URLs stored in Firestore</span>
 <span class="green">    &#9474;</span>
 <span class="green">    &darr;</span>
-<span class="highlight">4. <span class="purple">finalizeHostVerification</span> (Cloud Function)</span>
-<span class="green">    &#9500;&#9472; Validates ML results</span>
-<span class="green">    &#9500;&#9472; Stores as <span class="orange">client_reported</span> on user doc</span>
-<span class="green">    &#9492;&#9472; Returns pass/fail</span>
-<span class="green">    &#9474;</span>
-<span class="green">    &darr;</span>
-<span class="highlight">5. Hall listing details (map, photos, pricing, amenities)</span>
-<span class="green">    &#9474;</span>
-<span class="green">    &darr;</span>
-<span class="highlight">6. Submit application &rarr; Firestore trigger:</span>
+<span class="highlight">4. Submit application &rarr; Firestore trigger:</span>
 <span class="green">    &#9492;&#9472; <span class="purple">autoApproveHostOnApplicationCreate</span> (Cloud Function)</span>
-<span class="green">         &#9500;&#9472; Checks email verified</span>
-<span class="green">         &#9500;&#9472; Checks verification source (server or client+PDF)</span>
+<span class="green">         &#9500;&#9472; Checks email verified (incl OAuth providers)</span>
+<span class="green">         &#9500;&#9472; Checks mandatory documents present</span>
 <span class="green">         &#9500;&#9472; Runs atomic transaction to approve</span>
 <span class="green">         &#9492;&#9472; Sets custom claim: <span class="orange">isHost: true</span></span>
   </div>
@@ -1227,6 +1209,37 @@
   <h2><span class="icon">🔍</span> 14. Notable Security Findings</h2>
   <table>
     <tr><th>Finding</th><th>Severity</th><th>Location</th><th>Description</th></tr>
+    <tr>
+      <td>Duplicate Firestore field keys resolved</td>
+      <td><span class="impact-med">&#9989; RESOLVED</span></td>
+      <td><code>lib/host/create_hall.dart</code></td>
+      <td>9 capitalized duplicate keys (Name, Location, etc.) removed from write path; 8 read sites unified to lowercase canonical keys</td>
+    </tr>
+    <tr>
+      <td>Prefix-only hall search replaced</td>
+      <td><span class="impact-med">&#9989; RESOLVED</span></td>
+      <td><code>lib/services/database.dart</code> + <code>create_hall.dart</code></td>
+      <td>Single-letter prefix search replaced with <code>array-contains</code> keyword search via new <code>keywords</code> field on HallList documents</td>
+    </tr>
+    <tr>
+      <td>3 orphaned service/model files deleted</td>
+      <td><span class="impact-low">&#9989; CLEANED</span></td>
+      <td><code>lib/services/</code> + <code>lib/models/</code></td>
+      <td>Deleted firebase_host_verification_service.dart, host_ml_verification_service.dart, hall_listing_draft.dart (zero imports)</td>
+    </tr>
+    <tr>
+      <td>Duplicate gallery widget extracted</td>
+      <td><span class="impact-low">&#9989; REFACTORED</span></td>
+      <td><code>lib/widgets/fullscreen_gallery.dart</code></td>
+      <td>Shared FullscreenGallery widget extracted; 181 lines of duplicate code eliminated from categories_hall.dart + detail_page.dart</td>
+    </tr>
+    <tr>
+      <td>Orphaned ML Kit packages removed</td>
+      <td><span class="impact-low">&#9989; CLEANED</span></td>
+      <td><code>pubspec.yaml</code></td>
+      <td>Removed google_mlkit_text_recognition and google_mlkit_face_detection (zero imports after service deletion)</td>
+    </tr>
+    <tr>
     <tr>
       <td>Stripe publishable key hardcoded</td>
       <td><span class="impact-med">MEDIUM</span></td>
@@ -1290,7 +1303,7 @@
   <div class="grid-4">
     <div class="card">
       <h3>Dart Source Files</h3>
-      <div class="value" style="color:var(--accent);">~60</div>
+      <div class="value" style="color:var(--accent);">~58</div>
       <div class="desc">In lib/ directory tree</div>
     </div>
     <div class="card">
@@ -1310,8 +1323,8 @@
     </div>
     <div class="card">
       <h3>Services (lib/services/)</h3>
-      <div class="value" style="color:var(--orange);">16</div>
-      <div class="desc">Auth, DB, encryption, ML, messaging...</div>
+      <div class="value" style="color:var(--orange);">13</div>
+      <div class="desc">Auth, DB, encryption, messaging...</div>
     </div>
     <div class="card">
       <h3>Dart Packages</h3>
@@ -1320,7 +1333,7 @@
     </div>
     <div class="card">
       <h3>Data Models</h3>
-      <div class="value" style="color:var(--accent);">8</div>
+      <div class="value" style="color:var(--accent);">7</div>
       <div class="desc">+ 1 enum</div>
     </div>
     <div class="card">
@@ -1352,7 +1365,7 @@
 </section>
 
 <footer class="footer">
-  <p>Halla Full Application Scan Report &mdash; Generated 2026-05-08</p>
+  <p>Halla Full Application Scan Report &mdash; Generated 2026-05-12 (updated)</p>
   <p>Firebase Project: <code>hallapp-feb79</code> &bull; Package: <code>eventbookingapp</code> v1.0.0+1</p>
 </footer>
 

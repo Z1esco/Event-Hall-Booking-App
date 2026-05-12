@@ -1,11 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/pages/host_chat_page.dart';
+import 'package:eventbookingapp/widgets/fullscreen_gallery.dart';
 import 'package:eventbookingapp/pages/request_booking.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/user_display.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -23,7 +25,7 @@ class DetailPage extends StatefulWidget {
   final String hallDocId; // Firestore document ID for the hall
 
   const DetailPage({
-    Key? key,
+    super.key,
     required this.date,
     required this.detail,
     required this.image,
@@ -31,7 +33,7 @@ class DetailPage extends StatefulWidget {
     required this.name,
     required this.price,
     required this.hallDocId,
-  }) : super(key: key);
+  });
 
   @override
   State<DetailPage> createState() => _DetailPageState();
@@ -44,6 +46,10 @@ class _DetailPageState extends State<DetailPage> {
   String? _hostName;
   String? _hostImageUrl;
   int? _hallCapacity;
+  int? _toiletCount;
+  int? _prayerHallCount;
+  int? _babyRoomCount;
+  int? _restRoomCount;
   bool _loadingHost = true;
   bool _hasActiveBooking = false;
   bool _checkingBooking = true;
@@ -76,14 +82,14 @@ class _DetailPageState extends State<DetailPage> {
   // Parses and extracts gallery images from the raw Firestore document data.
   // It handles both single-image and multi-image list formats for backward compatibility.
   List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
-    final raw = hallData['images'] ?? hallData['Images'];
+    final raw = hallData['images'];
     if (raw is List) {
       final urls =
           raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
       if (urls.isNotEmpty) return urls;
     }
 
-    final fallback = (hallData['Image'] ?? hallData['image'])?.toString() ?? '';
+    final fallback = hallData['image']?.toString() ?? '';
     if (fallback.isNotEmpty) return [fallback];
     return _galleryImages;
   }
@@ -94,6 +100,16 @@ class _DetailPageState extends State<DetailPage> {
         .map((entry) => entry.toString().trim())
         .where((entry) => entry.isNotEmpty)
         .toList();
+  }
+
+  int? _readCount(Map<String, dynamic> hallData, List<String> keys) {
+    for (final key in keys) {
+      final raw = hallData[key];
+      if (raw == null) continue;
+      final parsed = int.tryParse(raw.toString());
+      if (parsed != null) return parsed;
+    }
+    return null;
   }
 
   Future<void> _loadUserData() async {
@@ -141,6 +157,16 @@ class _DetailPageState extends State<DetailPage> {
       final gallery = _extractGalleryImages(hallData);
       final amenities = _normalizeTextList(hallData['amenities']);
       final capacityValue = (hallData['capacity'] as num?)?.toInt();
+      final toiletCount = _readCount(hallData, ['toiletCount']);
+      final prayerHallCount = _readCount(
+        hallData,
+        ['prayerRoomCount'],
+      );
+      final babyRoomCount = _readCount(hallData, ['babyRoomCount']);
+      final restRoomCount = _readCount(
+        hallData,
+        ['restroomCount'],
+      );
       final oid = hallData['ownerId']?.toString() ?? '';
       _hostId = oid;
       if (oid.isEmpty) {
@@ -170,6 +196,10 @@ class _DetailPageState extends State<DetailPage> {
           _currentImageIndex = 0;
           _hallAmenities = amenities;
           _hallCapacity = capacityValue;
+          _toiletCount = toiletCount;
+          _prayerHallCount = prayerHallCount;
+          _babyRoomCount = babyRoomCount;
+          _restRoomCount = restRoomCount;
           _hostName = name;
           _loadingHost = false;
         });
@@ -201,7 +231,11 @@ class _DetailPageState extends State<DetailPage> {
       );
       return;
     }
-    final guestName = await SharedpreferenceHelper().getUserName() ?? 'Guest';
+    String guestName =
+        await UserDisplay.preferredUsernameForCurrentUser() ?? '';
+    if (guestName.isEmpty) {
+      guestName = await SharedpreferenceHelper().getUserName() ?? 'Guest';
+    }
     final guestImageUrl = await SharedpreferenceHelper().getUserImage() ?? '';
     try {
       final svc = HostMessageService();
@@ -237,7 +271,7 @@ class _DetailPageState extends State<DetailPage> {
 
   String get _displayDate {
     if (widget.date.isEmpty) {
-      return "Availability varies";
+      return 'Availability varies';
     }
     try {
       DateTime parsedDate = DateTime.parse(widget.date);
@@ -278,8 +312,8 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   String _remainingDetailText(String detail) {
-    // If the backend stores "Guest: X, Toilet: Y" in multiple lines,
-    // we remove those keyword lines to avoid repeating values.
+    // Remove short structured keyword lines like "Guest: X" to avoid
+    // repeating the metric cards, but keep the remaining description intact.
     final keywords = [
       'guest',
       'toilet',
@@ -288,31 +322,15 @@ class _DetailPageState extends State<DetailPage> {
       'restroom',
       'restrooms'
     ];
-    final lines = detail.split(RegExp(r'\r?\n'));
-    final remaining = lines.where((line) {
+
+    // Start by splitting into lines and removing keyword lines.
+    var lines = detail.split(RegExp(r'\r?\n')).toList();
+    lines = lines.where((line) {
       final lower = line.toLowerCase();
       return keywords.every((k) => !lower.contains(k));
-    });
-    return remaining.join('\n').trim();
-  }
-
-  List<String> _extractHighlights(String detail) {
-    final safeDetail =
-        detail.replaceAll('\r', '\n').replaceAll(RegExp(r'[•·]'), '\n').trim();
-    if (safeDetail.isEmpty) return const [];
-
-    final parts = safeDetail
-        .split(RegExp(r'\n|(?<=[.!?])\s+'))
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty)
-        .where((part) {
-      final lower = part.toLowerCase();
-      return !lower.contains('guest number') &&
-          !lower.contains('toilet number') &&
-          !lower.contains('prayer hall number');
     }).toList();
 
-    return parts.take(4).toList();
+    return lines.join('\n').trim();
   }
 
   IconData _amenityIconFor(String label) {
@@ -439,6 +457,45 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
+  Widget _buildCapacityStylePill({
+    required IconData icon,
+    required String label,
+    required String value,
+    required ColorScheme colorScheme,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 16,
+            height: 16,
+            decoration: const BoxDecoration(
+              color: Colors.transparent,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: AppColors.primary, size: 16),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$label $value',
+            style: TextStyle(
+              color: colorScheme.onSurface,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCapacityPill(ColorScheme colorScheme) {
     if (_hallCapacity == null || _hallCapacity! <= 0) {
       return const SizedBox.shrink();
@@ -477,43 +534,6 @@ class _DetailPageState extends State<DetailPage> {
         fontSize: 18,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.2,
-      ),
-    );
-  }
-
-  Widget _buildHighlightCard(String text, ColorScheme colorScheme) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            margin: const EdgeInsets.only(top: 7),
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: colorScheme.onSurfaceVariant,
-                fontSize: 15,
-                height: 1.45,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -579,8 +599,8 @@ class _DetailPageState extends State<DetailPage> {
                             ),
                           );
                         },
-                        loadingBuilder: (BuildContext context, Widget child,
-                            ImageChunkEvent? loadingProgress) {
+                        loadingBuilder: (context, child,
+                            loadingProgress) {
                           if (loadingProgress == null) return child;
                           return Container(
                             color: Colors.grey[200],
@@ -632,7 +652,7 @@ class _DetailPageState extends State<DetailPage> {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => _FullscreenGalleryPage(
+        builder: (_) => FullscreenGallery(
           images: _galleryImages,
           initialIndex: initialIndex,
         ),
@@ -792,7 +812,6 @@ class _DetailPageState extends State<DetailPage> {
     final colorScheme = Theme.of(context).colorScheme;
     final sections = _extractDetailSections(widget.detail);
     final remainingText = _remainingDetailText(widget.detail);
-    final highlights = _extractHighlights(widget.detail);
 
     final metricCards = <Widget>[];
     for (final entry in sections.entries) {
@@ -811,6 +830,43 @@ class _DetailPageState extends State<DetailPage> {
         ),
       );
     }
+
+    final facilityCards = <Widget>[];
+    if (_toiletCount != null && _toiletCount! > 0) {
+      facilityCards.add(_buildCapacityStylePill(
+        icon: Icons.wc_outlined,
+        label: 'Toilets',
+        value: '${_toiletCount!}',
+        colorScheme: colorScheme,
+      ));
+    }
+    if (_prayerHallCount != null && _prayerHallCount! > 0) {
+      facilityCards.add(_buildCapacityStylePill(
+        icon: Icons.mosque_outlined,
+        label: 'Prayer halls',
+        value: '${_prayerHallCount!}',
+        colorScheme: colorScheme,
+      ));
+    }
+    if (_babyRoomCount != null && _babyRoomCount! > 0) {
+      facilityCards.add(_buildCapacityStylePill(
+        icon: Icons.child_care_outlined,
+        label: 'Baby rooms',
+        value: '${_babyRoomCount!}',
+        colorScheme: colorScheme,
+      ));
+    }
+    if (_restRoomCount != null && _restRoomCount! > 0) {
+      facilityCards.add(_buildCapacityStylePill(
+        icon: Icons.meeting_room_outlined,
+        label: 'Rest rooms',
+        value: '${_restRoomCount!}',
+        colorScheme: colorScheme,
+      ));
+    }
+
+    final overviewCards =
+        facilityCards.isNotEmpty ? facilityCards : metricCards;
 
     return Padding(
       padding: const EdgeInsets.all(20.0),
@@ -832,19 +888,15 @@ class _DetailPageState extends State<DetailPage> {
               _buildCapacityPill(colorScheme),
               if (_hallCapacity != null && _hallCapacity! > 0)
                 const SizedBox(height: 12),
-              if (metricCards.isNotEmpty)
-                GridView.count(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  mainAxisExtent: 122,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: metricCards,
+              if (overviewCards.isNotEmpty)
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: overviewCards,
                 )
               else
                 Text(
-                  'No structured highlights were added for this hall.',
+                  'No hall facility counts were added for this hall.',
                   style: TextStyle(
                     color: colorScheme.onSurfaceVariant,
                     fontSize: 15,
@@ -863,15 +915,6 @@ class _DetailPageState extends State<DetailPage> {
                           (amenity) => _buildAmenityChip(amenity, colorScheme))
                       .toList(),
                 ),
-              ],
-              if (highlights.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                _buildSectionTitle('Highlights', colorScheme),
-                const SizedBox(height: 10),
-                ...highlights.map<Widget>((text) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _buildHighlightCard(text, colorScheme),
-                    )),
               ],
               if (remainingText.isNotEmpty) ...[
                 const SizedBox(height: 18),
@@ -929,13 +972,13 @@ class _DetailPageState extends State<DetailPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text("Price per day",
+                    Text('Price per day',
                         style: TextStyle(
                             color: colorScheme.onSurfaceVariant,
                             fontSize: 14.0)),
                     const SizedBox(height: 4.0),
                     Text(
-                      "RM ${_totalAmount.toString()}",
+                      'RM ${_totalAmount.toString()}',
                       style: const TextStyle(
                           color: AppColors.primary,
                           fontSize: 26.0,
@@ -1042,10 +1085,10 @@ class _DetailPageState extends State<DetailPage> {
                       )
                     : Text(
                         (_userId != null && _userId == _hostId)
-                            ? "Your Listing"
+                            ? 'Your Listing'
                             : (_hasActiveBooking
-                                ? "Review Booking"
-                                : "Request Booking"),
+                                ? 'Review Booking'
+                                : 'Request Booking'),
                         style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18.0,
@@ -1076,111 +1119,6 @@ class _DetailPageState extends State<DetailPage> {
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FullscreenGalleryPage extends StatefulWidget {
-  const _FullscreenGalleryPage({
-    required this.images,
-    required this.initialIndex,
-  });
-
-  final List<String> images;
-  final int initialIndex;
-
-  @override
-  State<_FullscreenGalleryPage> createState() => _FullscreenGalleryPageState();
-}
-
-class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
-  late final PageController _controller;
-  late int _currentIndex;
-
-  @override
-  void initState() {
-    super.initState();
-    _currentIndex = widget.initialIndex;
-    _controller = PageController(initialPage: widget.initialIndex);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          PageView.builder(
-            controller: _controller,
-            itemCount: widget.images.length,
-            onPageChanged: (value) {
-              if (mounted) setState(() => _currentIndex = value);
-            },
-            itemBuilder: (context, index) {
-              return InteractiveViewer(
-                minScale: 1,
-                maxScale: 3,
-                child: Center(
-                  child: Image.network(
-                    widget.images[index],
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) => const Icon(
-                      Icons.broken_image,
-                      color: Colors.white54,
-                      size: 64,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 10, top: 10),
-                child: IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.black.withValues(alpha: 0.35),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (widget.images.length > 1)
-            SafeArea(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 22),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '${_currentIndex + 1}/${widget.images.length}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );

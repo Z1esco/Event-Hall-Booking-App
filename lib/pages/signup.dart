@@ -57,7 +57,7 @@ class _SignUpState extends State<SignUp> {
             Navigator.pushAndRemoveUntil(
               context,
               MaterialPageRoute(builder: (context) => const BottomNav()),
-              (Route<dynamic> route) => false,
+              (route) => false,
             );
           },
         ),
@@ -100,14 +100,14 @@ class _SignUpState extends State<SignUp> {
 
               const SizedBox(height: 20.0),
               const Text(
-                "Unlock the Future of",
+                'Unlock the Future of',
                 style: TextStyle(
                     color: Colors.black,
                     fontSize: 28.0,
                     fontWeight: FontWeight.bold),
               ),
               const Text(
-                "Halla",
+                'Halla',
                 style: TextStyle(
                     color: AppColors.primary,
                     fontSize: 28.0,
@@ -115,7 +115,7 @@ class _SignUpState extends State<SignUp> {
               ),
               const SizedBox(height: 25.0),
               const Text(
-                "Discover, book, and experience unforgettable moments effortlessly!",
+                'Discover, book, and experience unforgettable moments effortlessly!',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.black54, fontSize: 18.0),
               ),
@@ -145,7 +145,7 @@ class _SignUpState extends State<SignUp> {
 
                             const SizedBox(width: 15.0),
                             const Text(
-                              "Sign in with Google",
+                              'Sign in with Google',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                   color: Colors.white,
@@ -173,14 +173,14 @@ class _SignUpState extends State<SignUp> {
                       color: Colors.white,
                       border: Border.all(color: AppColors.primary, width: 2),
                       borderRadius: BorderRadius.circular(30)),
-                  child: Row(
+                  child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.email_outlined,
+                      Icon(Icons.email_outlined,
                           color: AppColors.primary, size: 24),
-                      const SizedBox(width: 15.0),
-                      const Text(
-                        "Sign in",
+                      SizedBox(width: 15.0),
+                      Text(
+                        'Sign in',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: AppColors.primary,
