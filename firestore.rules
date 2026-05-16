@@ -61,16 +61,27 @@ service cloud.firestore {
 
     // ── Host applications (become a host) ─────────────────────────────────
     match /HostApplications/{applicationId} {
+      // The Cloud Function (Admin SDK) writes the review/decision fields.
+      // Clients must not forge approval state at creation time.
       allow create: if isSignedIn() &&
         request.resource.data.userId == request.auth.uid &&
-        request.resource.data.status == 'pending';
+        request.resource.data.status == 'pending' &&
+        !request.resource.data.keys().hasAny([
+          'reviewedAt', 'reviewedBy', 'reviewedByName'
+        ]);
 
       // Owner reads their own; Cloud Function (Admin SDK) handles updates.
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
 
       // Only Cloud Functions (Admin SDK) can update applications.
       allow update: if false;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      // Audit-trail integrity: deletion only allowed before the Cloud Function
+      // has reviewed the application. After approval, the host must use
+      // account deletion to remove their data.
+      allow delete: if isSignedIn() &&
+        resource.data.userId == request.auth.uid &&
+        resource.data.status == 'pending';
     }
 
     // ── Guest ↔ host messaging ────────────────────────────────────────────
@@ -177,7 +188,21 @@ service cloud.firestore {
         )
       );
 
-      allow create: if isSignedIn() && request.auth.uid == userId;
+      // CRITICAL: prevent privilege escalation at document-creation time.
+      // Without these checks, any signed-in user could create their own
+      // /users/{uid} doc with isHost:true and bypass the host-application flow.
+      // - Cloud-Function-only fields must not be set by the client.
+      // - role / isHost / hostStatus may only be initialised to safe defaults.
+      allow create: if isSignedIn() && request.auth.uid == userId &&
+        !request.resource.data.keys().hasAny([
+          'hostApprovedAt', 'hostApplicationId', 'automatedVerification'
+        ]) &&
+        (!('role' in request.resource.data) ||
+          request.resource.data.role == 'user') &&
+        (!('isHost' in request.resource.data) ||
+          request.resource.data.isHost == false) &&
+        (!('hostStatus' in request.resource.data) ||
+          request.resource.data.hostStatus == null);
       allow delete: if isSignedIn() && request.auth.uid == userId;
 
       match /Booking/{bookingId} {
@@ -199,7 +224,10 @@ service cloud.firestore {
       allow get: if resource.data.isActive == true ||
         (isSignedIn() && request.auth.uid == resource.data.ownerId);
 
-      allow list: if isSignedIn() || resource.data.isActive == true;
+      // Public listings: only active halls.
+      // Signed-in users additionally see their own halls (active or inactive).
+      allow list: if resource.data.isActive == true ||
+        (isSignedIn() && resource.data.ownerId == request.auth.uid);
 
       allow create: if isApprovedHost() &&
         request.resource.data.ownerId == request.auth.uid;
@@ -208,16 +236,17 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
         resource.data.ownerId == request.auth.uid &&
         request.resource.data.ownerId == resource.data.ownerId;
-      // Allow owner to delete their hall
-      allow delete: if resource.data.ownerId == request.auth.uid;
+      // Allow owner to delete their hall (must be signed in).
+      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
     }
 
+    // ── Legacy ticket collections (no app code references them; default-deny)
     match /Tickets/{ticketId} {
-      allow read, create, update, delete: if isSignedIn();
+      allow read, write: if false;
     }
 
     match /allEventTickets/{ticketDocId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if false;
     }
 
     // ── BookingRequests ────────────────────────────────────────────────────
@@ -232,7 +261,7 @@ service cloud.firestore {
       allow create: if false;
 
       // Guest: cancel pending, or touch payment fields only.
-      // Host: any update keeping same booker/hall/host.
+      // Host: may only change response/status fields — never the guest's data.
       allow update: if isSignedIn() && (
         (
           resource.data.userId == request.auth.uid &&
@@ -250,11 +279,27 @@ service cloud.firestore {
         ) ||
         (
           resource.data.hostId == request.auth.uid &&
-          bookingPartiesUnchanged(resource.data, request.resource.data)
+          bookingPartiesUnchanged(resource.data, request.resource.data) &&
+          // Host may only modify their own response, the booking's status,
+          // and payment/completion finalisation fields.
+          request.resource.data
+            .diff(resource.data)
+            .affectedKeys()
+            .hasOnly([
+              'status',
+              'hostRespondedAt',
+              'hostResponseMessage',
+              'paymentStatus',
+              'completedAt'
+            ])
         )
       );
 
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      // Direct deletes are blocked. Cancellations must go through the
+      // cancelBookingRequest Cloud Function so HallList availability is
+      // properly cleaned up. Account-level data removal is handled by the
+      // deleteuser flow with admin SDK.
+      allow delete: if false;
     }
 
     // ── PaymentReceipts ────────────────────────────────────────────────────

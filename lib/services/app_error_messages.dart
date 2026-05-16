@@ -91,7 +91,10 @@ class AppErrorMessages {
       case 'invalid-argument':
         return 'Some information is invalid. Please check and try again.';
       case 'unauthenticated':
-        return 'Please sign in again and try once more.';
+        // Cloud Functions return this for both missing Firebase Auth tokens
+        // and missing/invalid App Check tokens, so we keep the message broad.
+        return 'We could not verify your session or this app installation. '
+            'Please sign in again, then restart the app and try once more.';
       case 'not-found':
         return 'The requested item could not be found.';
       case 'unavailable':

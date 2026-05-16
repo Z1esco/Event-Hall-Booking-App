@@ -96,7 +96,10 @@ class BookingRequestService {
         _getUserVerificationLevel(request.hostId),
       ]);
 
-      BookingRequest encryptedRequest = BookingRequest(
+      // Note: this builder produces a *sanitized* request (HTML/NoSQL operators
+      // stripped, lengths capped). userEmail/userPhone are stored in plaintext
+      // in BookingRequests; confidentiality is enforced by Firestore rules.
+      BookingRequest sanitizedRequest = BookingRequest(
         hallId: request.hallId,
         hallName: sanitizedHallName,
         hallImage: request.hallImage,
@@ -120,7 +123,7 @@ class BookingRequestService {
       final List<String> datesToBlock =
           inclusiveDateStrings(request.requestedDate, request.requestedEndDate);
 
-      final bookingData = encryptedRequest.toMap()
+      final bookingData = sanitizedRequest.toMap()
         ..remove('requestedAt')
         ..remove('hostRespondedAt')
         ..remove('completedAt')

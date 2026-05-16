@@ -12,8 +12,8 @@ class BookingRequest {
   final String userId;
   final String userName;
   final int userVerificationLevel;
-  final String userEmail; // Encrypted
-  final String userPhone; // Encrypted
+  final String userEmail; // Plaintext (sanitised); confidentiality via Firestore rules.
+  final String userPhone; // Plaintext (sanitised); confidentiality via Firestore rules.
   final String requestedDate; // yyyy-MM-dd (start / single day)
   /// Inclusive end date yyyy-MM-dd; if null or same as [requestedDate], booking is one day.
   final String? requestedEndDate;

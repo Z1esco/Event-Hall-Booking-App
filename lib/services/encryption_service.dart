@@ -235,15 +235,33 @@ class EncryptionService {
     }
   }
 
-  /// Clear encryption keys (use with caution - only for logout/account deletion)
+  /// Wipe per-user key material so a different user on this device cannot
+  /// reach the previous user's encrypted data.
+  ///
+  /// The service stays **initialised** with a fresh random session key so the
+  /// app keeps working immediately after sign-out. The next successful sign-in
+  /// should call [syncKeyFromServer] to replace this temporary key with a
+  /// deterministic server-derived seed for the new user.
   Future<void> clearKeys() async {
     try {
-      await _secureStorage.delete(key: 'encryption_key');
-      await _secureStorage.delete(key: 'encryption_iv');
+      // Remove every persisted key/seed/IV so the previous user's identity
+      // cannot be reconstructed from device storage.
       await _secureStorage.delete(key: 'encryption_seed');
-      _isInitialized = false;
+      await _secureStorage.delete(key: 'encryption_iv');
       _legacyIv = null;
-      debugPrint('[EncryptionService] Encryption keys cleared');
+
+      // Regenerate a fresh random session key and persist it. encrypt() /
+      // decrypt() therefore keep functioning across the sign-out boundary;
+      // only the previously-cached server seed is gone.
+      _key = encrypt_pkg.Key.fromSecureRandom(32);
+      await _secureStorage.write(
+        key: 'encryption_key',
+        value: base64.encode(_key.bytes),
+      );
+      _isInitialized = true;
+
+      debugPrint(
+          '[EncryptionService] Per-user keys cleared; fresh session key generated');
     } catch (e) {
       debugPrint('[EncryptionService] Error clearing keys: $e');
     }
