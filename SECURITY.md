@@ -23,9 +23,8 @@ This document outlines security best practices and guidelines for the Halla Even
 
 ```
 ❌ DO NOT COMMIT:
-  - lib/firebase_options.dart (contains API keys)
   - android/app/google-services.json (Firebase Android config)
-  - ios/GoogleService-Info.plist (Firebase iOS config)
+  - ios/Runner/GoogleService-Info.plist (Firebase iOS config)
   - *.key, *.pem, *.p12 (SSL/TLS certificates)
   - .env files with real credentials
 ```
@@ -58,8 +57,9 @@ This document outlines security best practices and guidelines for the Halla Even
 
 **DO:**
 - Get `firebase_options.dart` from `flutterfire configure`
+- Commit `lib/firebase_options.dart` so teammates and CI can build reliably
 - Store Google Services JSON files locally only
-- Never commit Firebase credentials
+- Keep sensitive Firebase service-account files out of source control
 - Use Firebase Security Rules for data protection
 
 **DON'T:**
@@ -67,22 +67,14 @@ This document outlines security best practices and guidelines for the Halla Even
 - Commit google-services.json or GoogleService-Info.plist
 - Share Firebase config files in repositories or documentation
 
-### Stripe Payment Keys
+> Note: `lib/firebase_options.dart` contains Firebase client app configuration,
+> not admin credentials. It may be safely version-controlled for app builds.
 
-**CURRENT ISSUE:** Stripe key is hardcoded in `lib/services/data.dart`
+### Payment Keys
 
-**Fix Required:**
-```dart
-// ❌ CURRENT (INSECURE)
-const String stripePublishableKey = "pk_test_...";
-
-// ✅ RECOMMENDED
-// Use Flutter Secure Storage or Firebase Remote Config
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
-final storage = FlutterSecureStorage();
-String? stripeKey = await storage.read(key: 'stripe_publishable_key');
-```
+No Stripe publishable key is currently hardcoded in the Flutter codebase.
+If payment gateway keys are introduced later, store them in environment
+configuration (or Remote Config where appropriate), never in source files.
 
 ### Environment Variables
 
@@ -120,7 +112,6 @@ Load at runtime: flutter_dotenv or similar
 Before committing:
 
 - [ ] No `.env` file with real credentials
-- [ ] No `firebase_options.dart` if it contains real keys
 - [ ] No `google-services.json` or `GoogleService-Info.plist`
 - [ ] No `local.properties` or machine-specific configs
 - [ ] No private keys (`.pem`, `.p12`, `.key`)
@@ -135,7 +126,7 @@ Create `.git/hooks/pre-commit`:
 #!/bin/bash
 
 # Prevent accidental commits of sensitive files
-for file in "lib/firebase_options.dart" "google-services.json" ".env" "local.properties"
+for file in "google-services.json" ".env" "local.properties"
 do
   if git diff --cached --name-only | grep -q "$file"; then
     echo "❌ ERROR: Attempting to commit sensitive file: $file"
@@ -225,11 +216,8 @@ Located in [`firestore.rules`](firestore.rules). The rules enforce:
 If credentials are accidentally committed:
 
 1. **Immediately rotate** the exposed credentials
-2. **Force push** to remove from history (only if not public):
-   ```bash
-   git filter-branch --tree-filter 'rm -f <file>' HEAD
-   git push -f origin main
-   ```
+2. **Rewrite history** with modern tooling (`git filter-repo` or BFG), then
+  force-push only after coordinating with collaborators.
 3. **Regenerate** Firebase/Stripe credentials in their dashboards
 4. **Review** commit history for other exposure
 

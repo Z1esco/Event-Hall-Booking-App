@@ -7,6 +7,7 @@ import 'package:eventbookingapp/models/payment_receipt.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/services/booking_request_service.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 
 /// Service for managing payment receipts
 class ReceiptService {
@@ -15,6 +16,7 @@ class ReceiptService {
   final EncryptionService _encryption = EncryptionService();
   final InputValidationService _validator = InputValidationService();
   final BookingRequestService _bookingService = BookingRequestService();
+  final SystemLogService _logService = SystemLogService();
 
   static const String _hostConversationCollection = 'HostConversations';
 
@@ -106,7 +108,8 @@ class ReceiptService {
       );
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.payment,
         action: 'receipt_uploaded',
         performedBy: uploadedBy,
         details: {
@@ -297,7 +300,8 @@ class ReceiptService {
           '[ReceiptService] Sent booking receipt verification ID: $verificationId');
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.payment,
         action: 'receipt_confirmation_sent',
         performedBy: hostId,
         details: {
@@ -390,7 +394,8 @@ class ReceiptService {
       debugPrint('[ReceiptService] Verified receipt $receiptId');
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.payment,
         action: 'receipt_verified',
         performedBy: hostId,
         details: {
@@ -433,7 +438,8 @@ class ReceiptService {
       debugPrint('[ReceiptService] Rejected receipt $receiptId');
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.payment,
         action: 'receipt_rejected',
         performedBy: hostId,
         details: {
@@ -479,22 +485,5 @@ class ReceiptService {
     };
   }
 
-  /// Log system action
-  Future<void> _logAction({
-    required String action,
-    required String performedBy,
-    Map<String, dynamic>? details,
-  }) async {
-    try {
-      await _firestore.collection('SystemLogs').add({
-        'action': action,
-        'performedBy': performedBy,
-        'details': details,
-        'timestamp': FieldValue.serverTimestamp(),
-        'severity': 'info',
-      });
-    } catch (e) {
-      debugPrint('[ReceiptService] Error logging action: $e');
-    }
-  }
+
 }

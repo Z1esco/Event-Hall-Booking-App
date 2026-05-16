@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 
 class DatabaseMethods {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final SystemLogService _logService = SystemLogService();
 
   // Creates or merges user details into the 'users' collection in Firestore.
   // SetOptions(merge: true) ensures we don't overwrite existing fields if they already exist.
@@ -48,6 +50,13 @@ class DatabaseMethods {
   Future<void> addHall(Map<String, dynamic> hallInfoMap, String hallId) async {
     try {
       await _firestore.collection('HallList').doc(hallId).set(hallInfoMap);
+      
+      await _logService.logAction(
+        category: LogCategory.hall,
+        action: 'hall_added',
+        performedBy: (hallInfoMap['ownerId'] ?? 'unknown').toString(),
+        details: {'hallId': hallId},
+      );
     } catch (e) {
       debugPrint('Error adding hall: $e');
       rethrow;

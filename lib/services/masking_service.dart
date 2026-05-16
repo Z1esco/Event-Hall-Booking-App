@@ -1,4 +1,21 @@
 class MaskingService {
+  static String maskName(String name) {
+    final String value = name.trim();
+    if (value.isEmpty) return value;
+
+    final parts =
+        value.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return value;
+
+    final maskedParts = parts.map((part) {
+      if (part.length <= 1) return '*';
+      if (part.length == 2) return '${part[0]}*';
+      return '${part[0]}${List.filled(part.length - 1, '*').join()}';
+    }).toList();
+
+    return maskedParts.join(' ');
+  }
+
   static String maskEmail(String email) {
     final String value = email.trim();
     if (value.isEmpty) return value;

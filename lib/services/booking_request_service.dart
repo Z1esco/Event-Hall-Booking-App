@@ -1,17 +1,18 @@
-﻿import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
-import 'package:eventbookingapp/services/masking_service.dart';
 import 'package:eventbookingapp/services/retry_service.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 
 /// Service for managing booking requests
 /// - Creates, reads, and updates BookingRequest documents
 class BookingRequestService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final InputValidationService _validator = InputValidationService();
+  final SystemLogService _logService = SystemLogService();
   static const String _hostConversationCollection = 'HostConversations';
 
   Future<int> _getUserVerificationLevel(String userId) async {
@@ -130,7 +131,8 @@ class BookingRequestService {
       debugPrint('[BookingRequestService] Created request ${docRef.id}');
 
       //Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.booking,
         action: 'booking_requested',
         performedBy: request.userId,
         details: {
@@ -218,7 +220,8 @@ class BookingRequestService {
       debugPrint('[BookingRequestService] Approved request $requestId');
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.booking,
         action: 'booking_approved',
         performedBy: hostId,
         details: {'requestId': requestId},
@@ -264,7 +267,10 @@ class BookingRequestService {
       );
       batch.update(
         _firestore.collection('HallList').doc(hallId),
-        {'bookedDates': FieldValue.arrayRemove(datesToFree)},
+        {
+          'bookedDates': FieldValue.arrayRemove(datesToFree),
+          'unavailableDates': FieldValue.arrayRemove(datesToFree),
+        },
       );
       await batch.commit();
 
@@ -280,7 +286,8 @@ class BookingRequestService {
       debugPrint('[BookingRequestService] Rejected request $requestId');
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.booking,
         action: 'booking_rejected',
         performedBy: hostId,
         details: {'requestId': requestId, 'reason': reason},
@@ -356,6 +363,14 @@ class BookingRequestService {
   /// non-owner updates to HallList.bookedDates.
   Future<void> cancelRequest(String requestId, String userId) async {
     try {
+      // Fetch request details before cancellation to send the message
+      final requestDoc =
+          await _firestore.collection('BookingRequests').doc(requestId).get();
+      Map<String, dynamic>? requestData;
+      if (requestDoc.exists) {
+        requestData = requestDoc.data() as Map<String, dynamic>;
+      }
+
       final function = FirebaseFunctions.instance.httpsCallable(
         'cancelBookingRequest',
       );
@@ -363,10 +378,20 @@ class BookingRequestService {
         'requestId': requestId,
       });
 
+      // Send automated cancellation message to the host
+      if (requestData != null) {
+        await _sendBookingCancelledMessage(
+          requestId: requestId,
+          userId: userId,
+          requestData: requestData,
+        );
+      }
+
       debugPrint('[BookingRequestService] Cancelled request $requestId');
 
       // Log action client-side
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.booking,
         action: 'booking_cancelled',
         performedBy: userId,
         details: {'requestId': requestId},
@@ -385,6 +410,62 @@ class BookingRequestService {
       }
       rethrow;
     }
+  }
+
+  Future<void> _sendBookingCancelledMessage({
+    required String requestId,
+    required String userId,
+    required Map<String, dynamic> requestData,
+  }) async {
+    final String hostId = (requestData['hostId'] ?? '').toString();
+    final String guestId = (requestData['userId'] ?? '').toString();
+    final String hallId = (requestData['hallId'] ?? '').toString();
+    if (guestId.isEmpty || hallId.isEmpty || hostId.isEmpty) return;
+
+    final String conversationId = '${guestId}__${hostId}__$hallId';
+    final convRef =
+        _firestore.collection(_hostConversationCollection).doc(conversationId);
+    final msgRef = convRef.collection('messages').doc();
+
+    final String hallName = (requestData['hallName'] ?? 'Hall').toString();
+    final String hallImage = (requestData['hallImage'] ?? '').toString();
+    final String hostName = (requestData['hostName'] ?? 'Host').toString();
+    final String guestName = (requestData['userName'] ?? 'Guest').toString();
+
+    const String messageText =
+        'I have cancelled my booking request for this hall.';
+
+    final payload = <String, dynamic>{
+      'senderId': userId,
+      'text': messageText,
+      'type': 'booking_decision',
+      'bookingStatus': 'cancelled',
+      'hallName': hallName,
+      'hallImage': hallImage,
+      'bookingRequestId': requestId,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+
+    final batch = _firestore.batch();
+    batch.set(
+        convRef,
+        {
+          'guestId': guestId,
+          'hostId': hostId,
+          'hallId': hallId,
+          'hallName': hallName,
+          'hostName': hostName,
+          'guestName': guestName,
+          'lastMessage': '$guestName cancelled the booking for $hallName.',
+          'lastMessageAt': FieldValue.serverTimestamp(),
+          'guestArchived': false,
+          'hostArchived': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'createdAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true));
+    batch.set(msgRef, payload);
+    await batch.commit();
   }
 
   /// Update payment status
@@ -471,7 +552,8 @@ class BookingRequestService {
       final requestDoc = await requestRef.get();
       if (requestDoc.exists) {
         final data = requestDoc.data()!;
-        await _logAction(
+        await _logService.logAction(
+          category: LogCategory.booking,
           action: 'booking_completed',
           performedBy: data['hostId'] ?? '',
           details: {
@@ -503,52 +585,6 @@ class BookingRequestService {
       debugPrint('[BookingRequestService] Error getting request: $e');
       return null;
     }
-  }
-
-  /// Log system action with PII masking for security
-  Future<void> _logAction({
-    required String action,
-    required String performedBy,
-    Map<String, dynamic>? details,
-  }) async {
-    try {
-      // Create a masked copy of details for security/privacy
-      Map<String, dynamic>? maskedDetails;
-      if (details != null) {
-        maskedDetails = _maskMapPii(Map<String, dynamic>.from(details));
-      }
-
-      await _firestore.collection('SystemLogs').add({
-        'action': action,
-        'performedBy': performedBy,
-        'details': maskedDetails,
-        'timestamp': FieldValue.serverTimestamp(),
-        'severity': 'info',
-      });
-    } catch (e) {
-      debugPrint('[BookingRequestService] Error logging action: $e');
-    }
-  }
-
-  /// Recursively masks email and phone fields in a map
-  /// Audit Log Data Minimization
-  /// Retains SystemLogs for administrative auditing, but applies PII Masking
-  /// (e.g. converting john@doe.com to j***n@d**.com) before logging. This limits
-  /// data exposure in case the logs are ever exported or compromised.
-  Map<String, dynamic> _maskMapPii(Map<String, dynamic> map) {
-    map.forEach((key, value) {
-      if (value is Map<String, dynamic>) {
-        _maskMapPii(value);
-      } else if (value is String) {
-        final lowerKey = key.toLowerCase();
-        if (lowerKey.contains('email')) {
-          map[key] = MaskingService.maskEmail(value);
-        } else if (lowerKey.contains('phone')) {
-          map[key] = MaskingService.maskPhone(value);
-        }
-      }
-    });
-    return map;
   }
 
   /// Temporary one‑time backfill: replace old encrypted email/phone fields

@@ -128,7 +128,10 @@ firebase projects:list
 flutterfire configure --project=<project-id>
 ```
 
-This generates `lib/firebase_options.dart` (already in `.gitignore`).
+If `lib/firebase_options.dart` already exists in your clone, keep it synchronized
+with your Firebase project settings by re-running `flutterfire configure`.
+This project keeps `lib/firebase_options.dart` in version control for
+consistent team and CI builds.
 
 ### 4. Set Up Environment Variables
 
@@ -146,6 +149,9 @@ cd functions
 npm install
 cd ..
 ```
+
+If you deploy Cloud Functions, use Node.js 22 (as defined in
+`functions/package.json`).
 
 ### 6. Run the Application
 
@@ -212,7 +218,7 @@ The application utilizes a modern, cross-platform, serverless architecture to en
 | **Frontend UI/UX** | ![Dart](https://img.shields.io/badge/Dart-%230175C2.svg?style=flat-square&logo=dart&logoColor=white) | Used exclusively for building the reactive Flutter UI, client-side encryption, and business logic. |
 | **Native Compilation** | ![Kotlin](https://img.shields.io/badge/kotlin-%237F52FF.svg?style=flat-square&logo=kotlin&logoColor=white) ![Swift](https://img.shields.io/badge/swift-F54A2A?style=flat-square&logo=swift&logoColor=white) | Flutter compiles the Dart code Down-to-Machine-Code (AOT) using Kotlin (Android) and Swift (iOS), making the app highly resistant to reverse-engineering. |
 | **Backend / DB** | ![Firebase](https://img.shields.io/badge/firebase-%23039BE5.svg?style=flat-square&logo=firebase) | **Cloud Firestore** (NoSQL) serves as the primary database, utilizing strictly typed Firebase Security Rules. |
-| **Serverless Logic** | ![NodeJS](https://img.shields.io/badge/node.js-6DA55F?style=flat-square&logo=node.js&logoColor=white) ![TypeScript](https://img.shields.io/badge/typescript-%23007ACC.svg?style=flat-square&logo=typescript&logoColor=white) | Firebase Cloud Functions execute secure, admin-level logic (like Host Promotion) entirely server-side, preventing client manipulation. |
+| **Serverless Logic** | ![NodeJS](https://img.shields.io/badge/node.js-6DA55F?style=flat-square&logo=node.js&logoColor=white) ![JavaScript](https://img.shields.io/badge/javascript-F7DF1E?style=flat-square&logo=javascript&logoColor=black) | Firebase Cloud Functions execute secure, admin-level logic (like Host Promotion) entirely server-side, preventing client manipulation. |
 
 ---
 
@@ -342,4 +348,4 @@ This project is intended for academic and educational purposes.
 
 ## 📬 Contact
 
-For questions or security concerns, please open a [GitHub Issue](https://github.com/your-username/halla-event-booking/issues) or refer to the responsible disclosure process in [`SECURITY.md`](SECURITY.md).
+For general questions, open a [GitHub Issue](https://github.com/your-username/halla-event-booking/issues). For security vulnerabilities, follow the private responsible disclosure process in [`SECURITY.md`](SECURITY.md).

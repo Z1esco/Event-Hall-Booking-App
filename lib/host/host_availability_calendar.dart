@@ -3,6 +3,7 @@ import 'package:table_calendar/table_calendar.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 
 class HostAvailabilityCalendar extends StatefulWidget {
   const HostAvailabilityCalendar({
@@ -30,6 +31,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
   String? _selectedHallId;
   bool _isLoading = true;
   int _hallSelectionToken = 0;
+  final SystemLogService _logService = SystemLogService();
 
   DateTime _dateOnly(DateTime date) =>
       DateTime(date.year, date.month, date.day);
@@ -209,6 +211,10 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
     if (_selectedHallId == null) return;
 
     final datesInRange = _datesInRange(start, end);
+    final affectedDateStrings = datesInRange
+        .map((d) => DateTime(d.year, d.month, d.day))
+        .map((d) => d.toIso8601String().split('T').first)
+        .toList();
     final allCurrentlyUnavailable =
         datesInRange.every(_unavailableDates.contains);
 
@@ -234,6 +240,18 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
           .update({
         'unavailableDates': dateStrings,
       });
+
+      await _logService.logAction(
+        category: LogCategory.hall,
+        action: allCurrentlyUnavailable
+            ? 'hall_dates_marked_available'
+            : 'hall_dates_marked_unavailable',
+        performedBy: (_hostId ?? 'unknown'),
+        details: {
+          'hallId': _selectedHallId,
+          'dates': affectedDateStrings,
+        },
+      );
 
       setState(() {});
 

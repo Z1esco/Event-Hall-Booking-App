@@ -12,6 +12,7 @@ import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/services/user_display.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 
 class CreateHall extends StatefulWidget {
@@ -72,6 +73,7 @@ class _CreateHallState extends State<CreateHall> {
     'Stage'
   ];
   bool _isSubmitting = false;
+  final SystemLogService _logService = SystemLogService();
 
   @override
   void initState() {
@@ -854,8 +856,30 @@ class _CreateHallState extends State<CreateHall> {
             .collection('HallList')
             .doc(widget.existingHallId)
             .update(hallData);
+
+        await _logService.logAction(
+          category: LogCategory.hall,
+          action: 'hall_updated',
+          performedBy: (_hostId ?? 'unknown'),
+          details: {
+            'hallId': widget.existingHallId,
+            'hallName': sanitizedName,
+          },
+        );
       } else {
-        await FirebaseFirestore.instance.collection('HallList').add(hallData);
+        final createdHallRef = await FirebaseFirestore.instance
+            .collection('HallList')
+            .add(hallData);
+
+        await _logService.logAction(
+          category: LogCategory.hall,
+          action: 'hall_added',
+          performedBy: (_hostId ?? 'unknown'),
+          details: {
+            'hallId': createdHallRef.id,
+            'hallName': sanitizedName,
+          },
+        );
       }
 
       if (mounted) {

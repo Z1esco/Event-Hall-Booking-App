@@ -31,6 +31,11 @@ service cloud.firestore {
       return value is list ? value : [];
     }
 
+    function isValidLogCategory(categoryId) {
+      return ['auth', 'hall', 'booking', 'host', 'payment', 'system']
+        .hasAny([categoryId]);
+    }
+
     /// Booking party fields that must never change on update.
     function bookingPartiesUnchanged() {
       return request.resource.data.userId == resource.data.userId &&
@@ -279,12 +284,22 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.uploadedBy == request.auth.uid;
     }
 
-    // ── System logs (append-only audit trail) ─────────────────────────────
-    match /SystemLogs/{logId} {
-      allow read, update, delete: if false;
-      allow create: if isSignedIn() &&
-        request.resource.data.performedBy == request.auth.uid &&
-        request.resource.data.action is string;
+    // ── System logs (append-only audit trail, grouped by category) ───────
+    match /SystemLogs/{categoryId} {
+      allow read, delete: if false;
+      allow create, update: if isSignedIn() &&
+        isValidLogCategory(categoryId) &&
+        request.resource.data.category == categoryId &&
+        request.resource.data.lastPerformedBy == request.auth.uid;
+
+      match /events/{eventId} {
+        allow read, update, delete: if false;
+        allow create: if isSignedIn() &&
+          isValidLogCategory(categoryId) &&
+          request.resource.data.category == categoryId &&
+          request.resource.data.performedBy == request.auth.uid &&
+          request.resource.data.action is string;
+      }
     }
 
     // ── Categories (read-only for users) ──────────────────────────────────

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:eventbookingapp/models/host_application.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 
 /// Service for managing host applications
 /// - Creates and reviews HostApplication documents
@@ -11,6 +12,7 @@ class HostService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final EncryptionService _encryption = EncryptionService();
   final InputValidationService _validator = InputValidationService();
+  final SystemLogService _logService = SystemLogService();
 
   bool _isSensitiveDocumentType(String type) {
     return type == 'businessLicense' ||
@@ -125,6 +127,13 @@ class HostService {
       await _firestore.collection('users').doc(application.userId).update({
         'hostStatus': 'pending',
       });
+
+      await _logService.logAction(
+        category: LogCategory.host,
+        action: 'host_application_submitted',
+        performedBy: application.userId,
+        details: {'applicationId': docRef.id},
+      );
 
       debugPrint('[HostService] Created application ${docRef.id}');
       return docRef.id;
@@ -260,11 +269,11 @@ class HostService {
       debugPrint('[HostService] Approved application $applicationId');
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.host,
         action: 'host_approved',
         performedBy: adminId,
-        targetUser: userId,
-        details: {'applicationId': applicationId},
+        details: {'applicationId': applicationId, 'targetUser': userId},
       );
     } catch (e) {
       debugPrint('[HostService] Error approving application: $e');
@@ -309,11 +318,15 @@ class HostService {
       debugPrint('[HostService] Rejected application $applicationId');
 
       // Log action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.host,
         action: 'host_rejected',
         performedBy: adminId,
-        targetUser: userId,
-        details: {'applicationId': applicationId, 'reason': reason},
+        details: {
+          'applicationId': applicationId,
+          'reason': reason,
+          'targetUser': userId
+        },
       );
     } catch (e) {
       debugPrint('[HostService] Error rejecting application: $e');
@@ -357,26 +370,5 @@ class HostService {
         );
       }).toList();
     });
-  }
-
-  /// Log system action
-  Future<void> _logAction({
-    required String action,
-    required String performedBy,
-    String? targetUser,
-    Map<String, dynamic>? details,
-  }) async {
-    try {
-      await _firestore.collection('SystemLogs').add({
-        'action': action,
-        'performedBy': performedBy,
-        'targetUser': targetUser,
-        'details': details,
-        'timestamp': FieldValue.serverTimestamp(),
-        'severity': 'info',
-      });
-    } catch (e) {
-      debugPrint('[HostService] Error logging action: $e');
-    }
   }
 }

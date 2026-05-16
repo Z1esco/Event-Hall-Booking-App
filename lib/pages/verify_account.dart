@@ -156,12 +156,10 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
 
     try {
       final user = FirebaseAuth.instance.currentUser;
-      // ignore: avoid_print
-      print(
+      debugPrint(
           '[Verify] currentUser: ${user?.uid}, email: ${user?.email}, emailVerified: ${user?.emailVerified}');
       await AuthMethods().sendEmailVerification();
-      // ignore: avoid_print
-      print('[Verify] sendEmailVerification completed without error');
+      debugPrint('[Verify] sendEmailVerification completed without error');
       if (mounted) {
         setState(() {
           _emailSent = true;
@@ -170,8 +168,7 @@ class _VerifyAccountPageState extends State<VerifyAccountPage> {
       }
       _startEmailCheckTimer();
     } catch (e) {
-      // ignore: avoid_print
-      print('[Verify] sendEmailVerification FAILED: $e');
+      debugPrint('[Verify] sendEmailVerification FAILED: $e');
       if (mounted) {
         setState(() {
           _errorMessage = AppErrorMessages.forUser(e);

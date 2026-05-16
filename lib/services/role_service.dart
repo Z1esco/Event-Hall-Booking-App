@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:eventbookingapp/models/user_role.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 
 /// Service for managing user roles
 /// - Reads and updates role flags on user documents
@@ -13,6 +14,7 @@ import 'package:eventbookingapp/models/user_role.dart';
 /// server-enforced authorization that cannot be manipulated by the client.
 class RoleService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final SystemLogService _logService = SystemLogService();
 
   /// Get user's role data
   Future<UserRoleData?> getUserRole(String userId) async {
@@ -107,11 +109,11 @@ class RoleService {
       debugPrint('[RoleService] Revoked host role from user $userId');
 
       // Log the action
-      await _logAction(
+      await _logService.logAction(
+        category: LogCategory.host,
         action: 'host_suspended',
         performedBy: 'admin', // Should be actual admin ID
-        targetUser: userId,
-        details: {'reason': reason},
+        details: {'reason': reason, 'targetUser': userId},
       );
     } catch (e) {
       debugPrint('[RoleService] Error revoking host role: $e');
@@ -127,6 +129,13 @@ class RoleService {
         'isHost': true,
         'hostStatus': 'approved',
       });
+
+      await _logService.logAction(
+        category: LogCategory.host,
+        action: 'host_activated',
+        performedBy: 'admin',
+        details: {'targetUser': userId},
+      );
 
       debugPrint('[RoleService] Activated host $userId');
     } catch (e) {
@@ -161,27 +170,6 @@ class RoleService {
       debugPrint('[RoleService] Initialized role for new user $userId');
     } catch (e) {
       debugPrint('[RoleService] Error initializing user role: $e');
-    }
-  }
-
-  /// Log system action
-  Future<void> _logAction({
-    required String action,
-    required String performedBy,
-    String? targetUser,
-    Map<String, dynamic>? details,
-  }) async {
-    try {
-      await _firestore.collection('SystemLogs').add({
-        'action': action,
-        'performedBy': performedBy,
-        'targetUser': targetUser,
-        'details': details,
-        'timestamp': FieldValue.serverTimestamp(),
-        'severity': 'info',
-      });
-    } catch (e) {
-      debugPrint('[RoleService] Error logging action: $e');
     }
   }
 

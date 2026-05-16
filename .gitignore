@@ -29,13 +29,13 @@ generated_plugin_registrant.dart
 # Firebase — Configuration, Logs & Runtime
 # =============================================================================
 
-# Firebase configuration (contains API keys / credentials)
-lib/firebase_options.dart
+# Firebase platform service files (do not commit)
 android/app/google-services.json
 android/app/src/main/google-services.json
 ios/Runner/GoogleService-Info.plist
 google-services-base64.txt
 google-services-base64-clean.txt
+.firebase/
 
 # Firebase runtime & debug files
 firebase-debug.log
@@ -43,7 +43,6 @@ firebase-debug.log
 
 # Cloud Functions
 functions/node_modules/
-functions/package-lock.json
 functions/.npm/
 functions/.eslintcache
 

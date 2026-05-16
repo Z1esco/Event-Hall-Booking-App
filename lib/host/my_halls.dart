@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 import 'package:eventbookingapp/host/create_hall.dart';
 import 'package:eventbookingapp/host/hall_bookings_details.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
@@ -21,6 +22,7 @@ class MyHalls extends StatefulWidget {
 
 class _MyHallsState extends State<MyHalls> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final SystemLogService _logService = SystemLogService();
   String? _hostId;
 
   @override
@@ -369,6 +371,13 @@ class _MyHallsState extends State<MyHalls> {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
+      await _logService.logAction(
+        category: LogCategory.hall,
+        action: newStatus ? 'hall_activated' : 'hall_deactivated',
+        performedBy: (_hostId ?? 'unknown'),
+        details: {'hallId': hallId},
+      );
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -419,6 +428,13 @@ class _MyHallsState extends State<MyHalls> {
   Future<void> _deleteHall(String hallId, String hallName) async {
     try {
       await _firestore.collection('HallList').doc(hallId).delete();
+
+      await _logService.logAction(
+        category: LogCategory.hall,
+        action: 'hall_deleted',
+        performedBy: (_hostId ?? 'unknown'),
+        details: {'hallId': hallId, 'hallName': hallName},
+      );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

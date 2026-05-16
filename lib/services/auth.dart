@@ -18,6 +18,7 @@ import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/input_validation_service.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/services/verification_service.dart';
+import 'package:eventbookingapp/services/system_log_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -31,6 +32,7 @@ class AuthMethods {
         '1083225002280-614aujp9jchhso7rphmrjk8ija2qece4.apps.googleusercontent.com',
   );
   final InputValidationService _validator = InputValidationService();
+  final SystemLogService _logService = SystemLogService();
 
   // ════════════════════════════════════════════════════════════════════════════
   // Shared helper methods
@@ -62,6 +64,13 @@ class AuthMethods {
     await SharedpreferenceHelper().saveUserEmail(email);
     await SharedpreferenceHelper().saveUserName(name);
     await SharedpreferenceHelper().saveUserImage(image);
+
+    await _logService.logAction(
+      category: LogCategory.auth,
+      action: 'user_authenticated',
+      performedBy: uid,
+      details: {'email': email},
+    );
   }
 
   /// Navigate to the main home screen.
@@ -791,9 +800,20 @@ class AuthMethods {
 
   Future<void> signOut(BuildContext context) async {
     try {
+      final User? user = auth.currentUser;
+      final String? uid = user?.uid;
+
       await _googleSignIn.signOut();
       await auth.signOut();
       await SharedpreferenceHelper().clearUserData();
+
+      if (uid != null) {
+        await _logService.logAction(
+          category: LogCategory.auth,
+          action: 'user_signed_out',
+          performedBy: uid,
+        );
+      }
     } catch (e) {
       if (context.mounted) {
         _showErrorSnackBar(context, AppErrorMessages.forUser(e));
@@ -812,6 +832,13 @@ class AuthMethods {
       if (user == null) return;
       final String uid = user.uid;
       final db = FirebaseFirestore.instance;
+
+      // Log account deletion request before doing it
+      await _logService.logAction(
+        category: LogCategory.auth,
+        action: 'user_account_deleted',
+        performedBy: uid,
+      );
 
       // 1. Delete user's Booking subcollection
       final bookingSubs =
@@ -879,19 +906,7 @@ class AuthMethods {
         await doc.reference.delete();
       }
 
-      // 6. Delete user's SystemLogs (skip if not admin — logs are audit data)
-      try {
-        final logs = await db
-            .collection('SystemLogs')
-            .where('performedBy', isEqualTo: uid)
-            .get();
-        for (final doc in logs.docs) {
-          await doc.reference.delete();
-        }
-      } catch (_) {
-        // Non-admin users can't access SystemLogs — that's fine,
-        // audit logs should persist for system integrity.
-      }
+      // 6. Audit logs should persist for system integrity.
 
       // 7. Delete the user document itself
       await db.collection('users').doc(uid).delete();
