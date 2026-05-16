@@ -590,7 +590,18 @@ exports.cancelBookingRequest = onCall(
         const updatedBookedDates = currentBookedDates.filter(
           (d) => !allDateVariants.includes(d),
         );
-        tx.update(hallRef, {bookedDates: updatedBookedDates});
+
+        const currentUnavailableDates = Array.isArray(hallDoc.data()?.unavailableDates)
+          ? hallDoc.data().unavailableDates
+          : [];
+        const updatedUnavailableDates = currentUnavailableDates.filter(
+          (d) => !allDateVariants.includes(d),
+        );
+
+        tx.update(hallRef, {
+          bookedDates: updatedBookedDates,
+          unavailableDates: updatedUnavailableDates,
+        });
       });
 
       logger.info("cancelBookingRequest: cancelled", {

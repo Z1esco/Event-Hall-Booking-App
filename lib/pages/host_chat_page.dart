@@ -586,19 +586,20 @@ class _HostChatPageState extends State<HostChatPage> {
     final bool isRequest = message.type == 'booking_request';
     final bool isReceipt = message.type == 'booking_receipt';
     final bool approved = message.bookingStatus == 'approved';
+    final bool cancelled = message.bookingStatus == 'cancelled';
     final Color accent = isReceipt
         ? Colors.green
-        : (isRequest ? Colors.blue : (approved ? Colors.green : Colors.red));
+        : (isRequest ? Colors.blue : (approved ? Colors.green : (cancelled ? Colors.orange : Colors.red)));
     final String headline = isReceipt
         ? 'Booking Confirmed'
         : (isRequest
             ? 'Booking requested'
-            : (approved ? 'Booking accepted' : 'Booking rejected'));
+            : (approved ? 'Booking accepted' : (cancelled ? 'Booking cancelled' : 'Booking rejected')));
     final IconData headerIcon = isReceipt
         ? Icons.verified
         : (isRequest
             ? Icons.event_available
-            : (approved ? Icons.check_circle : Icons.cancel));
+            : (approved ? Icons.check_circle : (cancelled ? Icons.cancel_schedule_send : Icons.cancel)));
     final String hallTitle =
         (message.hallName != null && message.hallName!.isNotEmpty)
             ? message.hallName!
