@@ -144,7 +144,7 @@ exit 0
 
 ### Encryption
 
-- **AES-256 CBC**: Used for selected sensitive values with a key stored in secure storage or derived from the server-provided encryption seed after sign-in.
+- **AES-256-GCM** (authenticated encryption / AEAD): Used for sensitive values. The 256-bit key is derived from a server-held master secret via HMAC-SHA256 and stored only inside the device's hardware-backed Keystore (Android) or Keychain (iOS). Tampered ciphertext is rejected at decrypt time. Legacy AES-256-CBC records are still readable for backward compatibility — see the **MobSF Static Analysis Triage** section for full details.
 - **SHA-256 Hashing**: Applied for one-way masking of identifiable fields (e.g., partial email hashes).
 - **HTTPS Only**: All network traffic between the app and Firebase is encrypted in transit via TLS 1.3.
 - **Firebase Rules**: Restrict unauthorized access via Firestore and Storage security rules.
@@ -213,38 +213,69 @@ Located in [`firestore.rules`](firestore.rules). The rules enforce:
 
 ## 🔍 MobSF Static Analysis Triage
 
-Running MobSF (Mobile Security Framework) against a release APK produces ten findings. Each one is triaged below against the actual codebase. **Most are matches in transitive dependencies (Flutter engine, Firebase SDK, Google Play Services, OkHttp), not application code.** Findings that *do* concern app code have already been addressed.
+Running [MobSF](https://github.com/MobSF/Mobile-Security-Framework-MobSF) (Mobile Security Framework) against a release APK produces ten findings. Every finding has been triaged below.
 
-### ✅ Addressed in code
+**A note on what MobSF can and cannot see in a Flutter APK:** the Dart side of a Flutter app is compiled ahead-of-time into a native shared library (`libapp.so`). MobSF's static analyser does not decompile native AOT code, so it can only inspect the Java/Kotlin classes inside `classes*.dex`. Every Java class path MobSF reports therefore comes from a transitive dependency (Flutter engine, Firebase SDK, Google Play Services, gRPC, image picker, etc.) — not from `lib/`. Application-level cryptography in `lib/services/encryption_service.dart` is still real and exercised at runtime; it simply isn't visible to MobSF.
 
-| MobSF | OWASP / CWE | What MobSF saw | Status in this codebase |
-| :--- | :--- | :--- | :--- |
-| **#7 — AES/CBC/PKCS7 padding (HIGH)** | M5 / CWE-649 / MASVS-CRYPTO-3 | The legacy encryption mode used CBC, which lacks built-in integrity and is vulnerable to padding-oracle attacks. | **Fixed.** [`lib/services/encryption_service.dart`](lib/services/encryption_service.dart) now uses **AES-256-GCM** (authenticated encryption / AEAD) for all new ciphertexts, with a 96-bit IV per NIST SP 800-38D and a 128-bit GCM auth tag. New writes carry a `v2:` wire-format prefix; the service still decrypts older `v1` (CBC + IV) and `v0` (legacy CBC) records for backward compatibility, and tampered ciphertext is now rejected at decrypt time. Verified by [`test/encryption_service_test.dart`](test/encryption_service_test.dart). |
-| **#1 — App logs information** | MASVS-STORAGE-3 / CWE-532 | Any `Log`/`debugPrint` call. | **Mitigated.** Flutter strips `debugPrint` from release/profile builds automatically. In addition, debug logs that previously echoed raw email, phone, or name values now log presence (`[loaded]` / `[empty]`) or the rejected field name only. |
+### Deobfuscated class map
 
-### ℹ️ Expected and documented (no code change needed)
+The R8 mapping file produced during release build (`build/app/outputs/mapping/release/mapping.txt`) maps every obfuscated class back to its origin. Looking up the classes MobSF reported:
+
+| Obfuscated path (MobSF) | Real class | Owning library |
+| :--- | :--- | :--- |
+| `O0/k.java` *(AES-CBC HIGH)* | `com.google.android.gms.auth.api.signin.internal.zbn` | **Google Sign-In SDK** (`play-services-auth`) |
+| `k1/Q1.java` *(MD5)* | `com.google.android.gms.measurement.internal.zzpp` | Firebase Measurement / Google Analytics |
+| `p2/i.java` *(MD5)* | `com.google.firebase.firestore.remote.BloomFilter` | Cloud Firestore (probabilistic query optimisation) |
+| `S1/g.java` *(SHA-1)* | `com.google.firebase.appcheck.internal.NetworkClient` | Firebase App Check |
+| `X0/c.java` *(SHA-1)* | `com.google.android.gms.common.util.Hex` | Google Play Services (hex utility) |
+| `y2/C1097c.java` *(SHA-1)* | Synthetic class inside `com.google.firebase.installations` | Firebase Installations (instance-ID generation) |
+| `A3/j.java` *(clipboard)* | `io.grpc.okhttp.OkHttpClientStream$Sink` | gRPC over HTTP/2 (used by Cloud Firestore) |
+| `io/flutter/plugin/editing/d.java` *(clipboard)* | (engine class, unobfuscated) | Flutter engine `TextField` input editing |
+
+The remaining MobSF findings (#1, #2, #3, #4, #6, #7) are pattern-based detectors that don't pin to a specific class.
+
+### Application-level mitigations (Halla's own code)
+
+| MobSF | OWASP / CWE | What was changed in `lib/` |
+| :--- | :--- | :--- |
+| **#1 — App logs sensitive information** | MASVS-STORAGE-3 / CWE-532 | Flutter strips `debugPrint` from release/profile builds automatically. In addition, all debug logs that previously echoed raw email / phone / name values were updated to log presence (`[loaded]` / `[empty]`) or the rejected field name only. Files touched: [`lib/pages/profile.dart`](lib/pages/profile.dart), [`lib/services/auth.dart`](lib/services/auth.dart), [`lib/services/input_validation_service.dart`](lib/services/input_validation_service.dart). |
+
+#### Independent crypto upgrade (defence-in-depth)
+
+Although MobSF's HIGH AES-CBC finding is in Google's `play-services-auth` (see "Third-party findings" below) and not in application code, [`EncryptionService`](lib/services/encryption_service.dart) was independently migrated from AES-256-CBC to **AES-256-GCM** as a defence-in-depth measure:
+
+- 96-bit IV per NIST SP 800-38D, 128-bit GCM auth tag
+- New ciphertexts use a `v2:` wire-format prefix
+- Backward-compatible decrypt path for `v1` (CBC + embedded IV) and `v0` (legacy CBC) records — no production data becomes unreadable
+- Tampered ciphertext is rejected at decrypt time (authenticated encryption / AEAD)
+- Verified by [`test/encryption_service_test.dart`](test/encryption_service_test.dart): source check, round-trip, and tamper-detection tests
+
+This change is invisible to MobSF (Dart code → `libapp.so`, not a Java class) but is real, observable at runtime, and removes any padding-oracle exposure in the application's own encryption.
+
+### Expected and documented (no code change needed)
 
 | MobSF | OWASP / CWE | What it actually is here |
 | :--- | :--- | :--- |
-| **#4 — Hardcoded sensitive information** | M9 / CWE-312 / MASVS-STORAGE-14 | The Firebase configuration in [`lib/firebase_options.dart`](lib/firebase_options.dart) — these are **public client identifiers**, not secrets. They are expected to ship inside the APK. Authentication and authorisation are enforced by Firebase App Check, Firestore Security Rules, and Cloud Functions. See the **Firebase Configuration** section above. |
-| **#5 — Clipboard usage** | MASVS-STORAGE-10 | Inherited from Flutter's `TextField` widget (`io/flutter/plugin/editing/d.java`), which exposes copy/paste as a standard OS feature. Password fields use `obscureText: true`, which the platform uses to disable clipboard preview on supported OS versions. |
-| **#9 — External storage read/write** | M2 / MASVS-STORAGE-2 / CWE-276 | Required by `image_picker` and `file_picker` for selfie / national-ID / receipt / hall-image uploads. Selected files are streamed directly to Firebase Storage; the application does **not** persist sensitive data on external storage. |
-| **#10 — Temp file creation** | M2 / MASVS-STORAGE-2 / CWE-276 | `image_picker` writes a compressed copy of the chosen image to the app's temp directory before upload. The OS reclaims temp storage; the app does not place secrets there. |
+| **#7 — Hardcoded sensitive information** | M9 / CWE-312 / MASVS-STORAGE-14 | The Firebase configuration in [`lib/firebase_options.dart`](lib/firebase_options.dart) — these are **public client identifiers**, not secrets. They are expected to ship inside the APK. Authentication and authorisation are enforced by Firebase App Check, Firestore Security Rules, and Cloud Functions. See the **Firebase Configuration** section above. |
+| **#10 — Clipboard usage** | MASVS-STORAGE-10 | Inherited from `io/flutter/plugin/editing/d.java` (Flutter engine) and `io.grpc.okhttp.OkHttpClientStream$Sink` (gRPC's HTTP/2 transport for Firestore). Standard OS features for any Flutter+Firebase app. Password fields use `obscureText: true`, which the platform uses to disable clipboard preview on supported OS versions. |
+| **#2 — External storage read/write** | M2 / MASVS-STORAGE-2 / CWE-276 | Required by `image_picker` and `file_picker` for selfie / national-ID / receipt / hall-image uploads. Selected files are streamed directly to Firebase Storage; the application does **not** persist sensitive data on external storage. |
+| **#4 — Temp file creation** | M2 / MASVS-STORAGE-2 / CWE-276 | `image_picker` writes a compressed copy of the chosen image to the app's temp directory before upload. The OS reclaims temp storage; the app does not place secrets there. |
 
-### 🛡️ False positives — third-party / Flutter engine code
+### Third-party findings — Google / Firebase / Flutter engine code
 
-The following findings come from compiled, obfuscated Java classes inside the APK (`k1/Q1.java`, `S1/g.java`, etc.), **not from anything in `lib/`.** They originate from the Flutter engine, Firebase SDK, Google Play Services, OkHttp, and other transitive dependencies that this project does not author.
+These findings exist inside compiled SDK code that ships with every Flutter+Firebase application. Removing them would require removing the corresponding SDK (Google Sign-In, Firebase Analytics, Firebase Firestore, etc.). The deobfuscated class names confirm the origin in each case.
 
-| MobSF | What MobSF saw | Why it does not affect application code |
+| MobSF | What it is | Why it does not affect application code |
 | :--- | :--- | :--- |
-| **#2 — Insecure RNG (`java.util.Random`)** | Found in third-party Java classes. | Application crypto uses `Key.fromSecureRandom(32)` and `IV.fromSecureRandom(12)`, which are backed by Dart's `Random.secure()` (cryptographically strong). |
-| **#3 — Raw SQL queries** | `shared_preferences` plugin uses SQLite under the hood on Android. | The application never constructs SQL strings or accepts user input into a query. All persistence goes through Firestore (parameterised) or `shared_preferences` (key/value). |
-| **#6 — MD5 hash** | Used by Google Play Services and Firebase SDK for ETags / cache keys. | Application hashing uses **SHA-256** exclusively (`crypto` package). |
-| **#8 — SHA-1 hash** | Used by Android signing certificate handling and Google API libraries. | Application hashing uses SHA-256. |
+| **#8 — AES/CBC/PKCS7 padding (HIGH)** *(at `O0/k.java`)* | `com.google.android.gms.auth.api.signin.internal.zbn` — internal to Google Sign-In SDK. Used for Google's own credential / token caching on Android. | Not application code. Mitigated by Google's defence-in-depth: hardware-backed Android Keystore wrapping, Play Integrity attestation, OAuth 2.0 token refresh. The application never instantiates this class directly. |
+| **#3 — Insecure RNG (`java.util.Random`)** | Pattern-detected use of `java.util.Random` somewhere in transitive Java/Kotlin code. | Application crypto uses `Key.fromSecureRandom(32)` and `IV.fromSecureRandom(12)`, both backed by Dart's `Random.secure()` (cryptographically strong CSPRNG). |
+| **#6 — Raw SQL queries** | `shared_preferences` plugin's Android implementation uses SQLite under the hood for key/value storage. | The application never constructs SQL strings or accepts user input into a query. All persistence goes through Cloud Firestore (parameterised RPC) or `shared_preferences` (typed key/value API). |
+| **#9 — MD5 hash** *(at `k1/Q1.java`, `p2/i.java`)* | Firebase Measurement SDK and Cloud Firestore's BloomFilter. MD5 is used here for **non-security** purposes (cache keys and probabilistic membership), not for authentication or password hashing. | Application hashing uses **SHA-256** exclusively, via the `crypto` package in `EncryptionService.hash()`. |
+| **#5 — SHA-1 hash** *(at `S1/g.java`, `X0/c.java`, `y2/C1097c.java`)* | Firebase App Check `NetworkClient`, Google Play Services `Hex` utility, Firebase Installations instance-ID generation. SHA-1 is used here for **non-security** purposes (transport-layer hashing, hex encoding, ID generation). | Application hashing uses SHA-256. |
 
 ### Re-running MobSF
 
-If you re-run MobSF against a fresh release build, expect findings #2, #3, #5, #6, #8, #9, and #10 to remain. They are inherent to the chosen Flutter + Firebase stack and accepting them is consistent with the OWASP MASVS guidance to evaluate findings in context rather than scrub them blindly.
+If you re-run MobSF against a fresh release build, expect findings #2, #3, #4, #5, #6, #8, #9, and #10 to remain — they are inherent to the chosen Flutter + Firebase stack. Findings #1 and #7 also remain in their generic form but are documented above. Accepting these in context is consistent with the [OWASP MASVS](https://mas.owasp.org/MASVS/) guidance to evaluate findings against the threat model rather than scrub them blindly.
 
 ---
 
@@ -298,7 +329,7 @@ If you discover a security vulnerability in Halla, we appreciate your help in di
 ---
 
 **Last Updated**: May 16, 2026  
-**Last Deep Scan**: 2026-05-16 — All automated checks passed; no code changes were made during this scan.  
+**Last Deep Scan**: 2026-05-16 — Application encryption migrated from AES-256-CBC to **AES-256-GCM** (authenticated encryption); MobSF static-analysis findings deobfuscated against `mapping.txt` and triaged in this document; PII-leaking debug logs masked. `flutter analyze` clean; 9/9 tests pass including new GCM round-trip and tamper-detection tests.  
 **Status**: Active
 
 ## Production Verification

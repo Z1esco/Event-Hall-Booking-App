@@ -14,7 +14,7 @@
 
 ---
 
-**Last Deep Scan**: 2026-05-16 — automated security checks passed (no code changes made).
+**Last Deep Scan**: 2026-05-16 — application encryption migrated from AES-256-CBC to **AES-256-GCM** (authenticated encryption / AEAD); MobSF static-analysis triage in [`SECURITY.md`](SECURITY.md) now references concrete deobfuscated class names; PII redacted from debug logs. `flutter analyze` clean, `flutter test` 9/9 passing.
 
 
 ## 📋 Table of Contents
@@ -52,7 +52,7 @@ Before setting up the project, ensure your environment meets the following requi
 ## ✨ Features
 
 ### 🔐 Security & Privacy
-- **AES-256 CBC encryption** for selected sensitive values before storage
+- **AES-256-GCM authenticated encryption** for sensitive fields (with backward-compatible decrypt for legacy CBC records)
 - **Android Keystore / Apple Keychain** integration via `flutter_secure_storage`
 - **Firebase App Check** (Play Integrity API + DeviceCheck) to block emulators & tampered APKs
 - **Root / Jailbreak detection** — app terminates on compromised OS environments
@@ -239,7 +239,7 @@ The application utilizes a modern, cross-platform, serverless architecture to en
 To fulfill the complex requirements of the Architecture Diagrams and Problem Statement, the system integrates several advanced external packages.
 
 ### 🔐 Security & Cryptography
-*   `encrypt (^5.0.3)`: The core **AES-256 CBC** encryption engine. Secures sensitive payloads locally before transit.
+*   `encrypt (^5.0.3)`: The core **AES-256-GCM** authenticated-encryption engine (with legacy CBC decrypt path). Secures sensitive payloads locally before transit; tampered ciphertext is rejected at decrypt time.
 *   `flutter_secure_storage (^9.0.0)`: Interfaces directly with the OS's native **Android Keystore** and **Apple Keychain** to lock cryptographic keys away from app memory.
 *   `crypto (^3.0.3)`: Provides **SHA-256** hashing for one-way data masking.
 *   `firebase_app_check`: Integrates **Google Play Integrity API** and **Apple DeviceCheck** to block requests from emulators, bots, or tampered APKs.
@@ -288,7 +288,7 @@ The following table synthesizes the **Misuse Case Diagram** and proves exactly h
 
 | Category | Feature | Implementation |
 | :--- | :--- | :--- |
-| **Data Encryption** | AES-256 CBC | Local encryption via `encrypt` package before network transit |
+| **Data Encryption** | AES-256-GCM (AEAD) | Authenticated encryption via `encrypt` package; legacy CBC records decrypted backward-compatibly |
 | **Key Storage** | Hardware-backed Keystore | `flutter_secure_storage` wrapping Android Keystore / Apple Keychain |
 | **Device Integrity** | App Check | Play Integrity API (Android) + DeviceCheck (iOS) |
 | **Root Detection** | Runtime OS integrity check | Custom `root_detection_service.dart` — exits app on compromise |
@@ -342,7 +342,7 @@ eventbookingapp/
 | **State Management** | setState / InheritedWidget |
 | **Maps** | flutter_map + OpenStreetMap (latlong2) |
 | **Verification** | Firebase Auth, App Check, Cloud Functions, Storage evidence uploads |
-| **Encryption** | AES-256 CBC (encrypt) + SHA-256 (crypto) |
+| **Encryption** | AES-256-GCM (encrypt) + SHA-256 (crypto) |
 | **Secure Storage** | flutter_secure_storage (Keystore / Keychain) |
 | **Calendar** | table_calendar |
 | **Geolocation** | geolocator, geocoding |

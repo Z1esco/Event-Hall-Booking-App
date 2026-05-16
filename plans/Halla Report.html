@@ -621,9 +621,9 @@
     <tr><th>Mechanism</th><th>Algorithm</th><th>Where Used</th><th>Details</th></tr>
     <tr>
       <td><strong>Field-level encryption</strong></td>
-      <td>AES-256 CBC</td>
+      <td>AES-256 GCM (AEAD)</td>
       <td><code>EncryptionService</code></td>
-      <td>Email, phone, business registration, document URLs, payment metadata encrypted before Firestore write</td>
+      <td>Email, phone, business registration, document URLs, payment metadata encrypted before Firestore write. Authenticated encryption rejects tampered ciphertext at decrypt time. Wire format: <code>v2:&lt;b64 iv&gt;:&lt;b64 cipher+tag&gt;</code> with 96-bit IV (NIST SP 800-38D) and 128-bit GCM tag.</td>
     </tr>
     <tr>
       <td><strong>One-way hashing</strong></td>
@@ -639,15 +639,15 @@
     </tr>
     <tr>
       <td><strong>Encryption key management</strong></td>
-      <td>Device-generated 256-bit</td>
-      <td><code>EncryptionService.initialize()</code></td>
-      <td>Key generated once, persisted in secure storage, Base64 encoded</td>
+      <td>HMAC-SHA256 from server seed</td>
+      <td><code>EncryptionService.initialize()</code> &rarr; <code>getEncryptionSeed</code> Cloud Function</td>
+      <td>Per-user key derived server-side via <code>HMAC-SHA256(masterSecret, uid)</code>. Master secret in Google Cloud Secret Manager. Cached locally for offline use.</td>
     </tr>
     <tr>
       <td><strong>Legacy migration</strong></td>
-      <td>Backward-compatible IV</td>
-      <td><code>_legacyIv</code></td>
-      <td>Supports both old (fixed IV) and new (random IV) encrypted payloads</td>
+      <td>Backward-compatible decrypt</td>
+      <td><code>EncryptionService.decrypt()</code></td>
+      <td>Three formats supported: <code>v2</code> (GCM, current), <code>v1</code> (CBC + embedded IV, legacy), <code>v0</code> (legacy CBC + stored IV). New writes always use v2.</td>
     </tr>
   </table>
 
@@ -782,8 +782,8 @@
       <td><strong>OWASP M9: Insecure Data Storage / Data Theft</strong><br><span style="font-size:0.8rem;color:var(--text2);">Unauthorized extraction of sensitive PII from databases or local device storage</span></td>
       <td><span class="badge badge-red">Data Protection</span></td>
       <td>
-        <strong>Client-Side Encryption Engine & OS Keystore</strong><br>
-        All PII fields (email, phone, business reg, payment metadata) encrypted via AES-256 CBC <em>before</em> Firestore write. Encryption keys stored in Android Keystore / iOS Keychain &mdash; never in app memory.
+        <strong>Client-Side Authenticated Encryption & OS Keystore</strong><br>
+        All PII fields (email, phone, business reg, payment metadata) encrypted via AES-256-GCM (AEAD) <em>before</em> Firestore write. The 96-bit IV follows NIST SP 800-38D and the 128-bit GCM auth tag rejects tampered ciphertext at decrypt time. Encryption keys are server-derived (HMAC-SHA256 over per-user UID) and stored only in Android Keystore / iOS Keychain &mdash; never in app memory.
       </td>
       <td>
         <code>encrypt ^5.0.3</code><br>
@@ -865,8 +865,8 @@
       <td><strong>OWASP M5: Insufficient Cryptography</strong><br><span style="font-size:0.8rem;color:var(--text2);">Weak or broken cryptographic algorithms exposing sensitive data</span></td>
       <td><span class="badge badge-red">Cryptography</span></td>
       <td>
-        <strong>Industry-Standard Algorithms</strong><br>
-        AES-256 CBC (NIST-approved) for field-level encryption with per-encryption random IVs. SHA-256 for one-way hashing of phone numbers (lookup). Keys generated once per device via secure random, stored in platform Keystore/Keychain. Legacy IV backward compatibility.
+        <strong>Industry-Standard Authenticated Encryption</strong><br>
+        AES-256 in GCM mode (NIST SP 800-38D / RFC 5116 AEAD) for field-level encryption. 96-bit per-message IV plus 128-bit GCM auth tag &mdash; tampered ciphertext is rejected at decrypt time, defeating padding-oracle attack classes. SHA-256 (NIST FIPS 180-4) for one-way hashing of phone numbers. Keys are server-derived per-user via <code>HMAC-SHA256(masterSecret, uid)</code> stored in Google Cloud Secret Manager and locked into the platform Keystore/Keychain. Backward-compatible decrypt for legacy CBC records.
       </td>
       <td>
         <code>encrypt ^5.0.3</code><br>
@@ -1271,10 +1271,10 @@
       <td>ID format <code>guestId__hostId__hallId</code> is predictable but access-controlled via rules</td>
     </tr>
     <tr>
-      <td>Encryption key per-device</td>
+      <td>Encryption key derivation</td>
       <td><span class="impact-low">INFO</span></td>
       <td><code>EncryptionService</code></td>
-      <td>Device-local AES key means data encrypted on one device cannot be decrypted on another &mdash; consistent with client-side encryption model</td>
+      <td>Per-user key derived server-side via <code>HMAC-SHA256(masterSecret, uid)</code> and cached in the platform Keystore/Keychain. Same user can read their encrypted data from a different device after sign-in. The master secret is held in Google Cloud Secret Manager and never exposed to clients.</td>
     </tr>
     <tr>
       <td>Weak credential error obfuscation</td>
@@ -1346,26 +1346,141 @@
 
 <!-- 16. SAST (MOBSF) FINDINGS -->
 <section class="section">
-  <h2><span class="icon">🔬</span> 16. SAST (MobSF) Findings & Defensive Validation</h2>
+  <h2><span class="icon">🔬</span> 16. SAST (MobSF) Findings &mdash; Deobfuscated Triage</h2>
   <p style="color:var(--text2); margin-bottom:16px;">
-    The application underwent Static Application Security Testing (SAST) using MobSF (Mobile Security Framework). The findings below address the identified risks and validate the architecture's "Secure-by-Design" approach.
+    The release APK was scanned with <strong>MobSF (Mobile Security Framework)</strong>. MobSF performs static analysis on the compiled <code>classes*.dex</code> Java/Kotlin code; it does <em>not</em> decompile Flutter's Dart-AOT <code>libapp.so</code>. Every Java path MobSF reports therefore comes from a transitive Android dependency (Flutter engine, Firebase SDK, Google Play Services, gRPC, etc.), not from <code>lib/</code>.
+  </p>
+  <p style="color:var(--text2); margin-bottom:16px;">
+    Each obfuscated class path was deobfuscated against <code>build/app/outputs/mapping/release/mapping.txt</code> produced by R8 during release build, providing concrete attribution to the owning library.
   </p>
 
-  <h3 style="margin-bottom:8px;">16.1 Exposed API Keys (False Positive)</h3>
-  <div class="card" style="margin-bottom:20px;">
-    <strong>The Finding:</strong> MobSF extracted <code>google_api_key</code> and <code>google_crash_reporting_api_key</code> from the APK.<br><br>
-    <strong>The Defense:</strong> In the Firebase ecosystem, the client-side API key is <strong>not a secret</strong>. It is merely a public identifier used to route requests to the correct Firebase project. Actual data protection is mathematically enforced via <strong>Firestore Security Rules</strong> (using Custom Claims), and API abuse is blocked by <strong>Firebase App Check</strong> (which drops requests from non-genuine apps, even if the attacker has the API key).
+  <h3 style="margin-bottom:8px;">16.1 Deobfuscated Class Map</h3>
+  <table style="margin-bottom:24px;">
+    <tr><th>Obfuscated path (MobSF)</th><th>Real class</th><th>Owning library</th></tr>
+    <tr>
+      <td><code>O0/k.java</code> <span class="badge badge-red">AES-CBC HIGH</span></td>
+      <td><code>com.google.android.gms.auth.api.signin.internal.zbn</code></td>
+      <td>Google Sign-In SDK (<code>play-services-auth</code>)</td>
+    </tr>
+    <tr>
+      <td><code>k1/Q1.java</code> <span class="badge badge-orange">MD5</span></td>
+      <td><code>com.google.android.gms.measurement.internal.zzpp</code></td>
+      <td>Firebase Measurement / Google Analytics</td>
+    </tr>
+    <tr>
+      <td><code>p2/i.java</code> <span class="badge badge-orange">MD5</span></td>
+      <td><code>com.google.firebase.firestore.remote.BloomFilter</code></td>
+      <td>Cloud Firestore (probabilistic query optimisation)</td>
+    </tr>
+    <tr>
+      <td><code>S1/g.java</code> <span class="badge badge-orange">SHA-1</span></td>
+      <td><code>com.google.firebase.appcheck.internal.NetworkClient</code></td>
+      <td>Firebase App Check</td>
+    </tr>
+    <tr>
+      <td><code>X0/c.java</code> <span class="badge badge-orange">SHA-1</span></td>
+      <td><code>com.google.android.gms.common.util.Hex</code></td>
+      <td>Google Play Services (hex utility)</td>
+    </tr>
+    <tr>
+      <td><code>y2/C1097c.java</code> <span class="badge badge-orange">SHA-1</span></td>
+      <td>Synthetic class inside <code>com.google.firebase.installations</code></td>
+      <td>Firebase Installations (instance-ID generation)</td>
+    </tr>
+    <tr>
+      <td><code>A3/j.java</code> <span class="impact-low">CLIPBOARD</span></td>
+      <td><code>io.grpc.okhttp.OkHttpClientStream$Sink</code></td>
+      <td>gRPC over HTTP/2 (used by Cloud Firestore)</td>
+    </tr>
+    <tr>
+      <td><code>io/flutter/plugin/editing/d.java</code> <span class="impact-low">CLIPBOARD</span></td>
+      <td>(engine class, unobfuscated)</td>
+      <td>Flutter engine <code>TextField</code> input editing</td>
+    </tr>
+  </table>
+
+  <h3 style="margin-bottom:8px;">16.2 Application-Level Mitigations (Halla's own code)</h3>
+  <div class="card" style="margin-bottom:16px;">
+    <strong>Finding #1 &mdash; Sensitive information in logs (CWE-532, MASVS-STORAGE-3):</strong> Flutter strips <code>debugPrint</code> from release/profile builds automatically, but as a defence-in-depth measure all debug logs that previously echoed raw <em>email</em>, <em>phone</em>, or <em>name</em> values were updated to log presence (<code>[loaded]</code> / <code>[empty]</code>) or the rejected field name only. Files touched: <code>lib/pages/profile.dart</code>, <code>lib/services/auth.dart</code>, <code>lib/services/input_validation_service.dart</code>.
   </div>
 
-  <h3 style="margin-bottom:8px;">16.2 Unprotected Exported Components (Intended Configuration)</h3>
-  <div class="card">
-    <strong>The Finding:</strong> <code>GenericIdpActivity</code> and <code>RecaptchaActivity</code> are exported in the Android Manifest without strict permissions.<br><br>
-    <strong>The Defense:</strong> These activities are automatically injected by the official Google <code>firebase_auth</code> SDK during the build process. They must be explicitly exported (<code>android:exported="true"</code>) to listen for external intents, specifically the OAuth 2.0 redirect URL after a user logs in via Google Sign-In, and to handle reCAPTCHA verifications. The official Firebase SDK internally validates the incoming intents and state parameters to prevent Intent Spoofing. Modifying these would break authentication flows.
+  <div class="card" style="margin-bottom:16px;">
+    <strong>Independent crypto upgrade (defence-in-depth):</strong> Although MobSF's HIGH AES-CBC finding is in Google's <code>play-services-auth</code> (see 16.4 below) and not in application code, <code>EncryptionService</code> was independently migrated from AES-256-CBC to <strong>AES-256-GCM</strong> as a defence-in-depth measure:
+    <ul style="margin-top:10px;">
+      <li>96-bit IV per NIST SP 800-38D, 128-bit GCM auth tag</li>
+      <li>New ciphertexts use a <code>v2:</code> wire-format prefix</li>
+      <li>Backward-compatible decrypt path for <code>v1</code> (CBC + embedded IV) and <code>v0</code> (legacy CBC) records &mdash; no production data becomes unreadable</li>
+      <li>Tampered ciphertext is rejected at decrypt time (authenticated encryption / AEAD)</li>
+      <li>Verified by <code>test/encryption_service_test.dart</code>: source check, round-trip, and tamper-detection tests</li>
+    </ul>
+    <p style="color:var(--text2); margin-top:10px; font-size:0.9rem;">This change is invisible to MobSF (Dart code &rarr; <code>libapp.so</code>, not a Java class) but is real, observable at runtime, and removes any padding-oracle exposure in the application's own encryption.</p>
+  </div>
+
+  <h3 style="margin-bottom:8px;">16.3 Expected and Documented (no code change needed)</h3>
+  <table style="margin-bottom:24px;">
+    <tr><th>Finding</th><th>Origin in this codebase</th><th>Risk assessment</th></tr>
+    <tr>
+      <td><strong>#7 &mdash; Hardcoded sensitive information</strong> (M9, MASVS-STORAGE-14)</td>
+      <td>Firebase configuration in <code>lib/firebase_options.dart</code></td>
+      <td>Public client identifiers, not secrets. Required to ship inside the APK. Authorisation enforced by Firebase App Check + Firestore Security Rules + Cloud Functions.</td>
+    </tr>
+    <tr>
+      <td><strong>#10 &mdash; Clipboard usage</strong> (MASVS-STORAGE-10)</td>
+      <td>Flutter engine <code>TextField</code> + gRPC HTTP/2 transport</td>
+      <td>Standard OS feature. Password fields use <code>obscureText: true</code>, which the platform uses to disable clipboard preview on supported OS versions.</td>
+    </tr>
+    <tr>
+      <td><strong>#2 &mdash; External storage read/write</strong> (M2, MASVS-STORAGE-2)</td>
+      <td><code>image_picker</code> &amp; <code>file_picker</code> for selfies / national-ID / receipts / hall photos</td>
+      <td>Selected files are streamed directly to Firebase Storage; the application does <em>not</em> persist sensitive data on external storage.</td>
+    </tr>
+    <tr>
+      <td><strong>#4 &mdash; Temp file creation</strong> (M2, MASVS-STORAGE-2)</td>
+      <td><code>image_picker</code> writes a compressed image to the app's temp directory before upload</td>
+      <td>OS reclaims temp storage; the app does not place secrets there.</td>
+    </tr>
+  </table>
+
+  <h3 style="margin-bottom:8px;">16.4 Third-Party Findings &mdash; Google / Firebase / Flutter Engine Code</h3>
+  <p style="color:var(--text2); margin-bottom:14px; font-size:0.95rem;">
+    These findings exist inside compiled SDK code that ships with every Flutter+Firebase application. Removing them would require removing the corresponding SDK. The deobfuscated class names in 16.1 confirm the origin in each case.
+  </p>
+  <table>
+    <tr><th>Finding</th><th>Class / Library</th><th>Why it does not affect application code</th></tr>
+    <tr>
+      <td><strong>#8 &mdash; AES/CBC/PKCS7 padding</strong> <span class="badge badge-red">HIGH</span></td>
+      <td><code>com.google.android.gms.auth.api.signin.internal.zbn</code> (Google Sign-In SDK, used for credential / token caching on Android)</td>
+      <td>Not application code. Mitigated by Google's own defence-in-depth: hardware-backed Android Keystore wrapping, Play Integrity attestation, OAuth 2.0 token refresh. The application never instantiates this class directly.</td>
+    </tr>
+    <tr>
+      <td><strong>#3 &mdash; Insecure RNG</strong> (<code>java.util.Random</code>)</td>
+      <td>Pattern-detected use somewhere in transitive Java/Kotlin code</td>
+      <td>Application crypto uses <code>Key.fromSecureRandom(32)</code> and <code>IV.fromSecureRandom(12)</code>, both backed by Dart's <code>Random.secure()</code> (cryptographically strong CSPRNG).</td>
+    </tr>
+    <tr>
+      <td><strong>#6 &mdash; Raw SQL queries</strong></td>
+      <td><code>shared_preferences</code> plugin's Android implementation uses SQLite for key/value storage</td>
+      <td>The application never constructs SQL strings or accepts user input into a query. All persistence goes through Cloud Firestore (parameterised RPC) or <code>shared_preferences</code> (typed key/value API).</td>
+    </tr>
+    <tr>
+      <td><strong>#9 &mdash; MD5 hash</strong></td>
+      <td>Firebase Measurement (<code>k1/Q1.java</code>) &amp; Cloud Firestore BloomFilter (<code>p2/i.java</code>)</td>
+      <td>MD5 is used here for <em>non-security</em> purposes (cache keys, probabilistic membership), not for authentication or password hashing. Application hashing uses <strong>SHA-256</strong> exclusively.</td>
+    </tr>
+    <tr>
+      <td><strong>#5 &mdash; SHA-1 hash</strong></td>
+      <td>Firebase App Check NetworkClient (<code>S1/g.java</code>), Google Play Services Hex util (<code>X0/c.java</code>), Firebase Installations (<code>y2/C1097c.java</code>)</td>
+      <td>SHA-1 used for <em>non-security</em> purposes (transport-layer hashing, hex encoding, ID generation). Application hashing uses SHA-256.</td>
+    </tr>
+  </table>
+
+  <div class="card" style="margin-top:20px;">
+    <strong>16.5 Re-running MobSF.</strong> If the release APK is re-scanned, expect findings #2, #3, #4, #5, #6, #8, #9, and #10 to remain &mdash; they are inherent to the chosen Flutter + Firebase stack. Findings #1 and #7 also persist in their generic form but are documented above. Accepting these in context is consistent with the <a href="https://mas.owasp.org/MASVS/" target="_blank">OWASP MASVS</a> guidance to evaluate findings against the threat model rather than scrub them blindly.
   </div>
 </section>
 
 <footer class="footer">
-  <p>Halla Full Application Scan Report &mdash; Generated 2026-05-16 (updated)</p>
+  <p>Halla Full Application Scan Report &mdash; Last revised 2026-05-16 (AES-GCM migration, MobSF deobfuscated triage, PII log masking)</p>
   <p>Firebase Project: <code>hallapp-feb79</code> &bull; Package: <code>eventbookingapp</code> v1.0.0+1</p>
 </footer>
 
