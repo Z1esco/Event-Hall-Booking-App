@@ -86,13 +86,22 @@ Before setting up the project, ensure your environment meets the following requi
 
 > *Screenshots will be added here. Place image files in the `screenshots/` directory.*
 
-| Feature | Preview |
-| :--- | :--- |
-| Home Screen | ![Home Screen](screenshots/home.png) |
-| Hall Discovery Map | ![Map View](screenshots/map.png) |
-| Booking Calendar | ![Calendar](screenshots/calendar.png) |
-| Host Dashboard | ![Host Dashboard](screenshots/host_dashboard.png) |
-| Security Violation | ![Security](screenshots/security.png) |
+<table>
+	<tr>
+		<td align="center"><strong>Home</strong></td>
+		<td align="center"><strong>Map</strong></td>
+		<td align="center"><strong>Calendar</strong></td>
+		<td align="center"><strong>Host Dashboard</strong></td>
+		<td align="center"><strong>Security</strong></td>
+	</tr>
+	<tr>
+		<td align="center"><img src="screenshots/home.png" alt="Home Screen" width="160" /></td>
+		<td align="center"><img src="screenshots/map.png" alt="Hall Discovery Map" width="160" /></td>
+		<td align="center"><img src="screenshots/calendar.png" alt="Booking Calendar" width="160" /></td>
+		<td align="center"><img src="screenshots/host_dashboard.png" alt="Host Dashboard" width="160" /></td>
+		<td align="center"><img src="screenshots/security.png" alt="Security Violation" width="160" /></td>
+	</tr>
+</table>
 
 ---
 
