@@ -320,4 +320,3 @@ class _ConversationTile extends StatelessWidget {
     );
   }
 }
-

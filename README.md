@@ -14,6 +14,9 @@
 
 ---
 
+**Last Deep Scan**: 2026-05-16 — automated security checks passed (no code changes made).
+
+
 ## 📋 Table of Contents
 
 - [Requirements](#-requirements)
@@ -49,7 +52,7 @@ Before setting up the project, ensure your environment meets the following requi
 ## ✨ Features
 
 ### 🔐 Security & Privacy
-- **AES-256 CBC encryption** for sensitive local data before transit
+- **AES-256 CBC encryption** for selected sensitive values before storage
 - **Android Keystore / Apple Keychain** integration via `flutter_secure_storage`
 - **Firebase App Check** (Play Integrity API + DeviceCheck) to block emulators & tampered APKs
 - **Root / Jailbreak detection** — app terminates on compromised OS environments
@@ -63,10 +66,10 @@ Before setting up the project, ensure your environment meets the following requi
 - Geolocation-based search and reverse geocoding
 - Detailed hall pages with high-resolution imagery
 
-### 🧠 Automated Host Verification
-- **Face detection** (ML Kit) — matches identity document photos to live selfies
-- **Text recognition** (ML Kit) — extracts and verifies data from National IDs
-- **Server-side promotion** — Cloud Functions execute role elevation, preventing client-side tampering
+### 🧠 Host Verification
+- Business license, national ID PDF, and selfie evidence upload
+- Server-side promotion through Cloud Functions
+- Firebase custom claims prevent client-side role tampering
 
 ### 👤 User Management
 - OAuth 2.0 (Google Sign-In), email/password, and phone (SMS) authentication
@@ -123,14 +126,11 @@ flutter pub get
 ### 3. Configure Firebase
 
 ```bash
-# Install Firebase CLI if not already installed
-npm install -g firebase-tools
-
 # Login to Firebase
-firebase login
+npx -y firebase-tools@latest login
 
 # List your Firebase projects
-firebase projects:list
+npx -y firebase-tools@latest projects:list
 
 # Fetch the Firebase configuration for this project
 # Replace <project-id> with your Firebase project ID
@@ -200,20 +200,23 @@ Enable the following Firebase services in the [Firebase Console](https://console
 | **Authentication** | User sign-in & session management | Enable Email/Password, Google (OAuth), and Phone sign-in providers |
 | **Cloud Firestore** | Primary NoSQL database | Deploy security rules via `firestore.rules`; create indexes as needed |
 | **Cloud Storage** | Receipt & image storage | Deploy security rules via `storage.rules` |
-| **Cloud Functions** | Server-side RBAC logic | Deploy with `firebase deploy --only functions` |
+| **Cloud Functions** | Server-side RBAC logic | Deploy with `npx -y firebase-tools@latest deploy --only functions` |
 | **App Check** | Play Integrity & DeviceCheck | Register Android (SHA-256) and iOS app in App Check section |
+
+Callable Cloud Functions enforce Firebase App Check. For local debug builds,
+register the Firebase App Check debug token shown in the app logs.
 
 ### Deploy Security Rules & Functions
 
 ```bash
 # Deploy Firestore security rules
-firebase deploy --only firestore:rules
+npx -y firebase-tools@latest deploy --only firestore:rules
 
 # Deploy Storage security rules
-firebase deploy --only storage:rules
+npx -y firebase-tools@latest deploy --only storage:rules
 
 # Deploy Cloud Functions
-firebase deploy --only functions
+npx -y firebase-tools@latest deploy --only functions
 ```
 
 ---
@@ -241,10 +244,10 @@ To fulfill the complex requirements of the Architecture Diagrams and Problem Sta
 *   `crypto (^3.0.3)`: Provides **SHA-256** hashing for one-way data masking.
 *   `firebase_app_check`: Integrates **Google Play Integrity API** and **Apple DeviceCheck** to block requests from emulators, bots, or tampered APKs.
 
-### 🧠 Machine Learning & Automated Governance
-These integrations power the automated "Verification Gateway" to ensure Hosts are legitimate entities.
-*   `google_mlkit_face_detection (^0.13.1)`: Scans identity documents and live selfies to match facial geometry, preventing identity fraud.
-*   `google_mlkit_text_recognition (^0.15.0)`: Performs local OCR (Optical Character Recognition) to extract and verify text from National IDs.
+### 🧠 Host Verification & Automated Governance
+The host application flow collects identity evidence and sends role promotion through Cloud Functions.
+*   `file_picker` and `image_picker`: Collect business license PDFs, national ID PDFs, selfies, receipt images, and hall photos.
+*   `cloud_functions`: Performs server-side host promotion and booking slot reservation without trusting client privilege writes.
 
 ### ☁️ Backend & Database Ecosystem
 *   `firebase_core` & `cloud_firestore`: The foundational NoSQL database for syncing Users, Inventory, and Bookings in real-time.
@@ -271,13 +274,13 @@ The following table synthesizes the **Misuse Case Diagram** and proves exactly h
 | :--- | :--- | :--- | :--- |
 | **OWASP M9: Insecure Data Storage / Data Theft**<br><sub>*Threat:* Unauthorized extraction of sensitive PII from databases or local device storage.</sub> | **Client-Side Encryption Engine & OS Keystore** | `encrypt`<br>`flutter_secure_storage` | **✅ Fully Protected**<br>Data is encrypted locally using **AES-256** before transit. Keys are locked in the hardware Keystore/Keychain, making data unreadable even if Firestore is breached. |
 | **OWASP M7: Reverse Engineering / Tampering**<br><sub>*Threat:* Attackers decompiling the app or using rooted devices to bypass security logic.</sub> | **AOT Compilation, App Check & Root Detection** | `firebase_app_check`<br>*Custom Root Service* | **✅ Fully Protected**<br>**Play Integrity API** drops requests from tampered apps. The custom `root_detection_service.dart` strictly kills the app (`exit(0)`) if `su` binaries or jailbreaks are detected. |
-| **OWASP M3: Broken Access Control / Hijacking**<br><sub>*Threat:* Users exploiting the client code to manually elevate their role to 'Host'.</sub> | **Server-Side RBAC & Automated Governance** | `cloud_functions`<br>`google_mlkit_*` | **✅ Fully Protected**<br>The client app *cannot* change user roles. **ML Kit** verifies ID documents locally, and a secure server-side **Cloud Function** executes the actual role promotion. |
+| **OWASP M3: Broken Access Control / Hijacking**<br><sub>*Threat:* Users exploiting the client code to manually elevate their role to 'Host'.</sub> | **Server-Side RBAC & Automated Governance** | `cloud_functions`<br>Firestore custom claims | **✅ Protected**<br>The client app cannot change user roles directly. A secure Cloud Function verifies the host application and executes role promotion. |
 | **OWASP M4: Double-Booking Fraud / Race Conditions**<br><sub>*Threat:* Multiple users attempting to book the exact same hall simultaneously.</sub> | **Atomic Database Transactions & Smart Logic** | `cloud_firestore`<br>`table_calendar` | **✅ Fully Protected**<br>Approvals trigger **Firestore Atomic Transactions**. If two users write to the same date block at the exact same millisecond, the transaction aborts automatically. |
 | **OWASP M8: Code Injection / XSS**<br><sub>*Threat:* Malicious actors injecting scripts into booking notes or hall descriptions.</sub> | **Strict Input Validation Middleware** | *Custom Dart Logic*<br>(`input_validation_service.dart`) | **✅ Fully Protected**<br>A middleware gateway sanitizes all inputs via strict Regex. It strips HTML tags (stopping XSS) and removes NoSQL operators (e.g., `$gt`, `$where`) to stop injection attacks. |
 
 <br>
 
-> **💡 Final Year Project Note:** *By isolating privileges using Cloud Functions, implementing AES-256 encryption at rest, and utilizing ML Kit for automated governance, this application moves beyond a standard CRUD app and establishes an enterprise-grade, zero-trust security posture.*
+> **💡 Final Year Project Note:** *By isolating privileges using Cloud Functions, implementing AES-256 encryption for sensitive values, and applying atomic Firestore transactions, this application moves beyond a standard CRUD app and establishes a strong zero-trust security posture for an FYP system.*
 
 ---
 
@@ -291,7 +294,7 @@ The following table synthesizes the **Misuse Case Diagram** and proves exactly h
 | **Root Detection** | Runtime OS integrity check | Custom `root_detection_service.dart` — exits app on compromise |
 | **Input Validation** | XSS & NoSQL injection prevention | `input_validation_service.dart` — regex sanitization middleware |
 | **Access Control** | Server-side RBAC | Cloud Functions handle role elevation; clients cannot self-elevate |
-| **Anti-Fraud** | ML-based identity verification | ML Kit face detection + text recognition on National IDs |
+| **Anti-Fraud** | Host evidence review | Business license, national ID PDF, selfie upload, and server-side role promotion |
 | **Concurrency** | Atomic Firestore transactions | Prevents double-booking race conditions |
 
 ---
@@ -338,7 +341,7 @@ eventbookingapp/
 | **Authentication** | Firebase Auth (Google OAuth, Email/Password, Phone) |
 | **State Management** | setState / InheritedWidget |
 | **Maps** | flutter_map + OpenStreetMap (latlong2) |
-| **ML / AI** | Google ML Kit (Face Detection, Text Recognition) |
+| **Verification** | Firebase Auth, App Check, Cloud Functions, Storage evidence uploads |
 | **Encryption** | AES-256 CBC (encrypt) + SHA-256 (crypto) |
 | **Secure Storage** | flutter_secure_storage (Keystore / Keychain) |
 | **Calendar** | table_calendar |

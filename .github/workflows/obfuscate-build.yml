@@ -13,13 +13,51 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: 'stable'
+          channel: 'stable'
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "ERROR: GOOGLE_SERVICES_JSON secret is not set."
+            exit 1
+          fi
+          mkdir -p android/app/src/main android/app/src/release
+          python3 -c "
+          import json, base64, os, sys
+          secret = os.environ['GOOGLE_SERVICES_JSON']
+          out = 'android/app/google-services.json'
+          try:
+              json.loads(secret)
+              open(out, 'w').write(secret)
+              sys.exit(0)
+          except json.JSONDecodeError:
+              pass
+          padded = secret.strip() + '=' * (-len(secret.strip()) % 4)
+          open(out, 'w').write(base64.b64decode(padded).decode('utf-8'))
+          "
+          cp android/app/google-services.json android/app/src/main/google-services.json
+          cp android/app/google-services.json android/app/src/release/google-services.json
 
       - name: Create firebase_options.dart
         env:
@@ -28,8 +66,10 @@ jobs:
           if [ -n "$FIREBASE_OPTIONS_DART" ]; then
             echo "Creating lib/firebase_options.dart from secret"
             printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+          elif [ -f lib/firebase_options.dart ]; then
+            echo "Using committed lib/firebase_options.dart"
           else
-            echo "ERROR: FIREBASE_OPTIONS_DART secret is not set. Cannot build without firebase_options.dart."
+            echo "ERROR: lib/firebase_options.dart is missing and FIREBASE_OPTIONS_DART is not set."
             exit 1
           fi
 

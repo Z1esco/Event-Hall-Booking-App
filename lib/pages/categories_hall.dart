@@ -21,8 +21,6 @@ class _CategoriesHallState extends State<CategoriesHall> {
   Stream<QuerySnapshot<Map<String, dynamic>>> _hallStream =
       const Stream.empty();
 
-
-
   Future<void> _openImageGallery(
     List<String> imageUrls, {
     int initialIndex = 0,

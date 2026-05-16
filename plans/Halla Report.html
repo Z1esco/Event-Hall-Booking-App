@@ -263,7 +263,7 @@
   <div class="meta">
     <span>🔥 Project: <code>hallapp-feb79</code></span>
     <span>📦 Package: <code>eventbookingapp</code> v1.0.0+1</span>
-    <span>📅 Scan: <code>2026-05-12</code></span>
+    <span>📅 Scan: <code>2026-05-16</code></span>
     <span>🏗️ Flutter SDK: <code>&gt;=3.0.2 &lt;4.0.0</code></span>
   </div>
 </header>
@@ -292,7 +292,7 @@
     <div class="card">
       <h3>Dart Packages</h3>
       <div class="value">28</div>
-      <div class="desc">Firebase, ML Kit, maps, encryption, storage</div>
+      <div class="desc">Firebase, verification evidence, maps, encryption, storage</div>
     </div>
     <div class="card">
       <h3>Cloud Functions</h3>
@@ -811,7 +811,7 @@
       <td><span class="badge badge-orange">Access Control</span></td>
       <td>
         <strong>Server-Side RBAC & Automated Governance</strong><br>
-        Client app <em>cannot</em> change user roles &mdash; only Cloud Functions with Admin SDK can set custom claims. ML Kit verification + atomic transaction for role promotion. Firestore rules block privilege field writes from client.
+        Client app <em>cannot</em> change user roles &mdash; only Cloud Functions with Admin SDK can set custom claims. Host evidence submission + atomic transaction for role promotion. Firestore rules block privilege field writes from client.
       </td>
       <td>
         <code>cloud_functions</code><br>
@@ -906,12 +906,12 @@
       <td><strong>Identity Fraud / Fake Hosts</strong><br><span style="font-size:0.8rem;color:var(--text2);">Malicious users creating fake host accounts to defraud guests</span></td>
       <td><span class="badge badge-purple">ML Governance</span></td>
       <td>
-        <strong>On-Device ML Kit Verification</strong><br>
-        OCR text recognition on ID photos extracts business name + registration number. Face detection on selfie + ID portrait cross-checks identity. Results finalized via Cloud Function. Auto-approval only when email verified + verification proof exists.
+        <strong>Host Evidence Verification</strong><br>
+        Hosts submit business license, national ID PDF, and selfie evidence. Results are finalized via Cloud Function. Auto-approval only occurs when email verification and required evidence are present.
       </td>
       <td>
-        <code>google_mlkit_text_recognition 0.15.0</code><br>
-        <code>google_mlkit_face_detection 0.13.1</code>
+        <code>file_picker</code><br>
+        <code>image_picker</code>
       </td>
       <td><span style="color:var(--green);font-weight:600;">&#9989; Protected</span></td>
     </tr>
@@ -970,7 +970,7 @@
   </div>
 
   <p style="color:var(--text2);font-size:0.9rem;margin-top:20px;padding:16px;background:var(--surface2);border-radius:8px;border-left:3px solid var(--accent);">
-    <strong>💡 FYP Note:</strong> By isolating privileges using Cloud Functions, implementing AES-256 encryption at rest, utilizing ML Kit for automated identity governance, and applying atomic Firestore transactions &mdash; this application moves beyond a standard CRUD app and establishes an <strong>enterprise-grade, zero-trust security posture</strong>. The architecture addresses all critical OWASP Mobile Top 10 threats relevant to a peer-to-peer booking platform.
+    <strong>💡 FYP Note:</strong> By isolating privileges using Cloud Functions, implementing AES-256 encryption for selected sensitive values, using host evidence verification, and applying atomic Firestore transactions &mdash; this application moves beyond a standard CRUD app and establishes a <strong>strong zero-trust security posture</strong>. The architecture addresses the critical OWASP Mobile Top 10 threats relevant to a peer-to-peer booking platform.
   </p>
 </section>
 
@@ -1329,7 +1329,7 @@
     <div class="card">
       <h3>Dart Packages</h3>
       <div class="value" style="color:var(--pink);">28</div>
-      <div class="desc">Firebase, ML Kit, maps, etc.</div>
+      <div class="desc">Firebase, verification evidence, maps, etc.</div>
     </div>
     <div class="card">
       <h3>Data Models</h3>
@@ -1365,7 +1365,7 @@
 </section>
 
 <footer class="footer">
-  <p>Halla Full Application Scan Report &mdash; Generated 2026-05-12 (updated)</p>
+  <p>Halla Full Application Scan Report &mdash; Generated 2026-05-16 (updated)</p>
   <p>Firebase Project: <code>hallapp-feb79</code> &bull; Package: <code>eventbookingapp</code> v1.0.0+1</p>
 </footer>
 

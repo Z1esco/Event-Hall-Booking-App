@@ -50,7 +50,7 @@ class DatabaseMethods {
   Future<void> addHall(Map<String, dynamic> hallInfoMap, String hallId) async {
     try {
       await _firestore.collection('HallList').doc(hallId).set(hallInfoMap);
-      
+
       await _logService.logAction(
         category: LogCategory.hall,
         action: 'hall_added',

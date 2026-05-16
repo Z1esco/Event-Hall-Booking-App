@@ -144,7 +144,7 @@ exit 0
 
 ### Encryption
 
-- **AES-256 CBC**: Used for encrypting sensitive payloads locally with a key derived from the user's passcode before any network transmission.
+- **AES-256 CBC**: Used for selected sensitive values with a key stored in secure storage or derived from the server-provided encryption seed after sign-in.
 - **SHA-256 Hashing**: Applied for one-way masking of identifiable fields (e.g., partial email hashes).
 - **HTTPS Only**: All network traffic between the app and Firebase is encrypted in transit via TLS 1.3.
 - **Firebase Rules**: Restrict unauthorized access via Firestore and Storage security rules.
@@ -196,13 +196,13 @@ Located in [`firestore.rules`](firestore.rules). The rules enforce:
 
 ### Device-Local Encryption
 
-- **Scope**: AES-256 encryption is applied at the application layer *before* data is written to Firestore. While this protects data at rest in the database and in transit, decryption happens client-side. This means a compromised device with an active session could theoretically decrypt its own data.
+- **Scope**: AES-256 encryption is applied to selected sensitive fields before they are stored. Decryption happens client-side, so a compromised device with an active session could theoretically decrypt its own accessible data.
 - **Mitigation**: Root/jailbreak detection (`exit(0)`) and App Check significantly reduce the likelihood of an attacker gaining access to a decryption-capable environment.
 
-### Client-Side ML Verification
+### Host Evidence Verification
 
-- **Scope**: Face detection and text recognition (ML Kit) run entirely on-device for privacy and latency. This means verification logic is technically inspectable.
-- **Mitigation**: The verification *result* is sent to a Cloud Function for server-side validation and role promotion. The client cannot self-approve. ML model integrity is verified via Play Integrity / DeviceCheck attestation.
+- **Scope**: Host approval relies on uploaded business license, national ID PDF, and selfie evidence. Evidence collection happens on the client, so it must not be treated as privileged approval by itself.
+- **Mitigation**: Role promotion is performed by Cloud Functions with Admin SDK privileges. Firestore rules block clients from writing `role`, `isHost`, and other privilege fields directly.
 
 ### Firebase-Managed Infrastructure
 
@@ -260,5 +260,12 @@ If you discover a security vulnerability in Halla, we appreciate your help in di
 
 ---
 
-**Last Updated**: May 2026  
+**Last Updated**: May 16, 2026  
+**Last Deep Scan**: 2026-05-16 — All automated checks passed; no code changes were made during this scan.  
 **Status**: Active
+
+## Production Verification
+
+- **2026-05-16**: Deployed Firestore rules, Hosting, and Cloud Functions. Live hosting responses include `Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, and `Referrer-Policy`. App Check enforcement is active on key callable Cloud Functions (code-level verification).
+
+- **2026-05-16**: Deployed Cloud Storage security rules (`storage.rules`) and verified compilation and release.

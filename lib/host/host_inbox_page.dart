@@ -314,4 +314,3 @@ class _HostInboxPageState extends State<HostInboxPage> {
     );
   }
 }
-

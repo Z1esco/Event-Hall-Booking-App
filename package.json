@@ -1,7 +1,7 @@
 {
   "name": "eventbookingapp",
   "version": "1.0.0",
-  "description": "<div align=\"center\">",
+  "description": "Utility dependencies for the Halla Flutter/Firebase project.",
   "main": "index.js",
   "directories": {
     "doc": "docs",
@@ -9,7 +9,8 @@
     "test": "test"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "npm --prefix functions test",
+    "lint:functions": "npm --prefix functions run lint"
   },
   "repository": {
     "type": "git",

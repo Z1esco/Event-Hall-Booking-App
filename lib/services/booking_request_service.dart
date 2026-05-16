@@ -117,18 +117,29 @@ class BookingRequestService {
         requestedAt: request.requestedAt,
       );
 
-      DocumentReference docRef = await _firestore
-          .collection('BookingRequests')
-          .add(encryptedRequest.toMap());
-
-      // Block the dates in HallList immediately to prevent double booking requests
       final List<String> datesToBlock =
           inclusiveDateStrings(request.requestedDate, request.requestedEndDate);
-      await _firestore.collection('HallList').doc(request.hallId).update({
-        'unavailableDates': FieldValue.arrayUnion(datesToBlock),
-      });
 
-      debugPrint('[BookingRequestService] Created request ${docRef.id}');
+      final bookingData = encryptedRequest.toMap()
+        ..remove('requestedAt')
+        ..remove('hostRespondedAt')
+        ..remove('completedAt')
+        ..remove('createdAt');
+
+      final callable =
+          FirebaseFunctions.instance.httpsCallable('claimBookingSlot');
+      final result = await callable.call(<String, dynamic>{
+        'hallId': request.hallId,
+        'requestedDates': datesToBlock,
+        'bookingData': bookingData,
+      });
+      final data = result.data as Map<Object?, Object?>;
+      final requestId = data['bookingId']?.toString();
+      if (requestId == null || requestId.isEmpty) {
+        throw Exception('Booking request was not created.');
+      }
+
+      debugPrint('[BookingRequestService] Created request $requestId');
 
       //Log action
       await _logService.logAction(
@@ -136,13 +147,13 @@ class BookingRequestService {
         action: 'booking_requested',
         performedBy: request.userId,
         details: {
-          'requestId': docRef.id,
+          'requestId': requestId,
           'hallId': request.hallId,
           'date': request.requestedDate,
         },
       );
 
-      return docRef.id;
+      return requestId;
     } catch (e) {
       debugPrint('[BookingRequestService] Error creating request: $e');
       rethrow;

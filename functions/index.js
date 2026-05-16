@@ -11,6 +11,20 @@ const ENCRYPTION_MASTER_SECRET = defineSecret("ENCRYPTION_MASTER_SECRET");
 
 admin.initializeApp();
 
+// Helper: ensure App Check token header is present on the incoming request.
+function ensureAppCheck(request) {
+  try {
+    const headers = request && request.rawRequest && request.rawRequest.headers ? request.rawRequest.headers : {};
+    const token = headers['x-firebase-appcheck'] || headers['X-Firebase-AppCheck'] || headers['x-app-check-token'] || null;
+    if (!token) {
+      throw new HttpsError('failed-precondition', 'App Check token missing. Ensure App Check is enabled on the client and the token is sent.');
+    }
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    throw new HttpsError('internal', 'App Check verification failed.');
+  }
+}
+
 // Solo-operator defaults: keep email required; phone optional for auto-approval.
 const REQUIRE_PHONE_FOR_HOST_APPROVAL = false;
 
@@ -148,16 +162,17 @@ exports.autoApproveHostOnApplicationCreate = onDocumentCreated(
 );
 
 /**
- * Stores automated host verification signals after the client runs ML Kit checks.
+ * Stores automated host verification signals submitted by the client.
  * Requires a verified email on the Firebase Auth account.
  */
 exports.finalizeHostVerification = onCall(
-    {enforceAppCheck: true},
+    {enforceAppCheck: true, consumeAppCheckToken: true},
     async (request) => {
-
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Sign in required.");
   }
+
+  ensureAppCheck(request);
 
   const uid = request.auth.uid;
   const userRecord = await admin.auth().getUser(uid);
@@ -228,6 +243,7 @@ exports.promoteToHost = onCall(
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Sign in required.");
   }
+  ensureAppCheck(request);
   const uid = request.auth.uid;
 
   const userRecord = await admin.auth().getUser(uid);
@@ -348,6 +364,14 @@ function normalizeDateString(dateStr) {
   return `${y}-${m}-${d}`;
 }
 
+function isNormalizedDateString(dateStr) {
+  if (typeof dateStr !== "string") return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const parsed = new Date(`${dateStr}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === dateStr;
+}
+
 /**
  * ATOMIC booking slot claim using Cloud Firestore transactions.
  * This function guarantees that only ONE concurrent booking can claim a date slot.
@@ -358,19 +382,20 @@ function normalizeDateString(dateStr) {
  * 3. Run atomic transaction:
  *    - Read HallList document
  *    - Check if requestedDates are available (not in bookedDates/unavailableDates)
- *    - Atomically update HallList.bookedDates with normalised requested dates
+ *    - Atomically update HallList.unavailableDates with normalised requested dates
  *    - Create BookingRequest document with pending status
  * 4. Return success only if the slot was claimed; otherwise reject with "date already booked"
  *
- * This proves race-condition protection: concurrent requests race to claim the slot,
- * and ONLY the first one succeeds. All others receive "date already booked" error.
+ * Pending requests reserve dates in unavailableDates. Confirmed, paid bookings
+ * move those dates into bookedDates later.
  */
 exports.claimBookingSlot = onCall(
-  {enforceAppCheck: false},
+  {enforceAppCheck: true, consumeAppCheckToken: true},
   async (request) => {
       if (!request.auth) {
         throw new HttpsError("unauthenticated", "Sign in required.");
       }
+      ensureAppCheck(request);
 
       const uid = request.auth.uid;
       const data = request.data || {};
@@ -399,6 +424,21 @@ exports.claimBookingSlot = onCall(
       if (requestedDates.length === 0) {
         throw new HttpsError("invalid-argument", "requestedDates must not be empty.");
       }
+      if (requestedDates.length > 31) {
+        throw new HttpsError(
+            "invalid-argument",
+            "Booking ranges cannot exceed 31 days.",
+        );
+      }
+      if (!requestedDates.every(isNormalizedDateString)) {
+        throw new HttpsError(
+            "invalid-argument",
+            "requestedDates must use yyyy-MM-dd calendar dates.",
+        );
+      }
+      if (typeof bookingData !== "object" || Array.isArray(bookingData)) {
+        throw new HttpsError("invalid-argument", "bookingData must be an object.");
+      }
 
       const db = admin.firestore();
 
@@ -415,6 +455,19 @@ exports.claimBookingSlot = onCall(
         }
 
         const hallData = hallDoc.data() || {};
+        const hallOwnerId = typeof hallData.ownerId === "string"
+            ? hallData.ownerId
+            : "";
+        const bookingHostId = typeof bookingData.hostId === "string"
+            ? bookingData.hostId
+            : "";
+        if (!hallOwnerId || bookingHostId !== hallOwnerId) {
+          throw new HttpsError(
+              "permission-denied",
+              "Booking host does not match the hall owner.",
+          );
+        }
+
         const bookedDates = Array.isArray(hallData.bookedDates)
             ? hallData.bookedDates
             : [];
@@ -434,10 +487,10 @@ exports.claimBookingSlot = onCall(
           );
         }
 
-        // 3. Atomically claim the slot by updating bookedDates
-        const newBookedDates = [...bookedDates, ...requestedDates];
+        // 3. Atomically reserve the slot while the host reviews the request.
+        const newUnavailableDates = [...unavailableDates, ...requestedDates];
         tx.update(hallRef, {
-          bookedDates: newBookedDates,
+          unavailableDates: newUnavailableDates,
         });
 
         // 4. Create BookingRequest document
@@ -448,6 +501,7 @@ exports.claimBookingSlot = onCall(
           status: "pending",
           paymentStatus: "unpaid",
           requestedDates,
+          requestedAt: admin.firestore.FieldValue.serverTimestamp(),
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
 
@@ -473,21 +527,22 @@ exports.claimBookingSlot = onCall(
  * Cancel a booking request with admin privileges.
  * This function must be used instead of direct client-side writes because
  * the Firestore security rules block non-owner users from modifying
- * HallList.bookedDates.
+ * HallList availability fields.
  *
  * Process:
  * 1. Authenticate user
  * 2. Read BookingRequest document and verify ownership
  * 3. Compute the date range (inclusiveDateStrings equivalent)
- * 4. Atomically update status and remove dates from HallList.bookedDates
+ * 4. Atomically update status and remove dates from HallList availability fields
  *    using admin SDK (bypasses client-side security rules)
  */
 exports.cancelBookingRequest = onCall(
-  {enforceAppCheck: false},
+  {enforceAppCheck: true, consumeAppCheckToken: true},
   async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in required.");
     }
+    ensureAppCheck(request);
 
     const uid = request.auth.uid;
     const requestId = request.data?.requestId;
@@ -516,6 +571,12 @@ exports.cancelBookingRequest = onCall(
       throw new HttpsError(
         "permission-denied",
         "You can only cancel your own booking requests.",
+      );
+    }
+    if (bookingData.status === "completed" || bookingData.paymentStatus === "paid") {
+      throw new HttpsError(
+          "failed-precondition",
+          "Completed or paid bookings cannot be cancelled from the app.",
       );
     }
 
@@ -639,11 +700,12 @@ exports.cancelBookingRequest = onCall(
  * to clients. The returned seed is cached locally by the client for offline use.
  */
 exports.getEncryptionSeed = onCall(
-  {secrets: [ENCRYPTION_MASTER_SECRET]},
+  {secrets: [ENCRYPTION_MASTER_SECRET], enforceAppCheck: true},
   async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in required.");
     }
+    ensureAppCheck(request);
 
     const uid = request.auth.uid;
 
@@ -673,11 +735,12 @@ exports.getEncryptionSeed = onCall(
  * restrict guests from updating contact fields).
  */
 exports.backfillBookingContactInfo = onCall(
-  {enforceAppCheck: false},
+  {enforceAppCheck: true},
   async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in required.");
     }
+    ensureAppCheck(request);
 
     const uid = request.auth.uid;
     const data = request.data || {};
@@ -699,8 +762,8 @@ exports.backfillBookingContactInfo = onCall(
       phone = userRecord.phoneNumber || "";
       logger.info("backfillBookingContactInfo: auth lookup ok", {
         uid,
-        email,
-        phone,
+        hasEmail: Boolean(email),
+        hasPhone: Boolean(phone),
       });
     } catch (e) {
       logger.error("backfillBookingContactInfo: auth lookup failed", {
@@ -764,7 +827,7 @@ exports.backfillBookingContactInfo = onCall(
           await bookingRef.update(updateMap);
           logger.info("backfillBookingContactInfo: updated", {
             bookingId,
-            ...updateMap,
+            fields: Object.keys(updateMap),
           });
         }
       } catch (e) {

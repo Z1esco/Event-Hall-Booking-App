@@ -1,17 +1,30 @@
-// Basic smoke test for the Event Booking App.
-// TODO: Add comprehensive widget and integration tests for:
-// - Authentication flows (Google Sign-In, Email/Password)
-// - Booking creation and management
-// - Host application submission
-// - Admin approval workflows
-
+import 'package:eventbookingapp/models/booking_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('App smoke test - placeholder', () {
-    // This replaces the default Flutter counter test which was not applicable.
-    // The app requires Firebase initialization and cannot be easily smoke-tested
-    // without mocking Firebase services.
-    expect(true, isTrue);
+  test('BookingRequest serializes inclusive requested date ranges', () {
+    final request = BookingRequest(
+      hallId: 'hall-1',
+      hallName: 'Grand Hall',
+      hallImage: '',
+      hostId: 'host-1',
+      hostName: 'Host',
+      userId: 'user-1',
+      userName: 'Guest',
+      userEmail: 'guest@example.com',
+      userPhone: '+60123456789',
+      requestedDate: '2026-06-10',
+      requestedEndDate: '2026-06-12',
+      numberOfGuests: 10,
+      eventType: 'Wedding',
+      totalAmount: 900,
+      requestedAt: DateTime.utc(2026, 6, 1),
+    );
+
+    expect(request.toMap()['requestedDates'], [
+      '2026-06-10',
+      '2026-06-11',
+      '2026-06-12',
+    ]);
   });
 }

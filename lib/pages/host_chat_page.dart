@@ -282,7 +282,8 @@ class _HostChatPageState extends State<HostChatPage> {
                       userId: otherUserId,
                       imageUrl: otherImageFromConversation,
                       displayName: otherName,
-                      backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.8),
+                      backgroundColor:
+                          colorScheme.primaryContainer.withValues(alpha: 0.8),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -589,17 +590,25 @@ class _HostChatPageState extends State<HostChatPage> {
     final bool cancelled = message.bookingStatus == 'cancelled';
     final Color accent = isReceipt
         ? Colors.green
-        : (isRequest ? Colors.blue : (approved ? Colors.green : (cancelled ? Colors.orange : Colors.red)));
+        : (isRequest
+            ? Colors.blue
+            : (approved
+                ? Colors.green
+                : (cancelled ? Colors.orange : Colors.red)));
     final String headline = isReceipt
         ? 'Booking Confirmed'
         : (isRequest
             ? 'Booking requested'
-            : (approved ? 'Booking accepted' : (cancelled ? 'Booking cancelled' : 'Booking rejected')));
+            : (approved
+                ? 'Booking accepted'
+                : (cancelled ? 'Booking cancelled' : 'Booking rejected')));
     final IconData headerIcon = isReceipt
         ? Icons.verified
         : (isRequest
             ? Icons.event_available
-            : (approved ? Icons.check_circle : (cancelled ? Icons.cancel_schedule_send : Icons.cancel)));
+            : (approved
+                ? Icons.check_circle
+                : (cancelled ? Icons.cancel_schedule_send : Icons.cancel)));
     final String hallTitle =
         (message.hallName != null && message.hallName!.isNotEmpty)
             ? message.hallName!
@@ -854,4 +863,3 @@ class _HostChatPageState extends State<HostChatPage> {
     );
   }
 }
-

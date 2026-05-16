@@ -83,7 +83,6 @@ class _DetailPageState extends State<DetailPage> {
   // Parses and extracts gallery images from the raw Firestore document data.
   // It handles both single-image and multi-image list formats for backward compatibility.
 
-
   List<String> _normalizeTextList(dynamic value) {
     if (value is! List) return const [];
     return value

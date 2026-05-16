@@ -86,7 +86,7 @@ android/app/release
 android/build/
 android/build/reports/
 android/.gradle/
-android/gradle-wrapper.jar
+android/.kotlin/
 android/captures/
 android/key.properties
 
@@ -120,14 +120,8 @@ DerivedData/
 *.ipr
 *.iws
 
-# VS Code — uncomment to ignore all VS Code settings
-# .vscode/
-
-# VS Code — specific user files (recommended)
-.vscode/settings.json
-.vscode/launch.json
-.vscode/extensions.json
-.vscode/*.log
+# VS Code
+.vscode/
 
 # =============================================================================
 # OS-Specific Junk Files
@@ -172,4 +166,5 @@ migrate_working_dir/
 *.app
 *.ipa
 *.aab
-node_modules
+node_modules/
+coverage/

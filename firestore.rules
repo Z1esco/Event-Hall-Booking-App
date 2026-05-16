@@ -14,8 +14,8 @@ service cloud.firestore {
     /// Approved host (for HallList writes, booking actions, receipts).
     /// Checks BOTH the auth token custom claim AND the Firestore user doc.
     /// The Firestore doc is a reliable fallback because only the Admin SDK
-    /// (Cloud Function) can set `isHost: true` — clients are blocked by the
-    /// /users/{userId} update rule at line 148.
+    /// (Cloud Function) can set `isHost: true`; clients are blocked by the
+    /// /users/{userId} update rule below.
     function isApprovedHost() {
       return isSignedIn() && (
         request.auth.token.isHost == true ||
@@ -27,20 +27,28 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/BookingRequests/$(brId)).data;
     }
 
-    function listOrEmpty(value) {
-      return value is list ? value : [];
-    }
-
     function isValidLogCategory(categoryId) {
       return ['auth', 'hall', 'booking', 'host', 'payment', 'system']
         .hasAny([categoryId]);
     }
 
     /// Booking party fields that must never change on update.
-    function bookingPartiesUnchanged() {
-      return request.resource.data.userId == resource.data.userId &&
-        request.resource.data.hostId == resource.data.hostId &&
-        request.resource.data.hallId == resource.data.hallId;
+    function bookingPartiesUnchanged(oldData, newData) {
+      return newData.userId == oldData.userId &&
+        newData.hostId == oldData.hostId &&
+        newData.hallId == oldData.hallId;
+    }
+
+    function receiptPartiesUnchanged(oldData, newData) {
+      return newData.bookingRequestId == oldData.bookingRequestId &&
+        newData.uploadedBy == oldData.uploadedBy &&
+        newData.hostId == oldData.hostId;
+    }
+
+    function conversationPartiesUnchanged(oldData, newData) {
+      return newData.guestId == oldData.guestId &&
+        newData.hostId == oldData.hostId &&
+        newData.hallId == oldData.hallId;
     }
 
     // Conversation IDs are deterministic: guestId__hostId__hallId.
@@ -49,18 +57,6 @@ service cloud.firestore {
         conversationId.matches('^' + request.auth.uid + '__.*$') ||
         conversationId.matches('^[^_]+__' + request.auth.uid + '__.*$')
       );
-    }
-
-    /// Check that the requested dates are not already booked or marked unavailable.
-    /// The client must provide a normalized requestedDates array with every day in the range.
-    function isDateSlotAvailable(hallId, requestedDates) {
-      let hallPath = /databases/$(database)/documents/HallList/$(hallId);
-      let hallData = get(hallPath).data;
-      let bookedDates = listOrEmpty(hallData.bookedDates);
-      let unavailableDates = listOrEmpty(hallData.unavailableDates);
-      return exists(hallPath) &&
-        !(bookedDates.hasAny(requestedDates) ||
-          unavailableDates.hasAny(requestedDates));
     }
 
     // ── Host applications (become a host) ─────────────────────────────────
@@ -99,7 +95,7 @@ service cloud.firestore {
         resource.data.guestId == request.auth.uid ||
         resource.data.hostId == request.auth.uid ||
         isConversationParticipantById(conversationId)
-      );
+      ) && conversationPartiesUnchanged(resource.data, request.resource.data);
 
       allow delete: if isSignedIn() && (
         resource.data.guestId == request.auth.uid ||
@@ -207,10 +203,11 @@ service cloud.firestore {
 
       allow create: if isApprovedHost() &&
         request.resource.data.ownerId == request.auth.uid;
-      // Allow the document owner to update their own hall (e.g. toggle isActive),
-      // even if the isHost custom claim is not set on the account.
-      allow update: if resource.data.ownerId == request.auth.uid ||
-        (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unavailableDates']));
+      // Only the document owner manages hall details and availability.
+      // Booking reservations now go through the claimBookingSlot Cloud Function.
+      allow update: if isSignedIn() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerId == resource.data.ownerId;
       // Allow owner to delete their hall
       allow delete: if resource.data.ownerId == request.auth.uid;
     }
@@ -230,23 +227,16 @@ service cloud.firestore {
         resource.data.hostId == request.auth.uid
       );
 
-      allow create: if isSignedIn() &&
-        request.resource.data.userId == request.auth.uid &&
-        request.resource.data.status == 'pending' &&
-        request.resource.data.paymentStatus == 'unpaid' &&
-        request.resource.data.requestedDates is list &&
-        request.resource.data.requestedDates.size() > 0 &&
-        // Server-side guard: reject if the date is already booked/unavailable
-        isDateSlotAvailable(
-          request.resource.data.hallId,
-          request.resource.data.requestedDates
-        );
+      // Clients create bookings through the claimBookingSlot Cloud Function,
+      // which atomically checks and reserves HallList dates with Admin SDK.
+      allow create: if false;
 
       // Guest: cancel pending, or touch payment fields only.
       // Host: any update keeping same booker/hall/host.
-      allow update: if
+      allow update: if isSignedIn() && (
         (
           resource.data.userId == request.auth.uid &&
+          bookingPartiesUnchanged(resource.data, request.resource.data) &&
           (
             (
               resource.data.status == 'pending' &&
@@ -259,8 +249,10 @@ service cloud.firestore {
           )
         ) ||
         (
-          resource.data.hostId == request.auth.uid
-        );
+          resource.data.hostId == request.auth.uid &&
+          bookingPartiesUnchanged(resource.data, request.resource.data)
+        )
+      );
 
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
@@ -279,7 +271,8 @@ service cloud.firestore {
         bookingRequestData(request.resource.data.bookingRequestId).userId == request.auth.uid;
 
       allow update: if isApprovedHost() &&
-        resource.data.hostId == request.auth.uid;
+        resource.data.hostId == request.auth.uid &&
+        receiptPartiesUnchanged(resource.data, request.resource.data);
 
       allow delete: if isSignedIn() && resource.data.uploadedBy == request.auth.uid;
     }

@@ -103,8 +103,6 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     super.dispose();
   }
 
-
-
   void _listenToHallUpdates() {
     _hallSubscription?.cancel();
     _hallSubscription = FirebaseFirestore.instance

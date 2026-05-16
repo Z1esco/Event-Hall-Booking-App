@@ -39,7 +39,7 @@ class EncryptionService {
         _key = _deriveKeyFromSeed(storedSeed);
         debugPrint('[EncryptionService] Key derived from cached server seed');
         _isInitialized = true;
-        _loadLegacyIv();
+        await _loadLegacyIv();
         return;
       }
 
@@ -49,7 +49,7 @@ class EncryptionService {
         _key = encrypt_pkg.Key(base64.decode(storedKey));
         debugPrint('[EncryptionService] Loaded existing device-local key');
         _isInitialized = true;
-        _loadLegacyIv();
+        await _loadLegacyIv();
         return;
       }
 
@@ -103,18 +103,16 @@ class EncryptionService {
     return encrypt_pkg.Key(Uint8List.fromList(hash.bytes));
   }
 
-  void _loadLegacyIv() {
+  Future<void> _loadLegacyIv() async {
     // Attempt to load a legacy IV for backward-compatible decryption.
-    // This is non-blocking — if absent, only new-format decryption works.
+    // If absent, only new-format decryption works.
     try {
-      // ignore: unused_local_variable
-      final ivFuture = _secureStorage.read(key: 'encryption_iv').then((iv) {
-        if (iv != null && iv.isNotEmpty) {
-          _legacyIv = encrypt_pkg.IV(base64.decode(iv));
-        }
-      });
+      final iv = await _secureStorage.read(key: 'encryption_iv');
+      if (iv != null && iv.isNotEmpty) {
+        _legacyIv = encrypt_pkg.IV(base64.decode(iv));
+      }
     } catch (_) {
-      // Ignore — legacy IV is optional.
+      // Ignore: legacy IV is optional.
     }
   }
 

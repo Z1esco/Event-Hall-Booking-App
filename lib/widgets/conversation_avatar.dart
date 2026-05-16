@@ -37,8 +37,8 @@ class ConversationAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bgColor = backgroundColor ??
-        colorScheme.primaryContainer.withValues(alpha: 0.75);
+    final bgColor =
+        backgroundColor ?? colorScheme.primaryContainer.withValues(alpha: 0.75);
     final String initial = fallbackInitial ??
         (displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U');
 

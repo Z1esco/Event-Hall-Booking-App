@@ -204,8 +204,6 @@ class _HomeState extends State<Home> {
     }
   }
 
-
-
   Widget _allHallsWidget() {
     if (_isLoadingHalls && _allHallsData.isEmpty) {
       return const SkeletonHallList(count: 2);

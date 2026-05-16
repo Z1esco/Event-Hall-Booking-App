@@ -484,6 +484,4 @@ class ReceiptService {
       'senderName': _encryption.decrypt(encryptedMetadata['senderName'] ?? ''),
     };
   }
-
-
 }
