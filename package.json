@@ -23,6 +23,7 @@
   },
   "homepage": "https://github.com/Z1esco/Event-Hall-Booking-App#readme",
   "dependencies": {
+    "@mermaid-js/mermaid-cli": "^11.14.0",
     "firebase-admin": "^13.9.0",
     "minimist": "^1.2.8"
   }

@@ -215,7 +215,8 @@ class SkeletonHomePage extends StatelessWidget {
                 4,
                 (i) => Padding(
                   padding: EdgeInsets.only(right: i < 3 ? 12 : 0),
-                  child: const SkeletonBox(width: 82, height: 100, borderRadius: 18),
+                  child: const SkeletonBox(
+                      width: 82, height: 100, borderRadius: 18),
                 ),
               ),
             ),
@@ -358,18 +359,20 @@ class SkeletonBookingRequestCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 // Info rows
-                ...List.generate(3, (_) => const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      SkeletonCircle(size: 18),
-                      SizedBox(width: 8),
-                      SkeletonBox(width: 60, height: 14),
-                      SizedBox(width: 8),
-                      SkeletonBox(width: 80, height: 14),
-                    ],
-                  ),
-                )),
+                ...List.generate(
+                    3,
+                    (_) => const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: [
+                              SkeletonCircle(size: 18),
+                              SizedBox(width: 8),
+                              SkeletonBox(width: 60, height: 14),
+                              SizedBox(width: 8),
+                              SkeletonBox(width: 80, height: 14),
+                            ],
+                          ),
+                        )),
               ],
             ),
           ),
@@ -587,8 +590,7 @@ class SkeletonProfilePage extends StatelessWidget {
                 children: List.generate(
                   4,
                   (_) => const Padding(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                     child: Row(
                       children: [
                         SkeletonCircle(size: 22),
@@ -619,8 +621,7 @@ class SkeletonInboxList extends StatelessWidget {
         children: List.generate(
           count,
           (_) => const Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
                 SkeletonCircle(size: 48),

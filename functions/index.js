@@ -333,17 +333,34 @@ exports.promoteToHost = onCall(
 });
 
 /**
+ * Normalise a date string to yyyy-MM-dd format (with leading zeros).
+ * Accepts both "2026-7-15" and "2026-07-15" — always outputs "2026-07-15".
+ * Returns the original string if it cannot be parsed.
+ */
+function normalizeDateString(dateStr) {
+  if (typeof dateStr !== "string" || dateStr.trim() === "") return dateStr;
+  const trimmed = dateStr.trim();
+  const parts = trimmed.split("-");
+  if (parts.length !== 3) return trimmed;
+  const y = parts[0].padStart(4, "0");
+  const m = parts[1].padStart(2, "0");
+  const d = parts[2].padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
  * ATOMIC booking slot claim using Cloud Firestore transactions.
  * This function guarantees that only ONE concurrent booking can claim a date slot.
  *
  * Process:
  * 1. Authenticate user
- * 2. Run atomic transaction:
+ * 2. Normalise all date strings to yyyy-MM-dd format
+ * 3. Run atomic transaction:
  *    - Read HallList document
  *    - Check if requestedDates are available (not in bookedDates/unavailableDates)
- *    - Atomically update HallList.bookedDates with requested dates
+ *    - Atomically update HallList.bookedDates with normalised requested dates
  *    - Create BookingRequest document with pending status
- * 3. Return success only if the slot was claimed; otherwise reject with "date already booked"
+ * 4. Return success only if the slot was claimed; otherwise reject with "date already booked"
  *
  * This proves race-condition protection: concurrent requests race to claim the slot,
  * and ONLY the first one succeeds. All others receive "date already booked" error.
@@ -358,10 +375,22 @@ exports.claimBookingSlot = onCall(
       const uid = request.auth.uid;
       const data = request.data || {};
       const hallId = data.hallId;
-      const requestedDates = Array.isArray(data.requestedDates)
+      const rawDates = Array.isArray(data.requestedDates)
           ? data.requestedDates
           : [];
+      // Normalise all date strings to yyyy-MM-dd so they match the format
+      // produced by BookingRequestService.inclusiveDateStrings()
+      const requestedDates = rawDates.map(normalizeDateString);
       const bookingData = data.bookingData || {};
+
+      // Also normalise individual date fields in bookingData so that cancel/reject
+      // operations using inclusiveDateStrings can match them via arrayRemove.
+      if (bookingData.requestedDate) {
+        bookingData.requestedDate = normalizeDateString(bookingData.requestedDate);
+      }
+      if (bookingData.requestedEndDate) {
+        bookingData.requestedEndDate = normalizeDateString(bookingData.requestedEndDate);
+      }
 
       // Validation
       if (!hallId || typeof hallId !== "string") {
@@ -438,6 +467,156 @@ exports.claimBookingSlot = onCall(
 
       return result;
     },
+);
+
+/**
+ * Cancel a booking request with admin privileges.
+ * This function must be used instead of direct client-side writes because
+ * the Firestore security rules block non-owner users from modifying
+ * HallList.bookedDates.
+ *
+ * Process:
+ * 1. Authenticate user
+ * 2. Read BookingRequest document and verify ownership
+ * 3. Compute the date range (inclusiveDateStrings equivalent)
+ * 4. Atomically update status and remove dates from HallList.bookedDates
+ *    using admin SDK (bypasses client-side security rules)
+ */
+exports.cancelBookingRequest = onCall(
+  {enforceAppCheck: false},
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Sign in required.");
+    }
+
+    const uid = request.auth.uid;
+    const requestId = request.data?.requestId;
+
+    if (!requestId || typeof requestId !== "string") {
+      throw new HttpsError(
+        "invalid-argument",
+        "requestId is required and must be a string.",
+      );
+    }
+
+    const db = admin.firestore();
+
+    // ── 1. Read the BookingRequest document ──────────────────────────────
+    const bookingRef = db.collection("BookingRequests").doc(requestId);
+    const bookingDoc = await bookingRef.get();
+
+    if (!bookingDoc.exists) {
+      throw new HttpsError("not-found", "Booking request not found.");
+    }
+
+    const bookingData = bookingDoc.data() || {};
+
+    // ── 2. Verify the caller owns this booking ───────────────────────────
+    if (bookingData.userId !== uid) {
+      throw new HttpsError(
+        "permission-denied",
+        "You can only cancel your own booking requests.",
+      );
+    }
+
+    // ── 3. Get the hall info and date range ─────────────────────────────
+    const hallId = bookingData.hallId;
+    const requestedDate = bookingData.requestedDate;
+    const requestedEndDate = bookingData.requestedEndDate;
+
+    if (!hallId || typeof hallId !== "string") {
+      throw new HttpsError(
+        "invalid-argument",
+        "Booking request has no valid hallId.",
+      );
+    }
+
+    if (!requestedDate || typeof requestedDate !== "string") {
+      throw new HttpsError(
+        "invalid-argument",
+        "Booking request has no valid requestedDate.",
+      );
+    }
+
+    // ── 4. Compute the date range to free ───────────────────────────────
+    // Replicate inclusiveDateStrings logic from the Dart client
+    const parsedStart = new Date(normalizeDateString(requestedDate));
+    const endStr = (requestedEndDate && typeof requestedEndDate === "string" && requestedEndDate.trim() !== "")
+      ? requestedEndDate
+      : requestedDate;
+    const parsedEnd = new Date(normalizeDateString(endStr));
+
+    const datesToFree = [];
+    const current = new Date(parsedStart);
+    while (current <= parsedEnd) {
+      const y = current.getFullYear();
+      const m = String(current.getMonth() + 1).padStart(2, "0");
+      const d = String(current.getDate()).padStart(2, "0");
+      datesToFree.push(`${y}-${m}-${d}`);
+      current.setDate(current.getDate() + 1);
+    }
+
+    // Also generate legacy unpadded formats for backward compatibility
+    const legacyFormats = datesToFree.map((dateStr) => {
+      const parts = dateStr.split("-");
+      return `${parts[0]}-${parseInt(parts[1], 10)}-${parseInt(parts[2], 10)}`;
+    });
+    const allDateVariants = [...new Set([...datesToFree, ...legacyFormats])];
+
+    // ── 5. Run atomic transaction ───────────────────────────────────────
+    try {
+      await db.runTransaction(async (tx) => {
+        // Read the HallList doc inside the transaction
+        const hallRef = db.collection("HallList").doc(hallId);
+        const hallDoc = await tx.get(hallRef);
+
+        if (!hallDoc.exists) {
+          throw new HttpsError("not-found", "Hall not found.");
+        }
+
+        // Update booking request status
+        tx.update(bookingRef, {
+          status: "cancelled",
+          cancelledAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+        // Remove dates from bookedDates array
+        // We use the current bookedDates array and filter out the freed dates
+        // because FieldValue.arrayRemove with admin SDK may have issues
+        // with array element ordering in transactions.
+        const currentBookedDates = Array.isArray(hallDoc.data()?.bookedDates)
+          ? hallDoc.data().bookedDates
+          : [];
+        const updatedBookedDates = currentBookedDates.filter(
+          (d) => !allDateVariants.includes(d),
+        );
+        tx.update(hallRef, {bookedDates: updatedBookedDates});
+      });
+
+      logger.info("cancelBookingRequest: cancelled", {
+        uid,
+        requestId,
+        hallId,
+        datesToFree,
+      });
+
+      return {
+        success: true,
+        message: "Booking request cancelled successfully.",
+      };
+    } catch (e) {
+      // Re-throw HttpsError instances as-is; wrap others
+      if (e instanceof HttpsError) {
+        throw e;
+      }
+      logger.error("cancelBookingRequest: transaction failed", {
+        uid,
+        requestId,
+        error: String(e),
+      });
+      throw new HttpsError("internal", "Failed to cancel booking request.");
+    }
+  },
 );
 
 /**

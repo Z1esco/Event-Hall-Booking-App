@@ -349,7 +349,6 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     );
   }
 
-
   void _showCompletedBookingDetails(BookingRequest request) {
     showModalBottomSheet(
       context: context,
@@ -709,4 +708,3 @@ class _HostBookingRequestsState extends State<HostBookingRequests>
     super.dispose();
   }
 }
-

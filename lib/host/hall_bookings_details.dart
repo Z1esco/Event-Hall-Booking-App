@@ -122,7 +122,8 @@ class HallBookingsDetailsPage extends StatelessWidget {
                                       ? Colors.green.withValues(alpha: 0.12)
                                       : request.status == 'rejected'
                                           ? Colors.red.withValues(alpha: 0.12)
-                                          : Colors.orange.withValues(alpha: 0.12),
+                                          : Colors.orange
+                                              .withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(

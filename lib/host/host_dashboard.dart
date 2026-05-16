@@ -196,8 +196,8 @@ class _HostDashboardState extends State<HostDashboard> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) =>
-                                  const HostBookingRequests(showBackButton: true),
+                              builder: (context) => const HostBookingRequests(
+                                  showBackButton: true),
                             ),
                           ).then((_) => _loadStats());
                         },

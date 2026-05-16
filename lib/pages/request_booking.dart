@@ -11,6 +11,7 @@ import 'package:eventbookingapp/services/user_display.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
+import 'package:eventbookingapp/utils/hall_utils.dart';
 
 class RequestBookingPage extends StatefulWidget {
   final String hallId;
@@ -102,18 +103,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
     super.dispose();
   }
 
-  List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
-    final raw = hallData['images'];
-    if (raw is List) {
-      final urls =
-          raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
-      if (urls.isNotEmpty) return urls;
-    }
 
-    final fallback = hallData['image']?.toString() ?? '';
-    if (fallback.isNotEmpty) return [fallback];
-    return _galleryImages;
-  }
 
   void _listenToHallUpdates() {
     _hallSubscription?.cancel();
@@ -125,7 +115,7 @@ class _RequestBookingPageState extends State<RequestBookingPage> {
       if (!hallDoc.exists || !mounted) return;
 
       final hallData = hallDoc.data() ?? <String, dynamic>{};
-      final gallery = _extractGalleryImages(hallData);
+      final gallery = HallUtils.extractImages(hallData);
       final bookedDates = _normalizeDateSet(
         List<String>.from(hallData['bookedDates'] ?? const []),
       );

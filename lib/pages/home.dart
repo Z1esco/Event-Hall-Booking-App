@@ -14,6 +14,7 @@ import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/services/user_display.dart';
+import 'package:eventbookingapp/utils/hall_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:geocoding/geocoding.dart';
@@ -203,21 +204,7 @@ class _HomeState extends State<Home> {
     }
   }
 
-  List<String> _extractHallImages(Map<String, dynamic> data) {
-    final raw = data['images'];
-    if (raw is List) {
-      final list = raw
-          .whereType<dynamic>()
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      if (list.isNotEmpty) return list;
-    }
 
-    final fallback = data['image']?.toString() ?? '';
-    if (fallback.isNotEmpty) return [fallback];
-    return const [];
-  }
 
   Widget _allHallsWidget() {
     if (_isLoadingHalls && _allHallsData.isEmpty) {
@@ -269,7 +256,7 @@ class _HomeState extends State<Home> {
         itemCount: displayHalls.length,
         itemBuilder: (context, index) {
           Map<String, dynamic> ds = displayHalls[index];
-          final imageUrls = _extractHallImages(ds);
+          final imageUrls = HallUtils.extractImages(ds);
           final imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
 
           String displayDateText = '';
@@ -765,7 +752,7 @@ class _HomeState extends State<Home> {
     String name = data['name'] ?? 'Unnamed Hall';
     String price = data['price']?.toString() ?? 'N/A';
     String location = data['location'] ?? 'Unknown';
-    final imageUrls = _extractHallImages(data);
+    final imageUrls = HallUtils.extractImages(data);
     final imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
     String detail = data['detail'] ?? 'No details';
 

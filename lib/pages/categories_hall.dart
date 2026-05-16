@@ -4,6 +4,7 @@ import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/widgets/fullscreen_gallery.dart';
 import 'package:eventbookingapp/widgets/skeleton_loading.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/utils/hall_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -17,20 +18,10 @@ class CategoriesHall extends StatefulWidget {
 
 class _CategoriesHallState extends State<CategoriesHall> {
   // Initialize with a typed, empty stream for better null safety and StreamBuilder happiness
-  Stream<QuerySnapshot<Map<String, dynamic>>> _hallStream = const Stream.empty();
+  Stream<QuerySnapshot<Map<String, dynamic>>> _hallStream =
+      const Stream.empty();
 
-  List<String> _extractHallImages(Map<String, dynamic> data) {
-    final raw = data['images'];
-    if (raw is List) {
-      final list =
-          raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
-      if (list.isNotEmpty) return list;
-    }
 
-    final fallback = data['image']?.toString() ?? '';
-    if (fallback.isNotEmpty) return [fallback];
-    return const [];
-  }
 
   Future<void> _openImageGallery(
     List<String> imageUrls, {
@@ -98,7 +89,7 @@ class _CategoriesHallState extends State<CategoriesHall> {
     final String dateString = data['Date'] as String? ??
         ''; // Assuming 'Date' is for availability or an event
     final String detail = data['detail'] as String? ?? 'No Details';
-    final imageUrls = _extractHallImages(data);
+    final imageUrls = HallUtils.extractImages(data);
     final String imageUrl = imageUrls.isNotEmpty ? imageUrls.first : '';
 
     String formattedDate = 'Date N/A';
@@ -295,8 +286,7 @@ class _CategoriesHallState extends State<CategoriesHall> {
   Widget _buildAllHallsList() {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _hallStream, // Use the typed stream
-      builder: (context,
-          snapshot) {
+      builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const SingleChildScrollView(
             child: SkeletonCategoryList(count: 3),

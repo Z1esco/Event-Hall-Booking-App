@@ -3,6 +3,7 @@ import 'package:eventbookingapp/pages/detail_page.dart';
 import 'package:eventbookingapp/pages/public_user_profile_page.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/host_message_service.dart';
+import 'package:eventbookingapp/widgets/conversation_avatar.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -276,10 +277,12 @@ class _HostChatPageState extends State<HostChatPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.max,
                   children: [
-                    _ChatHeaderAvatar(
+                    ConversationAvatar(
+                      radius: 18,
                       userId: otherUserId,
                       imageUrl: otherImageFromConversation,
                       displayName: otherName,
+                      backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.8),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -318,9 +321,8 @@ class _HostChatPageState extends State<HostChatPage> {
         actions: [
           IconButton(
             tooltip: 'Delete conversation',
-            onPressed: _deletingConversation
-                ? null
-                : _confirmDeleteConversation,
+            onPressed:
+                _deletingConversation ? null : _confirmDeleteConversation,
             icon: _deletingConversation
                 ? const SizedBox(
                     width: 22,
@@ -852,56 +854,3 @@ class _HostChatPageState extends State<HostChatPage> {
   }
 }
 
-class _ChatHeaderAvatar extends StatelessWidget {
-  const _ChatHeaderAvatar({
-    required this.userId,
-    required this.imageUrl,
-    required this.displayName,
-  });
-
-  final String userId;
-  final String imageUrl;
-  final String displayName;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    if (imageUrl.isNotEmpty) {
-      return CircleAvatar(
-        radius: 18,
-        backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.8),
-        backgroundImage: NetworkImage(imageUrl),
-      );
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: userId.isEmpty
-          ? null
-          : FirebaseFirestore.instance
-              .collection('users')
-              .doc(userId)
-              .snapshots(),
-      builder: (context, snapshot) {
-        final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
-        final fallback =
-            displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
-
-        return CircleAvatar(
-          radius: 18,
-          backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.8),
-          backgroundImage:
-              remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
-          child: remoteImage.isNotEmpty
-              ? null
-              : Text(
-                  fallback,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: colorScheme.onPrimaryContainer,
-                  ),
-                ),
-        );
-      },
-    );
-  }
-}

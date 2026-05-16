@@ -4,9 +4,9 @@ import 'package:eventbookingapp/services/host_message_service.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/widgets/verification_badge.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:eventbookingapp/widgets/skeleton_loading.dart';
+import 'package:eventbookingapp/widgets/conversation_avatar.dart';
 import 'package:intl/intl.dart';
 
 /// Host inbox: guest inquiries by hall.
@@ -245,7 +245,7 @@ class _HostInboxPageState extends State<HostInboxPage> {
                             padding: const EdgeInsets.all(16),
                             child: Row(
                               children: [
-                                _ConversationAvatar(
+                                ConversationAvatar(
                                   userId: guestId,
                                   imageUrl: c.guestImageUrl,
                                   displayName: c.guestName,
@@ -315,53 +315,3 @@ class _HostInboxPageState extends State<HostInboxPage> {
   }
 }
 
-class _ConversationAvatar extends StatelessWidget {
-  const _ConversationAvatar({
-    required this.userId,
-    required this.imageUrl,
-    required this.displayName,
-  });
-
-  final String userId;
-  final String imageUrl;
-  final String displayName;
-
-  @override
-  Widget build(BuildContext context) {
-    if (imageUrl.isNotEmpty) {
-      return CircleAvatar(
-        backgroundImage: NetworkImage(imageUrl),
-        backgroundColor: AppColors.surfaceMuted,
-      );
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: userId.isEmpty
-          ? null
-          : FirebaseFirestore.instance
-              .collection('users')
-              .doc(userId)
-              .snapshots(),
-      builder: (context, snapshot) {
-        final remoteImage = snapshot.data?.data()?['Image']?.toString() ?? '';
-        final fallback =
-            displayName.isNotEmpty ? displayName[0].toUpperCase() : 'G';
-
-        return CircleAvatar(
-          backgroundColor: AppColors.surfaceMuted,
-          backgroundImage:
-              remoteImage.isNotEmpty ? NetworkImage(remoteImage) : null,
-          child: remoteImage.isNotEmpty
-              ? null
-              : Text(
-                  fallback,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-        );
-      },
-    );
-  }
-}

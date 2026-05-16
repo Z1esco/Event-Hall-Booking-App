@@ -29,6 +29,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
   List<_HostHallListing> _hallListings = [];
   String? _selectedHallId;
   bool _isLoading = true;
+  int _hallSelectionToken = 0;
 
   DateTime _dateOnly(DateTime date) =>
       DateTime(date.year, date.month, date.day);
@@ -107,38 +108,97 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
   }
 
   Future<void> _loadUnavailableDates() async {
-    if (_selectedHallId == null) {
+    final hallId = _selectedHallId;
+    if (hallId == null) {
       if (mounted) {
-        setState(() => _unavailableDates = {});
+        setState(() {
+          _bookedDates = {};
+          _unavailableDates = {};
+        });
       }
       return;
     }
 
+    final int requestToken = ++_hallSelectionToken;
+
     try {
       final doc = await FirebaseFirestore.instance
           .collection('HallList')
-          .doc(_selectedHallId)
+          .doc(hallId)
           .get();
 
+      if (!mounted ||
+          requestToken != _hallSelectionToken ||
+          hallId != _selectedHallId) {
+        return;
+      }
+
       if (doc.exists) {
-        final dates = doc.data()?['unavailableDates'] as List? ?? [];
-        final bookedDates = doc.data()?['bookedDates'] as List? ?? [];
+        final rawDates = doc.data()?['unavailableDates'] as List? ?? [];
+        final rawBookedDates = doc.data()?['bookedDates'] as List? ?? [];
+        // 🔍 DEBUG: Log raw date strings to detect format issues
+        debugPrint(
+          '[HostAvailabilityCalendar] 🔍 Raw unavailableDates: $rawDates',
+        );
+        debugPrint(
+          '[HostAvailabilityCalendar] 🔍 Raw bookedDates: $rawBookedDates',
+        );
         if (!mounted) return;
         setState(() {
-          _unavailableDates = dates
+          _unavailableDates = rawDates
               .whereType<String>()
-              .map(DateTime.parse)
+              .map((s) {
+                try {
+                  return DateTime.parse(s);
+                } catch (parseError) {
+                  debugPrint(
+                    '[HostAvailabilityCalendar] 🔍 WARN: DateTime.parse failed '
+                    'for unavailableDate "$s": $parseError',
+                  );
+                  // Fallback: try lenient parsing
+                  final parts = s.split('-');
+                  if (parts.length == 3) {
+                    return DateTime(
+                      int.parse(parts[0]),
+                      int.parse(parts[1]),
+                      int.parse(parts[2]),
+                    );
+                  }
+                  rethrow;
+                }
+              })
               .map(_dateOnly)
               .toSet();
-          _bookedDates = bookedDates
+          _bookedDates = rawBookedDates
               .whereType<String>()
-              .map(DateTime.parse)
+              .map((s) {
+                try {
+                  return DateTime.parse(s);
+                } catch (parseError) {
+                  debugPrint(
+                    '[HostAvailabilityCalendar] 🔍 WARN: DateTime.parse failed '
+                    'for bookedDate "$s": $parseError',
+                  );
+                  // Fallback: try lenient parsing
+                  final parts = s.split('-');
+                  if (parts.length == 3) {
+                    return DateTime(
+                      int.parse(parts[0]),
+                      int.parse(parts[1]),
+                      int.parse(parts[2]),
+                    );
+                  }
+                  rethrow;
+                }
+              })
               .map(_dateOnly)
               .toSet();
         });
       } else if (mounted) {
-        setState(() => _bookedDates = {});
-        setState(() => _unavailableDates = {});
+        setState(() {
+          _bookedDates = {};
+          _unavailableDates = {};
+        });
       }
     } catch (e) {
       debugPrint('Error loading unavailable dates: $e');
@@ -333,6 +393,7 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
+                  key: ValueKey(_selectedHallId),
                   initialValue: _selectedHallId,
                   decoration: InputDecoration(
                     labelText: 'Listing',
@@ -360,7 +421,11 @@ class _HostAvailabilityCalendarState extends State<HostAvailabilityCalendar> {
                     if (value == null) return;
                     setState(() {
                       _selectedHallId = value;
+                      _bookedDates = {};
                       _unavailableDates = {};
+                      _rangeStart = null;
+                      _rangeEnd = null;
+                      _rangeSelectionMode = RangeSelectionMode.toggledOff;
                     });
                     await _loadUnavailableDates();
                   },

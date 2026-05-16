@@ -202,12 +202,12 @@ class _HostReceiptVerificationState extends State<HostReceiptVerification> {
     final colorScheme = Theme.of(context).colorScheme;
 
     // Decrypt sensitive data
-    final String accountNumber = receipt.getDecryptedAccountNumber(
-        _encryption.decrypt);
-    final String transactionId = receipt.getDecryptedTransactionId(
-        _encryption.decrypt);
-    final String senderName = receipt
-        .getDecryptedSenderName(_encryption.decrypt);
+    final String accountNumber =
+        receipt.getDecryptedAccountNumber(_encryption.decrypt);
+    final String transactionId =
+        receipt.getDecryptedTransactionId(_encryption.decrypt);
+    final String senderName =
+        receipt.getDecryptedSenderName(_encryption.decrypt);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 16),

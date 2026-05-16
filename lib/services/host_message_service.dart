@@ -188,12 +188,15 @@ class HostMessageService {
       'createdAt': FieldValue.serverTimestamp(),
     });
 
-    batch.set(convRef, {
-      'lastMessage': 'Booking request for $hallName',
-      'lastMessageAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-      'guestArchived': false,
-    }, SetOptions(merge: true));
+    batch.set(
+        convRef,
+        {
+          'lastMessage': 'Booking request for $hallName',
+          'lastMessageAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+          'guestArchived': false,
+        },
+        SetOptions(merge: true));
 
     await batch.commit();
     return conversationId;
@@ -207,8 +210,7 @@ class HostMessageService {
         .where('guestId', isEqualTo: guestId)
         .snapshots()
         .map((snap) {
-      final list =
-          snap.docs.map(HostConversationSummary.fromDoc).toList();
+      final list = snap.docs.map(HostConversationSummary.fromDoc).toList();
       list.sort((a, b) {
         final ta = a.lastMessageAt;
         final tb = b.lastMessageAt;
@@ -228,8 +230,7 @@ class HostMessageService {
         .where('hostId', isEqualTo: hostId)
         .snapshots()
         .map((snap) {
-      final list =
-          snap.docs.map(HostConversationSummary.fromDoc).toList();
+      final list = snap.docs.map(HostConversationSummary.fromDoc).toList();
       list.sort((a, b) {
         final ta = a.lastMessageAt;
         final tb = b.lastMessageAt;
@@ -249,8 +250,7 @@ class HostMessageService {
         .collection('messages')
         .orderBy('createdAt', descending: false)
         .snapshots()
-        .map(
-            (snap) => snap.docs.map(HostChatMessage.fromDoc).toList())
+        .map((snap) => snap.docs.map(HostChatMessage.fromDoc).toList())
         .handleError((e, st) {
       debugPrint('[HostMessageService] messagesStream error: $e');
     });

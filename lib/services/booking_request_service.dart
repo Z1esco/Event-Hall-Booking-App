@@ -27,10 +27,12 @@ class BookingRequestService {
   }
 
   /// yyyy-MM-dd strings from [start] through [end] inclusive (same day if [end] is null).
+  /// Uses DateFormat for lenient parsing — handles both "2026-7-15" and "2026-07-15".
   static List<String> inclusiveDateStrings(String start, String? end) {
-    final DateTime s = DateTime.parse(start);
+    final DateFormat parser = DateFormat('yyyy-M-d');
+    final DateTime s = parser.parse(start);
     final String endStr = (end == null || end.isEmpty) ? start : end;
-    final DateTime e = DateTime.parse(endStr);
+    final DateTime e = parser.parse(endStr);
     final out = <String>[];
     for (var d = DateTime(s.year, s.month, s.day);
         !d.isAfter(DateTime(e.year, e.month, e.day));
@@ -38,6 +40,27 @@ class BookingRequestService {
       out.add(DateFormat('yyyy-MM-dd').format(d));
     }
     return out;
+  }
+
+  /// Expands a list of normalized date strings to include non-padded variants
+  /// for backward compatibility with records stored before date normalization
+  /// was enforced (e.g., "2026-07-15" also yields "2026-7-15").
+  /// Firestore FieldValue.arrayRemove silently ignores non-matching values,
+  /// so sending both formats is safe and will clean up any format.
+  static List<String> _withLegacyFormats(List<String> dates) {
+    final result = <String>[...dates];
+    for (final d in dates) {
+      final parts = d.split('-');
+      if (parts.length == 3) {
+        final m = int.tryParse(parts[1]);
+        final day = int.tryParse(parts[2]);
+        if (m != null && day != null) {
+          final alt = '${parts[0]}-$m-$day';
+          if (alt != d) result.add(alt);
+        }
+      }
+    }
+    return result;
   }
 
   /// Create a new booking request
@@ -207,6 +230,8 @@ class BookingRequestService {
   }
 
   /// Reject booking request
+  /// Uses a WriteBatch for atomicity — both status update and date removal
+  /// succeed or fail together.
   Future<void> rejectRequest(
       String requestId, String hostId, String reason) async {
     try {
@@ -218,11 +243,30 @@ class BookingRequestService {
       }
       final data = requestDoc.data() as Map<String, dynamic>;
 
-      await _firestore.collection('BookingRequests').doc(requestId).update({
-        'status': 'rejected',
-        'hostRespondedAt': FieldValue.serverTimestamp(),
-        'hostResponseMessage': reason,
-      });
+      // Free the dates in HallList
+      final hallId = data['hallId'];
+      final requestedDate = data['requestedDate'];
+      final requestedEndDate = data['requestedEndDate'] as String?;
+      final List<String> datesToFree = _withLegacyFormats(
+        inclusiveDateStrings(requestedDate, requestedEndDate),
+      );
+
+      // Use a WriteBatch for atomicity — both status update and date removal
+      // succeed or fail together.
+      final batch = _firestore.batch();
+      batch.update(
+        _firestore.collection('BookingRequests').doc(requestId),
+        {
+          'status': 'rejected',
+          'hostRespondedAt': FieldValue.serverTimestamp(),
+          'hostResponseMessage': reason,
+        },
+      );
+      batch.update(
+        _firestore.collection('HallList').doc(hallId),
+        {'bookedDates': FieldValue.arrayRemove(datesToFree)},
+      );
+      await batch.commit();
 
       await _sendBookingDecisionMessage(
         requestId: requestId,
@@ -232,17 +276,6 @@ class BookingRequestService {
         message: 'Your booking has been rejected.',
         reason: reason.trim(),
       );
-
-      // Free the dates in HallList
-      final hallId = data['hallId'];
-      final requestedDate = data['requestedDate'];
-      final requestedEndDate = data['requestedEndDate'] as String?;
-      final List<String> datesToFree =
-          inclusiveDateStrings(requestedDate, requestedEndDate);
-
-      await _firestore.collection('HallList').doc(hallId).update({
-        'unavailableDates': FieldValue.arrayRemove(datesToFree),
-      });
 
       debugPrint('[BookingRequestService] Rejected request $requestId');
 
@@ -318,29 +351,21 @@ class BookingRequestService {
   }
 
   /// Cancel booking request (by user)
+  /// Delegates to the cancelBookingRequest Cloud Function which runs with
+  /// admin privileges, bypassing Firestore security rules that would block
+  /// non-owner updates to HallList.bookedDates.
   Future<void> cancelRequest(String requestId, String userId) async {
     try {
-      final requestDoc =
-          await _firestore.collection('BookingRequests').doc(requestId).get();
-      final data = requestDoc.data()!;
-      final hallId = data['hallId'];
-      final requestedDate = data['requestedDate'];
-      final requestedEndDate = data['requestedEndDate'] as String?;
-      final List<String> datesToFree =
-          inclusiveDateStrings(requestedDate, requestedEndDate);
-
-      await _firestore.collection('BookingRequests').doc(requestId).update({
-        'status': 'cancelled',
-      });
-
-      // Free the dates in HallList
-      await _firestore.collection('HallList').doc(hallId).update({
-        'unavailableDates': FieldValue.arrayRemove(datesToFree),
+      final function = FirebaseFunctions.instance.httpsCallable(
+        'cancelBookingRequest',
+      );
+      await function.call({
+        'requestId': requestId,
       });
 
       debugPrint('[BookingRequestService] Cancelled request $requestId');
 
-      // Log action
+      // Log action client-side
       await _logAction(
         action: 'booking_cancelled',
         performedBy: userId,
@@ -348,6 +373,16 @@ class BookingRequestService {
       );
     } catch (e) {
       debugPrint('[BookingRequestService] Error cancelling request: $e');
+      if (e is FirebaseFunctionsException) {
+        debugPrint(
+          '[BookingRequestService] 🔍 FunctionsException code="${e.code}", '
+          'message="${e.message}"',
+        );
+      } else {
+        debugPrint(
+          '[BookingRequestService] 🔍 Non-FunctionsException type=${e.runtimeType}',
+        );
+      }
       rethrow;
     }
   }

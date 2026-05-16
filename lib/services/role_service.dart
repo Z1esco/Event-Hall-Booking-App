@@ -9,7 +9,7 @@ import 'package:eventbookingapp/models/user_role.dart';
 /// - Provides helper queries for hosts
 /// Role-Based Access Control (RBAC)
 /// Manages user roles (User vs Host) primarily through Firebase Auth Custom Claims,
-/// which are embedded directly into the authentication token. This ensures secure, 
+/// which are embedded directly into the authentication token. This ensures secure,
 /// server-enforced authorization that cannot be manipulated by the client.
 class RoleService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -46,7 +46,7 @@ class RoleService {
   /// Firestore rules block clients from writing privilege fields directly.
   /// Secure Role Promotion
   /// Clients cannot grant themselves the 'Host' role. Instead, a secure
-  /// Cloud Function (`promoteToHost`) is called to verify background checks and 
+  /// Cloud Function (`promoteToHost`) is called to verify background checks and
   /// application status before using the Firebase Admin SDK to attach the custom claim.
   Future<void> assignHostRole(String userId, String applicationId) async {
     try {

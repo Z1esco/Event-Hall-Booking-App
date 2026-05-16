@@ -14,6 +14,7 @@ import 'package:intl/intl.dart';
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/pages/my_requests.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
+import 'package:eventbookingapp/utils/hall_utils.dart';
 
 class DetailPage extends StatefulWidget {
   final String image;
@@ -81,18 +82,7 @@ class _DetailPageState extends State<DetailPage> {
 
   // Parses and extracts gallery images from the raw Firestore document data.
   // It handles both single-image and multi-image list formats for backward compatibility.
-  List<String> _extractGalleryImages(Map<String, dynamic> hallData) {
-    final raw = hallData['images'];
-    if (raw is List) {
-      final urls =
-          raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
-      if (urls.isNotEmpty) return urls;
-    }
 
-    final fallback = hallData['image']?.toString() ?? '';
-    if (fallback.isNotEmpty) return [fallback];
-    return _galleryImages;
-  }
 
   List<String> _normalizeTextList(dynamic value) {
     if (value is! List) return const [];
@@ -154,7 +144,7 @@ class _DetailPageState extends State<DetailPage> {
         return;
       }
       final hallData = hallDoc.data() as Map<String, dynamic>;
-      final gallery = _extractGalleryImages(hallData);
+      final gallery = HallUtils.extractImages(hallData);
       final amenities = _normalizeTextList(hallData['amenities']);
       final capacityValue = (hallData['capacity'] as num?)?.toInt();
       final toiletCount = _readCount(hallData, ['toiletCount']);
@@ -599,8 +589,7 @@ class _DetailPageState extends State<DetailPage> {
                             ),
                           );
                         },
-                        loadingBuilder: (context, child,
-                            loadingProgress) {
+                        loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
                           return Container(
                             color: Colors.grey[200],
