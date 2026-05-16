@@ -1,0 +1,19 @@
+* text=auto
+
+*.dart text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.rules text eol=lf
+*.html text eol=lf
+*.ps1 text eol=lf
+*.sh text eol=lf
+
+*.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ttf binary
+*.ico binary
