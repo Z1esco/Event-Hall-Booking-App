@@ -346,7 +346,7 @@ eventbookingapp/
 | **Secure Storage** | flutter_secure_storage (Keystore / Keychain) |
 | **Calendar** | table_calendar |
 | **Geolocation** | geolocator, geocoding |
-| **CI/CD** | GitHub Actions (planned) |
+| **CI/CD** | GitHub Actions |
 
 ---
 

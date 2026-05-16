@@ -122,6 +122,10 @@ DerivedData/
 
 # VS Code
 .vscode/
+*.code-workspace
+
+# Flutter DevTools (auto-generated per machine)
+devtools_options.yaml
 
 # =============================================================================
 # OS-Specific Junk Files
