@@ -949,7 +949,7 @@ class AuthMethods {
       debugPrint('[Auth] Email already verified for ${user.uid}');
       return;
     }
-    debugPrint('[Auth] Sending verification email to ${user.email}');
+    debugPrint('[Auth] Sending verification email for ${user.uid}');
     await user.sendEmailVerification();
     debugPrint('[Auth] Verification email sent successfully');
   }

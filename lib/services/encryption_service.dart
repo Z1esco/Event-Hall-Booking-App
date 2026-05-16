@@ -5,12 +5,19 @@ import 'package:encrypt/encrypt.dart' as encrypt_pkg;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Centralized encryption service for securing sensitive data
-/// Uses AES-256 encryption with secure key storage
-/// Data Encryption Strategy
-/// PII (Personally Identifiable Information) such as emails and phone numbers
-/// are encrypted at rest in Firestore using AES-256 in CBC mode. The encryption key
-/// is securely stored in the device's hardware-backed keystore/keychain.
+/// Centralized encryption service for securing sensitive data.
+///
+/// Encryption: AES-256 in GCM mode (authenticated encryption / AEAD). GCM is
+/// the modern standard — it provides both confidentiality AND integrity in a
+/// single primitive, and is immune to padding-oracle attacks that affect CBC.
+///
+/// The 256-bit key is derived from a server-held master secret via HMAC-SHA256
+/// and stored only inside the device's hardware-backed Keystore (Android) or
+/// Keychain (iOS) via [FlutterSecureStorage].
+///
+/// Backward compatibility: [decrypt] still understands two legacy formats so
+/// existing CBC-encrypted Firestore data keeps working during the migration.
+/// New writes always use the v2 GCM format.
 class EncryptionService {
   static final EncryptionService _instance = EncryptionService._internal();
   factory EncryptionService() => _instance;
@@ -116,8 +123,12 @@ class EncryptionService {
     }
   }
 
-  /// Encrypt sensitive data using AES-256
-  /// Returns a payload in iv:ciphertext format (both Base64).
+  /// Encrypt sensitive data using AES-256 in GCM mode (authenticated).
+  ///
+  /// Output format: `v2:<base64 12-byte IV>:<base64 ciphertext+tag>`.
+  /// The 96-bit IV follows the NIST SP 800-38D recommendation for GCM, and
+  /// the 128-bit GCM auth tag is appended to the ciphertext so any tampering
+  /// is detected at decrypt time.
   String encrypt(String plainText) {
     if (!_isInitialized) {
       throw StateError(
@@ -126,20 +137,27 @@ class EncryptionService {
     if (plainText.isEmpty) return '';
 
     try {
-      final iv = encrypt_pkg.IV.fromSecureRandom(16);
+      // 96-bit IV is the NIST-recommended size for AES-GCM.
+      final iv = encrypt_pkg.IV.fromSecureRandom(12);
       final encrypter = encrypt_pkg.Encrypter(
-          encrypt_pkg.AES(_key, mode: encrypt_pkg.AESMode.cbc));
+          encrypt_pkg.AES(_key, mode: encrypt_pkg.AESMode.gcm));
       final encrypted = encrypter.encrypt(plainText, iv: iv);
-      return '${base64.encode(iv.bytes)}:${encrypted.base64}';
+      return 'v2:${base64.encode(iv.bytes)}:${encrypted.base64}';
     } catch (e) {
       debugPrint('[EncryptionService] Encryption error: $e');
       return '';
     }
   }
 
-  /// Decrypt encrypted data
-  /// Returns original plaintext string
-  /// Supports both new format (iv:ciphertext) and legacy format
+  /// Decrypt encrypted data. Supports three historical wire formats:
+  ///
+  ///  - **v2** (current): `v2:<b64 iv12>:<b64 cipher+tag>` — AES-256-GCM
+  ///  - **v1** (legacy):  `<b64 iv16>:<b64 cipher>` — AES-256-CBC with embedded IV
+  ///  - **v0** (oldest):  `<b64 cipher>` — AES-256-CBC with stored `_legacyIv`
+  ///
+  /// Returns the original plaintext, or an empty string when decryption fails
+  /// for every format. Once a v0/v1 value is read by the app it should be
+  /// re-encrypted via [encrypt] so subsequent reads are authenticated.
   String decrypt(String encryptedText) {
     if (!_isInitialized) {
       throw StateError(
@@ -148,38 +166,50 @@ class EncryptionService {
     if (encryptedText.isEmpty) return '';
 
     try {
-      final encrypter = encrypt_pkg.Encrypter(
+      // ── v2: AES-256-GCM (authenticated; current format) ────────────────
+      if (encryptedText.startsWith('v2:')) {
+        try {
+          final parts = encryptedText.substring(3).split(':');
+          if (parts.length == 2) {
+            final iv = encrypt_pkg.IV(base64.decode(parts[0]));
+            final encrypter = encrypt_pkg.Encrypter(
+                encrypt_pkg.AES(_key, mode: encrypt_pkg.AESMode.gcm));
+            return encrypter.decrypt64(parts[1], iv: iv);
+          }
+        } catch (e) {
+          debugPrint('[EncryptionService] Failed to decrypt v2/GCM: $e');
+          // Fall through to legacy attempts.
+        }
+      }
+
+      // Legacy formats use AES-256-CBC.
+      final cbcEncrypter = encrypt_pkg.Encrypter(
           encrypt_pkg.AES(_key, mode: encrypt_pkg.AESMode.cbc));
 
-      // New format: ivBase64:cipherBase64
+      // ── v1: CBC with embedded IV ───────────────────────────────────────
       if (encryptedText.contains(':')) {
         try {
           final parts = encryptedText.split(':');
           if (parts.length == 2) {
             final iv = encrypt_pkg.IV(base64.decode(parts[0]));
-            final decrypted = encrypter.decrypt64(parts[1], iv: iv);
-            return decrypted;
+            return cbcEncrypter.decrypt64(parts[1], iv: iv);
           }
         } catch (e) {
-          debugPrint('[EncryptionService] Failed to decrypt new format: $e');
-          // Fall through to try legacy format
+          debugPrint('[EncryptionService] Failed to decrypt v1/CBC: $e');
         }
       }
 
-      // Backward compatibility for legacy encrypted values (no IV prefix)
+      // ── v0: Legacy CBC with stored IV ──────────────────────────────────
       if (_legacyIv != null) {
         try {
-          return encrypter.decrypt64(encryptedText, iv: _legacyIv!);
+          return cbcEncrypter.decrypt64(encryptedText, iv: _legacyIv!);
         } catch (e) {
-          debugPrint(
-              '[EncryptionService] Failed to decrypt with legacy IV: $e');
+          debugPrint('[EncryptionService] Failed to decrypt v0/legacy CBC: $e');
         }
       }
 
-      // If all decryption attempts fail, return empty string
-      // Caller should implement fallback (e.g., use Firebase Auth email or plain text)
       debugPrint(
-          '[EncryptionService] Decryption failed for all formats. Data may be corrupted or in unknown format.');
+          '[EncryptionService] Decryption failed for all formats. Data may be corrupted or in an unknown format.');
       return '';
     } catch (e) {
       debugPrint('[EncryptionService] Unexpected decryption error: $e');

@@ -149,7 +149,7 @@ class InputValidationService {
           if (isValidName(value)) {
             sanitized[key] = sanitizeText(value, maxLength: 100);
           } else {
-            debugPrint('[InputValidation] Invalid name format: $value');
+            debugPrint('[InputValidation] Rejected $key: invalid name format');
           }
           break;
         case 'email':
@@ -157,7 +157,8 @@ class InputValidationService {
           if (isValidEmail(value)) {
             sanitized[key] = sanitizeText(value, maxLength: 255);
           } else {
-            debugPrint('[InputValidation] Invalid email format: $value');
+            // Never log the rejected value itself — it could be a real PII attempt.
+            debugPrint('[InputValidation] Rejected $key: invalid email format');
           }
           break;
         case 'phone':
@@ -165,7 +166,7 @@ class InputValidationService {
           if (isValidPhone(value)) {
             sanitized[key] = sanitizeText(value, maxLength: 20);
           } else {
-            debugPrint('[InputValidation] Invalid phone format: $value');
+            debugPrint('[InputValidation] Rejected $key: invalid phone format');
           }
           break;
         default:

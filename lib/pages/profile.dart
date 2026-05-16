@@ -92,11 +92,14 @@ class _ProfileState extends State<Profile> {
 
     // Load email
     _profileEmail = await SharedpreferenceHelper().getUserEmail();
-    debugPrint('[Profile] Email from SharedPrefs: $_profileEmail');
+    // Log presence only — never log raw email/phone values, even in debug builds.
+    debugPrint(
+        '[Profile] Email from SharedPrefs: ${_profileEmail?.isNotEmpty == true ? "[loaded]" : "[empty]"}');
 
     // Load phone number
     _profilePhone = await SharedpreferenceHelper().getPhoneNumber();
-    debugPrint('[Profile] Phone from SharedPrefs: $_profilePhone');
+    debugPrint(
+        '[Profile] Phone from SharedPrefs: ${_profilePhone?.isNotEmpty == true ? "[loaded]" : "[empty]"}');
 
     // Prefer Firestore Username when available; fall back to local stored name.
     _profileName = await UserDisplay.preferredUsernameForCurrentUser() ??
@@ -168,13 +171,13 @@ class _ProfileState extends State<Profile> {
     // Final fallback to Firebase Auth
     if (_profileEmail == null || _profileEmail!.isEmpty) {
       _profileEmail = firebaseUser.email;
-      debugPrint('[Profile] Email from Firebase Auth: $_profileEmail');
+      debugPrint('[Profile] Email loaded from Firebase Auth');
     }
 
     if (_profilePhone == null || _profilePhone!.isEmpty) {
       _profilePhone = firebaseUser.phoneNumber;
       if (_profilePhone != null && _profilePhone!.isNotEmpty) {
-        debugPrint('[Profile] Phone from Firebase Auth: $_profilePhone');
+        debugPrint('[Profile] Phone loaded from Firebase Auth');
       }
     }
 
