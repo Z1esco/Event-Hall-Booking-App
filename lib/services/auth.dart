@@ -806,6 +806,9 @@ class AuthMethods {
       await _googleSignIn.signOut();
       await auth.signOut();
       await SharedpreferenceHelper().clearUserData();
+      // Invalidate the cached AES key/seed so the next user on this device
+      // starts with a fresh key derived from their own UID.
+      await EncryptionService().clearKeys();
 
       if (uid != null) {
         await _logService.logAction(
@@ -913,6 +916,9 @@ class AuthMethods {
 
       // 8. Clear local data
       await SharedpreferenceHelper().clearUserData();
+      // Wipe the AES key/seed so no encrypted ciphertext can be decrypted
+      // on this device after the account is gone.
+      await EncryptionService().clearKeys();
 
       // 9. Disconnect Google sign-in if applicable
       try {
