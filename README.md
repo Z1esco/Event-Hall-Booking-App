@@ -1,5 +1,66 @@
 <div align="center">
 
+<img src="images/halla_logo_transparent.png" width="120" alt="Event-Hall-Booking-App artwork">
+
+# 🏛️ Halla
+
+### Secure event hall discovery, booking and host management.
+
+**A mobile event-hall booking application with hall discovery, bookings, host verification and Firebase-backed services.**
+
+![Project](https://img.shields.io/badge/project-Event-Hall-Booking-App-2563eb) ![Stack](https://img.shields.io/badge/stack-Flutter%2520%25C2%25B7%2520Dart%2520%25C2%25B7%2520Firebase-334155)
+
+[Why this project?](#why-this-project) · [Quick start](#quick-start) · [Requirements](#requirements) · [Safety](#safety-first) · [Full guide](#detailed-guide)
+
+</div>
+
+---
+
+## Why this project?
+
+A mobile event-hall booking application with hall discovery, bookings, host verification and Firebase-backed services.
+
+## Quick start
+
+```bash
+flutter pub get
+flutter run
+```
+
+### Requirements
+
+Flutter SDK, Firebase project configuration and applicable mobile development tooling
+
+## Safety first
+
+Security-sensitive Firebase rules, uploads and authentication must be checked against the deployed configuration. This documentation does not establish an independent security audit.
+
+See [the security policy](SECURITY.md) for reporting and security expectations.
+
+## Help
+
+<details>
+<summary><b>📖 Where is the full setup and feature documentation?</b></summary>
+
+See the detailed guide below. Its existing commands and technical details are retained for continuity.
+
+</details>
+
+<details>
+<summary><b>🧰 What does this repository include?</b></summary>
+
+The detailed guide describes the current components, commands, project structure and documented limitations.
+
+</details>
+
+## Project layout
+
+See the detailed guide below for the original repository-specific structure and file references.
+
+## Detailed guide
+
+<div align="center">
+
 # 🏛️ Halla: Secure Event Hall Booking System
 ### Final Year Project Technical & Security Architecture Report
 
