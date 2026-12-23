@@ -1,3 +1,4 @@
+import 'package:eventbookingapp/services/auth.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
@@ -6,7 +7,6 @@ import 'package:eventbookingapp/services/shared_pref.dart';
 import 'package:eventbookingapp/theme/app_colors.dart';
 import 'package:eventbookingapp/pages/verify_account.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'profile_common.dart';
@@ -268,13 +268,12 @@ class _ProfilePersonalInfoPageState extends State<ProfilePersonalInfoPage> {
               final String lowered = newUsername.toLowerCase();
 
               try {
-                final query = await FirebaseFirestore.instance
-                    .collection('users')
-                    .where('UsernameLowercase', isEqualTo: lowered)
-                    .limit(1)
-                    .get();
+                // Checked server-side: the users collection can't be queried
+                // from the app. The function treats your own username as free.
+                final available =
+                    await AuthMethods().isUsernameAvailable(lowered);
 
-                if (query.docs.isNotEmpty && query.docs.first.id != _userId) {
+                if (!available) {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
