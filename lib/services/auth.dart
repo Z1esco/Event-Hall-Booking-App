@@ -12,6 +12,7 @@
 import 'package:eventbookingapp/pages/bottomnav.dart';
 import 'package:eventbookingapp/pages/verify_account.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:eventbookingapp/services/app_error_messages.dart';
 import 'package:eventbookingapp/services/database.dart';
 import 'package:eventbookingapp/services/encryption_service.dart';
@@ -467,14 +468,10 @@ class AuthMethods {
                 'Username must be 3–20 characters and contain only letters, numbers, and underscores.');
       }
 
-      // Enforce unique username
+      // Enforce unique username. Checked server-side because the users
+      // collection is not readable before sign-in.
       final usernameLower = username.toLowerCase();
-      final existing = await FirebaseFirestore.instance
-          .collection('users')
-          .where('UsernameLowercase', isEqualTo: usernameLower)
-          .limit(1)
-          .get();
-      if (existing.docs.isNotEmpty) {
+      if (!await isUsernameAvailable(usernameLower)) {
         throw FirebaseAuthException(
             code: 'username-already-in-use',
             message: 'This username is already taken. Please choose another.');
@@ -626,6 +623,58 @@ class AuthMethods {
     }
   }
 
+  /// Returns true when no other account uses [usernameLower].
+  /// Uses the `checkUsernameAvailable` Cloud Function, so it works before
+  /// sign-in without the users collection being publicly readable.
+  Future<bool> isUsernameAvailable(String usernameLower) async {
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('checkUsernameAvailable')
+        .call({'username': usernameLower});
+    final data = result.data;
+    return data is Map && data['available'] == true;
+  }
+
+  /// Resolves a username or phone number to the account email with the
+  /// `resolveLoginIdentifier` Cloud Function. Shows an error and returns
+  /// null when it can't be resolved.
+  Future<String?> _resolveLoginEmail(
+    BuildContext context, {
+    required String type,
+    String? username,
+    String? phone,
+  }) async {
+    try {
+      final result = await FirebaseFunctions.instance
+          .httpsCallable('resolveLoginIdentifier')
+          .call({
+        'type': type,
+        if (username != null) 'username': username,
+        if (phone != null) 'phone': phone,
+      });
+      final data = result.data;
+      final email =
+          data is Map ? (data['email'] as String? ?? '').trim() : '';
+      if (email.isNotEmpty) return email;
+      if (context.mounted) {
+        _showErrorSnackBar(
+            context,
+            type == 'phone'
+                ? 'Unable to log in with this phone number. Please use your email instead.'
+                : 'Unable to log in with this username. Please use your email instead.');
+      }
+      return null;
+    } on FirebaseFunctionsException catch (e) {
+      if (context.mounted) {
+        _showErrorSnackBar(
+            context,
+            e.code == 'not-found' || e.code == 'invalid-argument'
+                ? 'Incorrect credentials. Please try again.'
+                : AppErrorMessages.forUser(e));
+      }
+      return null;
+    }
+  }
+
   /// Sign in with Email, Username, OR Phone Number and Password
   Future<void> signInWithIdentifier({
     required String identifier,
@@ -653,84 +702,18 @@ class AuthMethods {
         // Already an email — use directly
         emailToUse = trimmed;
       } else if (isPhone) {
-        // Phone number — look up user by hashed phone for privacy-preserving lookup.
-        final String phoneHash = _phoneLookupHash(cleaned);
-
-        final query = await FirebaseFirestore.instance
-            .collection('users')
-            .where('PhoneHash', isEqualTo: phoneHash)
-            .limit(1)
-            .get();
-
-        // Legacy fallback for pre-migration records that stored phone plaintext.
-        final QuerySnapshot<Map<String, dynamic>> fallbackQuery;
-        if (query.docs.isEmpty) {
-          fallbackQuery = await FirebaseFirestore.instance
-              .collection('users')
-              .where('Phone', isEqualTo: cleaned)
-              .limit(1)
-              .get();
-        } else {
-          fallbackQuery = query;
-        }
-
-        final docs = query.docs.isNotEmpty ? query.docs : fallbackQuery.docs;
-
-        if (docs.isEmpty) {
-          if (context.mounted) {
-            _showErrorSnackBar(
-                context, 'Incorrect credentials. Please try again.');
-          }
-          return;
-        }
-
-        final data = docs.first.data();
-        final encryptedEmail = data['Email'] as String? ?? '';
-        if (encryptedEmail.isEmpty) {
-          if (context.mounted) {
-            _showErrorSnackBar(context,
-                'Unable to log in with this phone number. Please use your email instead.');
-          }
-          return;
-        }
-
-        emailToUse = EncryptionService().decrypt(encryptedEmail);
-        // Fallback: if decryption failed but data looks like plain text email, use it as-is
-        if (emailToUse.isEmpty && encryptedEmail.contains('@')) {
-          emailToUse = encryptedEmail;
-        }
+        // Phone number: resolved server-side so the users collection does
+        // not have to be readable before sign-in.
+        final String? resolved =
+            await _resolveLoginEmail(context, type: 'phone', phone: cleaned);
+        if (resolved == null) return;
+        emailToUse = resolved;
       } else {
-        // Treat as username — resolve to email
-        final usernameLower = trimmed.toLowerCase();
-        final query = await FirebaseFirestore.instance
-            .collection('users')
-            .where('UsernameLowercase', isEqualTo: usernameLower)
-            .limit(1)
-            .get();
-
-        if (query.docs.isEmpty) {
-          if (context.mounted) {
-            _showErrorSnackBar(
-                context, 'Incorrect credentials. Please try again.');
-          }
-          return;
-        }
-
-        final data = query.docs.first.data();
-        final encryptedEmail = data['Email'] as String? ?? '';
-        if (encryptedEmail.isEmpty) {
-          if (context.mounted) {
-            _showErrorSnackBar(context,
-                'Unable to log in with this username. Please use your email instead.');
-          }
-          return;
-        }
-
-        emailToUse = EncryptionService().decrypt(encryptedEmail);
-        // Fallback: if decryption failed but data looks like plain text email, use it as-is
-        if (emailToUse.isEmpty && encryptedEmail.contains('@')) {
-          emailToUse = encryptedEmail;
-        }
+        // Username: resolved server-side (resolveLoginIdentifier).
+        final String? resolved = await _resolveLoginEmail(context,
+            type: 'username', username: trimmed.toLowerCase());
+        if (resolved == null) return;
+        emailToUse = resolved;
       }
 
       final UserCredential userCredential =

@@ -154,9 +154,14 @@ service cloud.firestore {
 
     // ── Users ──────────────────────────────────────────────────────────────
     match /users/{userId} {
-      // Public read — needed for login-by-username/phone before auth.
-      // Sensitive fields (email) are AES-256 encrypted.
-      allow read: if true;
+      // Signed-in users may read one user document at a time (host names,
+      // avatars, public profiles). Nobody may list or query the collection:
+      // that let anyone, signed in or not, download every user record and
+      // reverse the unsalted PhoneHash values. Login-by-username/phone and
+      // username availability now go through the resolveLoginIdentifier and
+      // checkUsernameAvailable Cloud Functions (Admin SDK).
+      allow get: if isSignedIn();
+      allow list: if false;
 
       // Users update their own doc, cannot touch privilege fields.
       // Privilege fields written only by Cloud Functions (Admin SDK).

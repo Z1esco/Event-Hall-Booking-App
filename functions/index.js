@@ -723,6 +723,81 @@ exports.getEncryptionSeed = onCall(
   },
 );
 
+const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+const PHONE_PATTERN = /^\+?[0-9]{10,15}$/;
+
+/**
+ * Resolves a username or phone number to the account email for sign-in.
+ * Replaces the app's direct query on /users, which needed the whole users
+ * collection to be world-readable. The email comes from Firebase Auth, so
+ * the client no longer has to decrypt the stored copy.
+ * Returns {email: ""} when the account has no email (client shows
+ * "use your email instead"); throws not-found when nothing matches.
+ */
+exports.resolveLoginIdentifier = onCall(
+  {enforceAppCheck: true},
+  async (request) => {
+    ensureAppCheck(request);
+    const data = request.data || {};
+    const users = admin.firestore().collection("users");
+    let snap;
+
+    if (data.type === "username") {
+      const username = String(data.username || "").trim().toLowerCase();
+      if (!USERNAME_PATTERN.test(username)) {
+        throw new HttpsError("not-found", "No matching account.");
+      }
+      snap = await users.where("UsernameLowercase", "==", username).limit(1).get();
+    } else if (data.type === "phone") {
+      // Same normalisation and hash as the app's _phoneLookupHash().
+      const phone = String(data.phone || "").trim().replace(/[^+0-9]/g, "");
+      if (!PHONE_PATTERN.test(phone)) {
+        throw new HttpsError("not-found", "No matching account.");
+      }
+      const phoneHash = crypto.createHash("sha256").update(phone).digest("hex");
+      snap = await users.where("PhoneHash", "==", phoneHash).limit(1).get();
+      if (snap.empty) {
+        // Legacy records that stored the phone number in plain text.
+        snap = await users.where("Phone", "==", phone).limit(1).get();
+      }
+    } else {
+      throw new HttpsError("invalid-argument", "Unsupported identifier type.");
+    }
+
+    if (snap.empty) {
+      throw new HttpsError("not-found", "No matching account.");
+    }
+
+    let email = "";
+    try {
+      const authUser = await admin.auth().getUser(snap.docs[0].id);
+      email = authUser.email || "";
+    } catch (e) {
+      logger.warn("resolveLoginIdentifier: auth lookup failed", {error: String(e)});
+    }
+    return {email};
+  },
+);
+
+/**
+ * Reports whether a username is free. A username already held by the
+ * signed-in caller counts as available, so profile edits keep working.
+ */
+exports.checkUsernameAvailable = onCall(
+  {enforceAppCheck: true},
+  async (request) => {
+    ensureAppCheck(request);
+    const username = String((request.data || {}).username || "").trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(username)) {
+      throw new HttpsError("invalid-argument", "Invalid username.");
+    }
+    const snap = await admin.firestore().collection("users")
+      .where("UsernameLowercase", "==", username).limit(1).get();
+    const callerUid = request.auth ? request.auth.uid : null;
+    return {available: snap.empty || snap.docs[0].id === callerUid};
+  },
+);
+
 /**
  * Temporary one‑time backfill: replaces encrypted userEmail/userPhone fields
  * in BookingRequests with plaintext values from Firebase Auth.
